@@ -2561,6 +2561,17 @@ void Bar::createInstance(const WaylandOutput& output, std::size_t barIndex, cons
       barConfig.reserveSpace, surfaceSpec.exclusiveZone
   );
 
+  const auto fallbackWidth = surfaceSpec.surfaceWidth > 0
+      ? surfaceSpec.surfaceWidth
+      : static_cast<std::uint32_t>(
+            std::max<std::int32_t>(1, output.effectiveLogicalWidth() - surfaceSpec.marginLeft - surfaceSpec.marginRight)
+        );
+  const auto fallbackHeight = surfaceSpec.surfaceHeight > 0
+      ? surfaceSpec.surfaceHeight
+      : static_cast<std::uint32_t>(
+            std::max<std::int32_t>(1, output.effectiveLogicalHeight() - surfaceSpec.marginTop - surfaceSpec.marginBottom)
+        );
+
   auto surfaceConfig = LayerSurfaceConfig{
       .nameSpace = "noctalia-bar-" + barConfig.name,
       .layer = restingBarLayer(barConfig),
@@ -2572,7 +2583,8 @@ void Bar::createInstance(const WaylandOutput& output, std::size_t barIndex, cons
       .marginRight = surfaceSpec.marginRight,
       .marginBottom = surfaceSpec.marginBottom,
       .marginLeft = surfaceSpec.marginLeft,
-      .defaultHeight = surfaceSpec.surfaceHeight,
+      .defaultWidth = fallbackWidth,
+      .defaultHeight = fallbackHeight,
       .prewarmBlur = barConfig.compositorBlur,
   };
 
