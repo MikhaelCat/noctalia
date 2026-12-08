@@ -1295,24 +1295,40 @@ namespace {
       if (island == nullptr || slot == nullptr || section == nullptr) {
         return;
       }
-      const bool hasContent = !widgets.empty() && section->width() > 0.0F && section->height() > 0.0F;
-      if (!showIslands || !hasContent) {
+      if (!showIslands || widgets.empty()) {
         island->setVisible(false);
         return;
       }
-      constexpr float kIslandPad = 8.0F;
+      bool hasVisible = false;
+      float minMain = std::numeric_limits<float>::max();
+      float maxMain = std::numeric_limits<float>::lowest();
+      for (const auto& child : section->children()) {
+        if (!child || !child->visible()) {
+          continue;
+        }
+        const float childMainSize = isVertical ? child->height() : child->width();
+        if (childMainSize <= 0.0F) {
+          continue;
+        }
+        const float childStart = isVertical ? (section->y() + child->y()) : (section->x() + child->x());
+        const float childEnd = childStart + childMainSize;
+        minMain = std::min(minMain, childStart);
+        maxMain = std::max(maxMain, childEnd);
+        hasVisible = true;
+      }
+      if (!hasVisible) {
+        island->setVisible(false);
+        return;
+      }
+      constexpr float kIslandPad = 10.0F;
+      const float mainStart = minMain - kIslandPad;
+      const float mainSpan = (maxMain - minMain) + 2.0F * kIslandPad;
       if (isVertical) {
-        const float y = std::max(0.0F, section->y() - kIslandPad);
-        const float maxH = std::max(0.0F, slot->height() - y);
-        const float h = std::min(maxH, section->height() + 2.0F * kIslandPad);
-        island->setPosition(0.0F, y);
-        island->setSize(slotCross, h);
+        island->setPosition(0.0F, mainStart);
+        island->setSize(slotCross, mainSpan);
       } else {
-        const float x = std::max(0.0F, section->x() - kIslandPad);
-        const float maxW = std::max(0.0F, slot->width() - x);
-        const float w = std::min(maxW, section->width() + 2.0F * kIslandPad);
-        island->setPosition(x, 0.0F);
-        island->setSize(w, slotCross);
+        island->setPosition(mainStart, 0.0F);
+        island->setSize(mainSpan, slotCross);
       }
       island->setVisible(true);
     };
