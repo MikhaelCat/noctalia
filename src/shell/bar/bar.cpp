@@ -1324,10 +1324,10 @@ namespace {
       const float mainStart = minMain - kIslandPad;
       const float mainSpan = (maxMain - minMain) + 2.0F * kIslandPad;
       if (isVertical) {
-        island->setPosition(0.0F, mainStart);
+        island->setPosition(slot->x(), slot->y() + mainStart);
         island->setSize(slotCross, mainSpan);
       } else {
-        island->setPosition(mainStart, 0.0F);
+        island->setPosition(slot->x() + mainStart, slot->y());
         island->setSize(mainSpan, slotCross);
       }
       island->setVisible(true);
@@ -3620,6 +3620,20 @@ void Bar::buildScene(BarInstance& instance, std::uint32_t width, std::uint32_t h
     hoverUnderlay->setSize(static_cast<float>(w), static_cast<float>(h));
     instance.hoverUnderlay = instance.slideRoot->addChild(std::move(hoverUnderlay));
 
+    auto makeIslandBg = [&instance]() -> Box* {
+      return static_cast<Box*>(instance.contentClip->addChild(ui::box({
+          .visible = false,
+          .configure = [](Box& box) {
+            box.setFill(Color{0x1b / 255.0F, 0x1d / 255.0F, 0x21 / 255.0F, 0.55F});
+            box.setBorder(Color{1.0F, 1.0F, 1.0F, 0x2e / 255.0F}, 1.0F);
+            box.setRadius(15.0F);
+          },
+      })));
+    };
+    instance.startIslandBg = makeIslandBg();
+    instance.centerIslandBg = makeIslandBg();
+    instance.endIslandBg = makeIslandBg();
+
     auto makeSlot = [&instance] {
       auto slot = ui::node({});
       slot->setClipChildren(true);
@@ -3641,20 +3655,6 @@ void Bar::buildScene(BarInstance& instance, std::uint32_t width, std::uint32_t h
       section->setMirrorInRtl(false);
       return section;
     };
-
-    auto makeIslandBg = [](Node* slot) -> Box* {
-      return static_cast<Box*>(slot->addChild(ui::box({
-          .visible = false,
-          .configure = [](Box& box) {
-            box.setFill(Color{0x1b / 255.0F, 0x1d / 255.0F, 0x21 / 255.0F, 0.55F});
-            box.setBorder(Color{1.0F, 1.0F, 1.0F, 0x2e / 255.0F}, 1.0F);
-            box.setRadius(15.0F);
-          },
-      })));
-    };
-    instance.startIslandBg = makeIslandBg(instance.startSlot);
-    instance.centerIslandBg = makeIslandBg(instance.centerSlot);
-    instance.endIslandBg = makeIslandBg(instance.endSlot);
 
     instance.startSection = static_cast<Flex*>(instance.startSlot->addChild(makeSection()));
     instance.centerSection = static_cast<Flex*>(instance.centerSlot->addChild(makeSection()));
