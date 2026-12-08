@@ -18,11 +18,6 @@ uniform vec2 u_rect_size;
 uniform mat3 u_transform;
 varying vec2 v_pixel;
 
-vec2 to_ndc(vec2 pixel_pos) {
-    vec2 normalized = pixel_pos / u_surface_size;
-    return vec2(normalized.x * 2.0 - 1.0, 1.0 - normalized.y * 2.0);
-}
-
 vec4 apply_liquid_glass(vec3 rgb_pm, float out_alpha, float fill_alpha, float outer_distance, float outer_coverage) {
     float min_dim = min(u_rect_size.x, u_rect_size.y);
     if (u_outer_shadow == 0 && u_invert_fill == 0 && fill_alpha > 0.04 && min_dim >= 16.0) {
@@ -47,6 +42,11 @@ vec4 apply_liquid_glass(vec3 rgb_pm, float out_alpha, float fill_alpha, float ou
         out_alpha = clamp(out_alpha + glass_light * 0.25 * outer_coverage, 0.0, 1.0);
     }
     return vec4(rgb_pm * outer_coverage, out_alpha);
+}
+
+vec2 to_ndc(vec2 pixel_pos) {
+    vec2 normalized = pixel_pos / u_surface_size;
+    return vec2(normalized.x * 2.0 - 1.0, 1.0 - normalized.y * 2.0);
 }
 
 void main() {
@@ -87,6 +87,32 @@ uniform vec4 u_shadow_exclusion_corner_shapes;
 uniform vec4 u_shadow_exclusion_logical_inset;
 uniform vec4 u_shadow_exclusion_radii;
 varying vec2 v_pixel;
+
+vec4 apply_liquid_glass(vec3 rgb_pm, float out_alpha, float fill_alpha, float outer_distance, float outer_coverage) {
+    float min_dim = min(u_rect_size.x, u_rect_size.y);
+    if (u_outer_shadow == 0 && u_invert_fill == 0 && fill_alpha > 0.04 && min_dim >= 16.0) {
+        if (min_dim <= 36.0) {
+            // macOS-style light frosted glass tint for bar capsules
+            float glass_a = 0.16;
+            rgb_pm = vec3(0.92, 0.94, 0.98) * glass_a;
+            out_alpha = glass_a * outer_coverage;
+        }
+        float glass_band = clamp(min_dim * 0.28, 7.0, 20.0);
+        float edge = clamp(1.0 + outer_distance / glass_band, 0.0, 1.0);
+        float fresnel = pow(edge, 3.2);
+        vec2 rel = (v_pixel - u_rect_size * 0.5) / max(u_rect_size, vec2(1.0));
+        float len_rel = length(rel);
+        vec2 dir = len_rel > 0.0001 ? rel / len_rel : vec2(0.0, -1.0);
+        float top_left = clamp(dot(dir, vec2(-0.7071, -0.7071)) * 0.5 + 0.5, 0.0, 1.0);
+        float rim_dir = mix(0.25, 0.9, top_left);
+        float rim_line = smoothstep(-1.8, -0.3, outer_distance) * (1.0 - smoothstep(-0.3, 0.5, outer_distance));
+        float top_sheen = pow(clamp(1.0 - (v_pixel.y / max(u_rect_size.y, 1.0)), 0.0, 1.0), 3.0) * 0.05;
+        float glass_light = (fresnel * 0.12 + rim_line * 0.24) * rim_dir + top_sheen;
+        rgb_pm += vec3(glass_light) * (1.0 - fill_alpha * 0.35);
+        out_alpha = clamp(out_alpha + glass_light * 0.25 * outer_coverage, 0.0, 1.0);
+    }
+    return vec4(rgb_pm * outer_coverage, out_alpha);
+}
 
 float rounded_rect_distance(vec2 point, vec2 size, vec4 radii) {
     vec2 half_size = size * 0.5;
@@ -294,32 +320,6 @@ vec4 gradient_fill(float position) {
         return mix(c1, c2, gradient_segment_t(position, stops.y, stops.z));
     }
     return mix(c2, c3, gradient_segment_t(position, stops.z, stops.w));
-}
-
-vec4 apply_liquid_glass(vec3 rgb_pm, float out_alpha, float fill_alpha, float outer_distance, float outer_coverage) {
-    float min_dim = min(u_rect_size.x, u_rect_size.y);
-    if (u_outer_shadow == 0 && u_invert_fill == 0 && fill_alpha > 0.04 && min_dim >= 16.0) {
-        if (min_dim <= 36.0) {
-            // macOS-style light frosted glass tint for bar capsules
-            float glass_a = 0.16;
-            rgb_pm = vec3(0.92, 0.94, 0.98) * glass_a;
-            out_alpha = glass_a * outer_coverage;
-        }
-        float glass_band = clamp(min_dim * 0.28, 7.0, 20.0);
-        float edge = clamp(1.0 + outer_distance / glass_band, 0.0, 1.0);
-        float fresnel = pow(edge, 3.2);
-        vec2 rel = (v_pixel - u_rect_size * 0.5) / max(u_rect_size, vec2(1.0));
-        float len_rel = length(rel);
-        vec2 dir = len_rel > 0.0001 ? rel / len_rel : vec2(0.0, -1.0);
-        float top_left = clamp(dot(dir, vec2(-0.7071, -0.7071)) * 0.5 + 0.5, 0.0, 1.0);
-        float rim_dir = mix(0.25, 0.9, top_left);
-        float rim_line = smoothstep(-1.8, -0.3, outer_distance) * (1.0 - smoothstep(-0.3, 0.5, outer_distance));
-        float top_sheen = pow(clamp(1.0 - (v_pixel.y / max(u_rect_size.y, 1.0)), 0.0, 1.0), 3.0) * 0.05;
-        float glass_light = (fresnel * 0.12 + rim_line * 0.24) * rim_dir + top_sheen;
-        rgb_pm += vec3(glass_light) * (1.0 - fill_alpha * 0.35);
-        out_alpha = clamp(out_alpha + glass_light * 0.25 * outer_coverage, 0.0, 1.0);
-    }
-    return vec4(rgb_pm * outer_coverage, out_alpha);
 }
 
 void main() {
