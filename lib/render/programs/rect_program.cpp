@@ -398,12 +398,12 @@ void main() {
         float len_rel = length(rel);
         vec2 dir = len_rel > 0.0001 ? rel / len_rel : vec2(0.0, -1.0);
         float top_left = clamp(dot(dir, vec2(-0.7071, -0.7071)) * 0.5 + 0.5, 0.0, 1.0);
-        float rim_dir = mix(0.32, 1.0, top_left);
-        float rim_line = smoothstep(-2.2, -0.3, outer_distance) * (1.0 - smoothstep(-0.3, 0.7, outer_distance));
-        float top_sheen = pow(clamp(1.0 - (v_pixel.y / max(u_rect_size.y, 1.0)), 0.0, 1.0), 2.5) * 0.12;
-        float glass_light = (fresnel * 0.26 + rim_line * 0.52) * rim_dir + top_sheen;
-        interior_rgb += vec3(glass_light) * (1.0 - fill_base.a * 0.25);
-        out_alpha = clamp(out_alpha + glass_light * 0.45 * outer_coverage, 0.0, 1.0);
+        float rim_dir = mix(0.25, 0.9, top_left);
+        float rim_line = smoothstep(-1.8, -0.3, outer_distance) * (1.0 - smoothstep(-0.3, 0.5, outer_distance));
+        float top_sheen = pow(clamp(1.0 - (v_pixel.y / max(u_rect_size.y, 1.0)), 0.0, 1.0), 3.0) * 0.05;
+        float glass_light = (fresnel * 0.12 + rim_line * 0.24) * rim_dir + top_sheen;
+        interior_rgb += vec3(glass_light) * (1.0 - fill_base.a * 0.35);
+        out_alpha = clamp(out_alpha + glass_light * 0.25 * outer_coverage, 0.0, 1.0);
     }
 
     // Output premultiplied alpha
