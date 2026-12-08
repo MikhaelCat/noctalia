@@ -392,14 +392,14 @@ void main() {
     float min_dim = min(u_rect_size.x, u_rect_size.y);
     if (u_outer_shadow == 0 && u_invert_fill == 0 && fill_base.a > 0.04 && fill_base.a < 0.98 && min_dim >= 16.0) {
         float glass_band = clamp(min_dim * 0.25, 6.0, 18.0);
-        float edge = clamp(1.0 + distance / glass_band, 0.0, 1.0);
+        float edge = clamp(1.0 + outer_distance / glass_band, 0.0, 1.0);
         float fresnel = pow(edge, 4.0);
         vec2 rel = (v_pixel - u_rect_size * 0.5) / max(u_rect_size, vec2(1.0));
         float len_rel = length(rel);
         vec2 dir = len_rel > 0.0001 ? rel / len_rel : vec2(0.0, -1.0);
         float top_left = clamp(dot(dir, vec2(-0.7071, -0.7071)) * 0.5 + 0.5, 0.0, 1.0);
         float rim_dir = mix(0.28, 1.0, top_left);
-        float rim_line = smoothstep(-2.0, -0.3, distance) * (1.0 - smoothstep(-0.3, 0.6, distance));
+        float rim_line = smoothstep(-2.0, -0.3, outer_distance) * (1.0 - smoothstep(-0.3, 0.6, outer_distance));
         float top_sheen = pow(clamp(1.0 - (v_pixel.y / max(u_rect_size.y, 1.0)), 0.0, 1.0), 3.0) * 0.06;
         float glass_light = (fresnel * 0.14 + rim_line * 0.28) * rim_dir + top_sheen;
         interior_rgb += vec3(glass_light) * (1.0 - fill_base.a * 0.35);
