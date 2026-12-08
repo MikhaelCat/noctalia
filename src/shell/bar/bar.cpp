@@ -3624,7 +3624,7 @@ void Bar::buildScene(BarInstance& instance, std::uint32_t width, std::uint32_t h
       return static_cast<Box*>(instance.contentClip->addChild(ui::box({
           .visible = false,
           .configure = [](Box& box) {
-            box.setFill(Color{0x1b / 255.0F, 0x1d / 255.0F, 0x21 / 255.0F, 0.55F});
+            box.setFill(Color{0x1b / 255.0F, 0x1d / 255.0F, 0x21 / 255.0F, 0.42F});
             box.setBorder(Color{1.0F, 1.0F, 1.0F, 0x2e / 255.0F}, 1.0F);
             box.setRadius(15.0F);
           },
