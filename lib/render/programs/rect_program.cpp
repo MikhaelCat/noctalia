@@ -65,12 +65,6 @@ varying vec2 v_pixel;
 vec4 apply_liquid_glass(vec3 rgb_pm, float out_alpha, float fill_alpha, float outer_distance, float outer_coverage) {
     float min_dim = min(u_rect_size.x, u_rect_size.y);
     if (u_outer_shadow == 0 && u_invert_fill == 0 && fill_alpha > 0.04 && min_dim >= 16.0) {
-        if (min_dim <= 36.0) {
-            // macOS-style smoked frosted glass tint for bar capsules so white icons stay crisp
-            float glass_a = 0.36;
-            rgb_pm = vec3(0.14, 0.16, 0.22) * glass_a;
-            out_alpha = glass_a * outer_coverage;
-        }
         float glass_band = clamp(min_dim * 0.28, 7.0, 20.0);
         float edge = clamp(1.0 + outer_distance / glass_band, 0.0, 1.0);
         float fresnel = pow(edge, 3.2);
