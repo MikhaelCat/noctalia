@@ -388,9 +388,9 @@ void main() {
         discard;
     }
 
-    // Liquid glass specular rim + Fresnel edge glow on translucent panels/widgets
+    // Liquid glass specular rim + Fresnel edge glow on panels/capsules/widgets
     float min_dim = min(u_rect_size.x, u_rect_size.y);
-    if (u_outer_shadow == 0 && u_invert_fill == 0 && fill_base.a > 0.04 && fill_base.a < 0.98 && min_dim >= 16.0) {
+    if (u_outer_shadow == 0 && u_invert_fill == 0 && fill_base.a > 0.04 && min_dim >= 16.0) {
         float glass_band = clamp(min_dim * 0.28, 7.0, 20.0);
         float edge = clamp(1.0 + outer_distance / glass_band, 0.0, 1.0);
         float fresnel = pow(edge, 3.2);
