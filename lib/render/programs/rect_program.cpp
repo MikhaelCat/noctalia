@@ -72,12 +72,12 @@ vec4 apply_liquid_glass(vec3 rgb_pm, float out_alpha, float fill_alpha, float ou
         float len_rel = length(rel);
         vec2 dir = len_rel > 0.0001 ? rel / len_rel : vec2(0.0, -1.0);
         float top_left = clamp(dot(dir, vec2(-0.7071, -0.7071)) * 0.5 + 0.5, 0.0, 1.0);
-        float rim_dir = mix(0.25, 0.9, top_left);
-        float rim_line = smoothstep(-1.8, -0.3, outer_distance) * (1.0 - smoothstep(-0.3, 0.5, outer_distance));
-        float top_sheen = pow(clamp(1.0 - (v_pixel.y / max(u_rect_size.y, 1.0)), 0.0, 1.0), 3.0) * 0.05;
-        float glass_light = (fresnel * 0.12 + rim_line * 0.24) * rim_dir + top_sheen;
-        rgb_pm += vec3(glass_light) * (1.0 - fill_alpha * 0.35);
-        out_alpha = clamp(out_alpha + glass_light * 0.25 * outer_coverage, 0.0, 1.0);
+        float rim_dir = mix(0.28, 1.0, top_left);
+        float rim_line = smoothstep(-2.0, -0.3, outer_distance) * (1.0 - smoothstep(-0.3, 0.6, outer_distance));
+        float top_sheen = pow(clamp(1.0 - (v_pixel.y / max(u_rect_size.y, 1.0)), 0.0, 1.0), 2.5) * 0.08;
+        float glass_light = (fresnel * 0.18 + rim_line * 0.38) * rim_dir + top_sheen;
+        rgb_pm += vec3(glass_light) * (1.0 - fill_alpha * 0.25);
+        out_alpha = clamp(out_alpha + glass_light * 0.32 * outer_coverage, 0.0, 1.0);
     }
     return vec4(rgb_pm * outer_coverage, out_alpha);
 }
