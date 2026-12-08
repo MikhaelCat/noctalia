@@ -391,10 +391,11 @@ void main() {
     // Liquid glass specular rim + Fresnel edge glow on panels/capsules/widgets
     float min_dim = min(u_rect_size.x, u_rect_size.y);
     if (u_outer_shadow == 0 && u_invert_fill == 0 && fill_base.a > 0.04 && min_dim >= 16.0) {
-        if (fill_base.a >= 0.95 && min_dim <= 36.0) {
-            // Make opaque bar capsules translucent frosted glass
-            interior_rgb *= 0.48;
-            out_alpha *= 0.48;
+        if (min_dim <= 36.0) {
+            // macOS-style light frosted glass tint for bar capsules
+            float glass_a = 0.16;
+            interior_rgb = vec3(0.92, 0.94, 0.98) * glass_a;
+            out_alpha = glass_a * outer_coverage;
         }
         float glass_band = clamp(min_dim * 0.28, 7.0, 20.0);
         float edge = clamp(1.0 + outer_distance / glass_band, 0.0, 1.0);
