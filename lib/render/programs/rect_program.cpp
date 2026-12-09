@@ -84,10 +84,17 @@ vec4 apply_liquid_glass(vec3 rgb_pm, float out_alpha, float fill_alpha, float ou
         float len_rel = length(rel);
         vec2 dir = len_rel > 0.0001 ? rel / len_rel : vec2(0.0, -1.0);
         float top_left = clamp(dot(dir, vec2(-0.7071, -0.7071)) * 0.5 + 0.5, 0.0, 1.0);
+        float uv_diag = clamp(dot(v_pixel / max(u_rect_size, vec2(1.0)), vec2(0.7071, 0.7071)), 0.0, 1.5);
         float rim_dir = mix(0.28, 1.0, top_left);
         float rim_line = smoothstep(-2.0, -0.3, outer_distance) * (1.0 - smoothstep(-0.3, 0.6, outer_distance));
-        float top_sheen = pow(clamp(1.0 - (v_pixel.y / max(u_rect_size.y, 1.0)), 0.0, 1.0), 2.5) * 0.08;
-        float glass_light = (fresnel * 0.18 + rim_line * 0.38) * rim_dir + top_sheen;
+        float top_sheen = pow(clamp(1.0 - (v_pixel.y / max(u_rect_size.y, 1.0)), 0.0, 1.0), 2.2) * 0.16;
+        // Second, softer inner rim a few pixels in (the lens thickness line), and a
+        // diagonal specular streak across large surfaces (panels, cards).
+        float inner_line = smoothstep(-7.0, -3.0, outer_distance) * (1.0 - smoothstep(-3.0, -1.5, outer_distance));
+        float large = smoothstep(60.0, 220.0, min_dim);
+        float streak_pos = (uv_diag - 0.25) * 4.0;
+        float streak = exp(-streak_pos * streak_pos) * 0.07 * large;
+        float glass_light = (fresnel * 0.36 + rim_line * 0.70 + inner_line * 0.14) * rim_dir + top_sheen + streak;
         rgb_pm += vec3(glass_light) * (1.0 - fill_alpha * 0.25);
         out_alpha = clamp(out_alpha + glass_light * 0.32 * outer_coverage, 0.0, 1.0);
     }
