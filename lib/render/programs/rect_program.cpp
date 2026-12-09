@@ -400,7 +400,7 @@ void main() {
         if (out_alpha <= 0.0) {
             discard;
         }
-        gl_FragColor = vec4(u_border_color.rgb * out_alpha, out_alpha);
+        gl_FragColor = apply_liquid_glass(u_border_color.rgb * out_alpha, out_alpha, u_border_color.a, outer_distance, outer_coverage * (1.0 - inner_coverage));
         return;
     }
 
