@@ -64,10 +64,22 @@ varying vec2 v_pixel;
 
 vec4 apply_liquid_glass(vec3 rgb_pm, float out_alpha, float fill_alpha, float outer_distance, float outer_coverage) {
     float min_dim = min(u_rect_size.x, u_rect_size.y);
-    if (u_outer_shadow == 0 && u_invert_fill == 0 && fill_alpha > 0.04 && min_dim >= 16.0) {
-        float glass_band = clamp(min_dim * 0.28, 7.0, 20.0);
+    if (u_outer_shadow == 0 && u_invert_fill == 0 && fill_alpha > 0.02 && min_dim >= 6.0) {
+        float glass_band = clamp(min_dim * 0.28, 3.0, 20.0);
         float edge = clamp(1.0 + outer_distance / glass_band, 0.0, 1.0);
         float fresnel = pow(edge, 3.2);
+        // Lens volume: a dome height field whose slope is the glass normal. The rim
+        // refracts the light, tints it slightly warm at the lit side and cool at the
+        // far side (chromatic split), and the body darkens a touch toward the
+        // bottom edge like thick glass.
+        float dome = 1.0 - pow(edge, 1.6);
+        float shade_y = clamp(v_pixel.y / max(u_rect_size.y, 1.0), 0.0, 1.0);
+        vec2 rel_c = (v_pixel - u_rect_size * 0.5) / max(u_rect_size, vec2(1.0));
+        float lit_side = clamp(dot(normalize(rel_c + vec2(0.0001)), vec2(-0.6, -0.8)) * 0.5 + 0.5, 0.0, 1.0);
+        vec3 split = mix(vec3(0.75, 0.88, 1.0), vec3(1.0, 0.92, 0.80), lit_side);
+        rgb_pm += split * fresnel * 0.07 * fill_alpha;
+        rgb_pm *= 1.0 - 0.10 * shade_y * dome * fill_alpha;
+        rgb_pm += vec3(0.05) * (1.0 - dome) * (1.0 - shade_y) * fill_alpha;
         vec2 rel = (v_pixel - u_rect_size * 0.5) / max(u_rect_size, vec2(1.0));
         float len_rel = length(rel);
         vec2 dir = len_rel > 0.0001 ? rel / len_rel : vec2(0.0, -1.0);
