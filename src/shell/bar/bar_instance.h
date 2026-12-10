@@ -92,6 +92,8 @@ struct BarInstance {
   std::optional<std::uint64_t> autoLayerSettledGeneration;
   // Last region sent for dead_zone.click_through; skips resending an unchanged region every layout pass.
   std::optional<std::vector<InputRect>> clickThroughInputRegion;
+  // Last region sent to ext-background-effect-v1; keeps niri glass synced to dynamic widget widths without redundant IPC.
+  std::optional<std::vector<InputRect>> lastBlurRegion;
 
   // Bar background, shadow, and layout sections (start/center/end along main axis)
   Box* bg = nullptr;

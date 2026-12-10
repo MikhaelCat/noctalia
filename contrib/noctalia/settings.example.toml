@@ -1,0 +1,28 @@
+# Базовый конфиг Noctalia с включённым Liquid Glass (~/.local/state/noctalia/settings.toml)
+
+[shell.panel]
+transparency_mode = "glass"
+compositor_blur = true
+
+[shell.glass]
+strength = 1.0
+tint = 0.22
+refraction = 1.0
+bevel = 1.0
+dispersion = 1.0
+specular = 1.0
+adaptive_contrast = true
+popups = true
+settings_window = true
+
+[wallpaper]
+enabled = false
+
+[bar.default]
+position = "top"
+thickness = 30
+background_opacity = 0.0
+compositor_blur = true
+widget_capsule_default = false
+widget_spacing = 7
+smart_auto_hide = true

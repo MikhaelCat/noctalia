@@ -368,7 +368,7 @@ namespace {
 
   // Hover highlight: peak fill alpha of the widget-foreground tint, and the cross-axis inset
   // (logical px, content-scaled) of per-member pills inside capsule groups.
-  constexpr float kWidgetHoverFillAlpha = 0.1F;
+  constexpr float kWidgetHoverFillAlpha = 0.15F;
   constexpr float kGroupHoverCrossInset = 2.0F;
 
   // Sizes a run's hover overlays after the capsule geometry is final. Single runs (and plain
@@ -1288,7 +1288,8 @@ namespace {
     }
 
     const bool showIslands = instance.barConfig.backgroundOpacity <= 0.01F;
-    auto updateIsland = [showIslands, isVertical, slotCross](
+    const float barMainExtent = isVertical ? barAreaH : barAreaW;
+    auto updateIsland = [showIslands, isVertical, slotCross, barMainExtent](
                             Box* island, const Node* slot, const Flex* section,
                             const std::vector<std::unique_ptr<Widget>>& widgets
                         ) {
@@ -1321,13 +1322,19 @@ namespace {
         return;
       }
       constexpr float kIslandPad = 10.0F;
-      const float mainStart = minMain - kIslandPad;
-      const float mainSpan = (maxMain - minMain) + 2.0F * kIslandPad;
+      const float slotMainPos = isVertical ? slot->y() : slot->x();
+      const float absStart = std::max(0.0F, slotMainPos + minMain - kIslandPad);
+      const float absEnd = std::min(barMainExtent, slotMainPos + maxMain + kIslandPad);
+      const float mainSpan = std::max(0.0F, absEnd - absStart);
+      if (mainSpan <= 1.0F) {
+        island->setVisible(false);
+        return;
+      }
       if (isVertical) {
-        island->setPosition(slot->x(), slot->y() + mainStart);
+        island->setPosition(slot->x(), absStart);
         island->setSize(slotCross, mainSpan);
       } else {
-        island->setPosition(slot->x() + mainStart, slot->y());
+        island->setPosition(absStart, slot->y());
         island->setSize(mainSpan, slotCross);
       }
       island->setVisible(true);
@@ -2790,7 +2797,12 @@ void Bar::attachWidgetsToSections(BarInstance& instance) {
             .out = &boxPtr,
             .fill = scaleAlpha(widget.widgetForegroundOr(colorSpecFromRole(ColorRole::OnSurface)), 0.0F),
             .visible = false,
-            .configure = [](Box& box) { box.setZIndex(-1); },
+            .configure =
+                [](Box& box) {
+                  box.setZIndex(-1);
+                  box.setSkipGlass(true);
+                  box.clearBorder();
+                },
         })
     );
     widget.setBarHoverBox(boxPtr);
@@ -3123,13 +3135,26 @@ void Bar::animateWidgetHoverHighlight(BarInstance& instance, Widget& widget, boo
     return;
   }
   const ColorSpec fill = widget.widgetForegroundOr(colorSpecFromRole(ColorRole::OnSurface));
+  box->setTransformOrigin(0.5F, 0.5F);
   instance.animations.cancelForOwner(box);
   instance.animations.animate(
-      widget.barHoverProgress(), hovered ? 1.0F : 0.0F, Style::animFast, Easing::EaseOutCubic,
+      widget.barHoverProgress(), hovered ? 1.0F : 0.0F, hovered ? 220 : Style::animFast,
+      hovered ? Easing::EaseOutBack : Easing::EaseOutCubic,
       [&widget, box, fill](float progress) {
         widget.setBarHoverProgress(progress);
-        box->setVisible(progress > 0.001F);
-        box->setFill(scaleAlpha(fill, kWidgetHoverFillAlpha * progress));
+        const bool visible = progress > 0.001F;
+        box->setVisible(visible);
+        if (!visible) {
+          box->clearBorder();
+          box->setScale(0.90F);
+          return;
+        }
+        const float clamped = std::clamp(progress, 0.0F, 1.0F);
+        const bool light = isLightPalette();
+        box->setSkipGlass(true);
+        box->clearBorder();
+        box->setFill(scaleAlpha(fill, (light ? 0.11F : 0.13F) * clamped));
+        box->setScale(0.90F + 0.10F * progress);
       },
       {}, box
   );
@@ -3473,12 +3498,85 @@ void Bar::applyBarCompositorBlur(BarInstance& instance) const {
   if (instance.surface == nullptr) {
     return;
   }
-  if (!instance.barConfig.compositorBlur) {
+  const bool glassMode =
+      m_config != nullptr && m_config->config().shell.panel.transparencyMode == PanelTransparencyMode::Glass;
+  if (instance.surface != nullptr && instance.lastBlurRegion.has_value()
+      && instance.lastBlurRegion->empty()) {
+    // already cleared
+  }
+  if (!instance.barConfig.compositorBlur && !glassMode) {
+    instance.lastBlurRegion.reset();
     instance.surface->releaseBlurEffect();
     return;
   }
+  auto applyIfChanged = [&](const std::vector<InputRect>& nextRects) {
+    if (instance.lastBlurRegion.has_value() && instance.lastBlurRegion->size() == nextRects.size()) {
+      bool same = true;
+      for (std::size_t i = 0; i < nextRects.size(); ++i) {
+        const auto& a = (*instance.lastBlurRegion)[i];
+        const auto& b = nextRects[i];
+        if (a.x != b.x || a.y != b.y || a.width != b.width || a.height != b.height) {
+          same = false;
+          break;
+        }
+      }
+      if (same) {
+        return;
+      }
+    }
+    instance.lastBlurRegion = nextRects;
+    instance.surface->setBlurRegion(nextRects);
+  };
   if (!barContentVisuallyShown(instance)) {
-    instance.surface->setBlurRegion({});
+    applyIfChanged({});
+    return;
+  }
+
+  // When the bar background itself is transparent (floating islands/capsules) in Liquid Glass mode,
+  // publish each visible island/capsule bounding rectangle so shaped-glass compositors (niri) render
+  // every bar capsule as its own refractive optical lens instead of blurring empty dead zones.
+  if (glassMode && instance.barConfig.backgroundOpacity <= 0.01F) {
+    std::vector<InputRect> islandRects;
+    const auto pushNodeRect = [&](const Node* node) {
+      if (node == nullptr || !node->visible() || node->opacity() <= 0.005F) {
+        return;
+      }
+      float ax = 0.0F;
+      float ay = 0.0F;
+      Node::absolutePosition(node, ax, ay);
+      const int x1 = static_cast<int>(std::lround(ax));
+      const int y1 = static_cast<int>(std::lround(ay));
+      const int x2 = static_cast<int>(std::lround(ax + node->width()));
+      const int y2 = static_cast<int>(std::lround(ay + node->height()));
+      const int rw = std::max(0, x2 - x1);
+      const int rh = std::max(0, y2 - y1);
+      if (rw <= 1 || rh <= 1) {
+        return;
+      }
+      islandRects.push_back(InputRect{
+          .x = x1,
+          .y = y1,
+          .width = rw,
+          .height = rh,
+      });
+    };
+
+    pushNodeRect(instance.startIslandBg);
+    pushNodeRect(instance.centerIslandBg);
+    pushNodeRect(instance.endIslandBg);
+
+    const auto collectRuns = [&](const std::vector<BarCapsuleRun>& runs) {
+      for (const auto& run : runs) {
+        if (run.hasPaintedCapsuleBackground && run.bg != nullptr) {
+          pushNodeRect(run.bg);
+        }
+      }
+    };
+    collectRuns(instance.startCapsuleRuns);
+    collectRuns(instance.centerCapsuleRuns);
+    collectRuns(instance.endCapsuleRuns);
+
+    applyIfChanged(islandRects);
     return;
   }
 
@@ -3504,7 +3602,7 @@ void Bar::applyBarCompositorBlur(BarInstance& instance) const {
       px + insetL, py + insetT, pw - insetL - insetR, ph - insetT - insetB, concave.corners, concave.logicalInset,
       concave.radii
   );
-  instance.surface->setBlurRegion(blurStrips);
+  applyIfChanged(blurStrips);
 }
 
 void Bar::startHideFadeOut(BarInstance& instance, bool immediate) {
@@ -3636,8 +3734,14 @@ void Bar::buildScene(BarInstance& instance, std::uint32_t width, std::uint32_t h
       return static_cast<Box*>(instance.contentClip->addChild(ui::box({
           .visible = false,
           .configure = [](Box& box) {
-            box.setFill(Color{0x1b / 255.0F, 0x1d / 255.0F, 0x21 / 255.0F, 0.26F});
-            box.setBorder(Color{1.0F, 1.0F, 1.0F, 0x2e / 255.0F}, 1.0F);
+            const bool light = isLightPalette();
+            box.setFill(
+                light ? Color{0.96F, 0.97F, 0.99F, 0.24F}
+                      : Color{0x12 / 255.0F, 0x15 / 255.0F, 0x1d / 255.0F, 0.18F}
+            );
+            box.setBorder(
+                light ? Color{0.14F, 0.17F, 0.24F, 0.10F} : Color{1.0F, 1.0F, 1.0F, 0.09F}, 0.85F
+            );
             box.setRadius(15.0F);
           },
       })));
@@ -3823,6 +3927,7 @@ void Bar::updateWidgets(BarInstance& instance) {
   if (instance.barConfig.deadZone.clickThrough) {
     syncBarAutoHideInputRegion(instance);
   }
+  applyBarCompositorBlur(instance);
 }
 
 void Bar::prepareFrame(BarInstance& instance, bool needsUpdate, bool needsLayout) {
@@ -3871,10 +3976,11 @@ void Bar::prepareFrame(BarInstance& instance, bool needsUpdate, bool needsLayout
   if (instance.pointerInside) {
     instance.inputDispatcher.syncPointerHover();
   }
-  // Click-through input follows the widgets, which move whenever a widget resizes.
+  // Click-through input and shaped Liquid Glass blur regions follow dynamic widget widths.
   if (instance.barConfig.deadZone.clickThrough) {
     syncBarAutoHideInputRegion(instance);
   }
+  applyBarCompositorBlur(instance);
 }
 
 bool Bar::onPointerEvent(const PointerEvent& event) {

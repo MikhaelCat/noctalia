@@ -1,5 +1,6 @@
 #include "render/programs/rect_program.h"
 
+#include "render/core/glass_settings.h"
 #include "render/core/render_styles.h"
 
 #include <array>
@@ -52,6 +53,8 @@ uniform float u_softness;
 uniform int u_no_aa;
 uniform int u_invert_fill;
 uniform float u_border_width;
+uniform vec2 u_glass;        // strength, refraction
+uniform vec4 u_glass_optics; // bevel, dispersion, specular, lightMode
 uniform int u_outer_shadow;
 uniform vec2 u_shadow_cutout_offset;
 uniform int u_shadow_exclusion;
@@ -64,39 +67,81 @@ varying vec2 v_pixel;
 
 vec4 apply_liquid_glass(vec3 rgb_pm, float out_alpha, float fill_alpha, float outer_distance, float outer_coverage) {
     float min_dim = min(u_rect_size.x, u_rect_size.y);
-    if (u_outer_shadow == 0 && u_invert_fill == 0 && fill_alpha > 0.02 && min_dim >= 6.0) {
-        float glass_band = clamp(min_dim * 0.28, 3.0, 20.0);
-        float edge = clamp(1.0 + outer_distance / glass_band, 0.0, 1.0);
-        float fresnel = pow(edge, 3.2);
-        // Lens volume: a dome height field whose slope is the glass normal. The rim
-        // refracts the light, tints it slightly warm at the lit side and cool at the
-        // far side (chromatic split), and the body darkens a touch toward the
-        // bottom edge like thick glass.
-        float dome = 1.0 - pow(edge, 1.6);
-        float shade_y = clamp(v_pixel.y / max(u_rect_size.y, 1.0), 0.0, 1.0);
-        vec2 rel_c = (v_pixel - u_rect_size * 0.5) / max(u_rect_size, vec2(1.0));
-        float lit_side = clamp(dot(normalize(rel_c + vec2(0.0001)), vec2(-0.6, -0.8)) * 0.5 + 0.5, 0.0, 1.0);
-        vec3 split = mix(vec3(0.75, 0.88, 1.0), vec3(1.0, 0.92, 0.80), lit_side);
-        rgb_pm += split * fresnel * 0.07 * fill_alpha;
-        rgb_pm *= 1.0 - 0.10 * shade_y * dome * fill_alpha;
-        rgb_pm += vec3(0.05) * (1.0 - dome) * (1.0 - shade_y) * fill_alpha;
+    if (u_glass.x > 0.001 && u_outer_shadow == 0 && u_invert_fill == 0 && fill_alpha > 0.015 && min_dim >= 6.0) {
+        // 1. Analytical SDF Meniscus Normal & Convex Lens Profile
+        float bevel = clamp(min_dim * 0.30 * max(u_glass_optics.x, 0.25), 3.0, 26.0 * max(u_glass_optics.x, 0.25));
+        float edge = clamp(1.0 + outer_distance / bevel, 0.0, 1.0);
         vec2 rel = (v_pixel - u_rect_size * 0.5) / max(u_rect_size, vec2(1.0));
         float len_rel = length(rel);
-        vec2 dir = len_rel > 0.0001 ? rel / len_rel : vec2(0.0, -1.0);
-        float top_left = clamp(dot(dir, vec2(-0.7071, -0.7071)) * 0.5 + 0.5, 0.0, 1.0);
+        vec2 fallback_dir = len_rel > 0.0001 ? rel / len_rel : vec2(0.0, -1.0);
+        vec2 sdf_grad = vec2(dFdx(outer_distance), dFdy(outer_distance));
+        float grad_len = length(sdf_grad);
+        vec2 n2d = grad_len > 1e-5 ? (sdf_grad / grad_len) : fallback_dir;
+
+        float sin_theta = pow(edge, 1.65) * 0.88;
+        float cos_theta = sqrt(max(1.0 - sin_theta * sin_theta, 0.04));
+        vec3 N = normalize(vec3(n2d * sin_theta, cos_theta));
+
+        // 2. Snell's-Law Three-Wavelength Chromatic Dispersion & Internal Caustic Pinch
+        vec3 I = vec3(0.0, 0.0, -1.0);
+        vec2 refrR = refract(I, N, 1.0 / 1.484).xy;
+        vec2 refrG = refract(I, N, 1.0 / 1.500).xy;
+        vec2 refrB = refract(I, N, 1.0 / 1.520).xy;
+        vec2 light2d = vec2(-0.580, -0.814);
+        vec3 disp_proj = vec3(dot(refrR, -light2d), dot(refrG, -light2d), dot(refrB, -light2d));
+        vec3 prism = (disp_proj - vec3(disp_proj.g)) * (2.8 * u_glass_optics.y * u_glass.x);
+
+        float top_left = clamp(dot(n2d, vec2(-0.7071, -0.7071)) * 0.5 + 0.5, 0.0, 1.0);
+        float bend_band = smoothstep(-bevel * 0.80, -bevel * 0.36, outer_distance)
+                        * (1.0 - smoothstep(-bevel * 0.36, -1.6, outer_distance));
+        float caustic = smoothstep(-bevel * 1.08, -bevel * 0.56, outer_distance)
+                      * (1.0 - smoothstep(-bevel * 0.56, -bevel * 0.28, outer_distance));
+
+        // 3. Volumetric Beer-Lambert Thickness & Internal Dome Depth
+        float shade_y = clamp(v_pixel.y / max(u_rect_size.y, 1.0), 0.0, 1.0);
+        rgb_pm *= 1.0 - 0.11 * shade_y * cos_theta * fill_alpha * u_glass.x;
+        rgb_pm += vec3(0.045) * (1.0 - cos_theta) * (1.0 - shade_y) * fill_alpha * u_glass.x;
+        rgb_pm *= 1.0 - 0.14 * bend_band * u_glass.y * fill_alpha * (1.0 - top_left * 0.45);
+        rgb_pm += prism * (0.55 + 0.45 * fill_alpha) * edge;
+
+        // 4. Schlick Fresnel (crown glass R0 = 0.04) & Dual-Lobe Blinn-Phong Specular Rim
+        float fresnel = 0.04 + 0.96 * pow(clamp(1.0 - cos_theta, 0.0, 1.0), 4.0);
+        vec3 H1 = normalize(vec3(-0.48, -0.72, 1.50));
+        vec3 H2 = normalize(vec3(0.44, 0.64, 1.62));
+        float spec_primary = pow(max(dot(N, H1), 0.0), 26.0);
+        float spec_counter = pow(max(dot(N, H2), 0.0), 20.0) * 0.30;
+
+        float rim_dir = mix(0.30, 1.0, top_left);
+        float rim_line = smoothstep(-2.1, -0.35, outer_distance) * (1.0 - smoothstep(-0.35, 0.65, outer_distance));
+        float inner_line = smoothstep(-7.2, -3.2, outer_distance) * (1.0 - smoothstep(-3.2, -1.5, outer_distance));
+        float top_sheen = pow(clamp(1.0 - shade_y, 0.0, 1.0), 2.2) * 0.15;
         float uv_diag = clamp(dot(v_pixel / max(u_rect_size, vec2(1.0)), vec2(0.7071, 0.7071)), 0.0, 1.5);
-        float rim_dir = mix(0.28, 1.0, top_left);
-        float rim_line = smoothstep(-2.0, -0.3, outer_distance) * (1.0 - smoothstep(-0.3, 0.6, outer_distance));
-        float top_sheen = pow(clamp(1.0 - (v_pixel.y / max(u_rect_size.y, 1.0)), 0.0, 1.0), 2.2) * 0.16;
-        // Second, softer inner rim a few pixels in (the lens thickness line), and a
-        // diagonal specular streak across large surfaces (panels, cards).
-        float inner_line = smoothstep(-7.0, -3.0, outer_distance) * (1.0 - smoothstep(-3.0, -1.5, outer_distance));
-        float large = smoothstep(60.0, 220.0, min_dim);
-        float streak_pos = (uv_diag - 0.25) * 4.0;
-        float streak = exp(-streak_pos * streak_pos) * 0.07 * large;
-        float glass_light = (fresnel * 0.36 + rim_line * 0.70 + inner_line * 0.14) * rim_dir + top_sheen + streak;
-        rgb_pm += vec3(glass_light) * (1.0 - fill_alpha * 0.25);
-        out_alpha = clamp(out_alpha + glass_light * 0.32 * outer_coverage, 0.0, 1.0);
+        float large = smoothstep(56.0, 220.0, min_dim);
+        float streak_pos = (uv_diag - 0.24) * 4.0;
+        float streak = exp(-streak_pos * streak_pos) * 0.075 * large;
+
+        float spec_scale = u_glass_optics.z;
+        float glass_light = (
+            (fresnel * 0.34 + rim_line * 0.66 * spec_scale + inner_line * 0.15) * rim_dir
+            + (spec_primary * 0.26 + spec_counter * 0.20) * spec_scale
+            + top_sheen + streak
+        ) * u_glass.x;
+        glass_light += caustic * top_left * 0.065 * u_glass.y * u_glass.x;
+
+        // 5. Adaptive Light/Dark Polarity for Guaranteed Legibility
+        float light_mode = u_glass_optics.w;
+        if (light_mode > 0.5) {
+            // In light themes, add a crisp refractive slate shadow-rim just inside the bright
+            // specular edge so glass contours never vanish over bright white backgrounds.
+            float dark_contour = inner_line * 0.14 * u_glass.x;
+            rgb_pm *= (1.0 - dark_contour);
+            vec3 light_rim_tint = vec3(0.92, 0.95, 1.0);
+            rgb_pm += light_rim_tint * glass_light * (1.0 - fill_alpha * 0.30);
+            out_alpha = clamp(out_alpha + (glass_light * 0.30 + dark_contour * 0.45) * outer_coverage, 0.0, 1.0);
+        } else {
+            rgb_pm += vec3(0.97, 0.985, 1.0) * glass_light * (1.0 - fill_alpha * 0.24);
+            out_alpha = clamp(out_alpha + glass_light * 0.34 * outer_coverage, 0.0, 1.0);
+        }
     }
     return vec4(rgb_pm * outer_coverage, out_alpha);
 }
@@ -461,6 +506,8 @@ void RectProgram::ensureInitialized() {
   m_noAaLocation = glGetUniformLocation(m_program.id(), "u_no_aa");
   m_invertFillLocation = glGetUniformLocation(m_program.id(), "u_invert_fill");
   m_borderWidthLocation = glGetUniformLocation(m_program.id(), "u_border_width");
+  m_glassLocation = glGetUniformLocation(m_program.id(), "u_glass");
+  m_glassOpticsLocation = glGetUniformLocation(m_program.id(), "u_glass_optics");
   m_outerShadowLocation = glGetUniformLocation(m_program.id(), "u_outer_shadow");
   m_shadowCutoutOffsetLocation = glGetUniformLocation(m_program.id(), "u_shadow_cutout_offset");
   m_shadowExclusionLocation = glGetUniformLocation(m_program.id(), "u_shadow_exclusion");
@@ -528,6 +575,8 @@ void RectProgram::destroy() {
   m_noAaLocation = -1;
   m_invertFillLocation = -1;
   m_borderWidthLocation = -1;
+  m_glassLocation = -1;
+  m_glassOpticsLocation = -1;
   m_outerShadowLocation = -1;
   m_shadowCutoutOffsetLocation = -1;
   m_shadowExclusionLocation = -1;
@@ -600,6 +649,14 @@ void RectProgram::draw(
   glUniform1i(m_noAaLocation, style.noAa ? 1 : 0);
   glUniform1i(m_invertFillLocation, style.invertFill ? 1 : 0);
   glUniform1f(m_borderWidthLocation, style.borderWidth);
+  const auto& gs = glassSettings();
+  if (m_glassLocation >= 0) {
+    glUniform2f(m_glassLocation, style.skipGlass ? 0.0F : gs.strength, style.skipGlass ? 0.0F : gs.refraction);
+  }
+  if (m_glassOpticsLocation >= 0) {
+    const float lightMode = (gs.adaptiveContrast && gs.lightTheme) ? 1.0F : 0.0F;
+    glUniform4f(m_glassOpticsLocation, gs.bevel, gs.dispersion, gs.specular, lightMode);
+  }
   glUniform1i(m_outerShadowLocation, style.outerShadow ? 1 : 0);
   glUniform2f(m_shadowCutoutOffsetLocation, style.shadowCutoutOffsetX, style.shadowCutoutOffsetY);
   glUniform1i(m_shadowExclusionLocation, style.shadowExclusion ? 1 : 0);
