@@ -218,6 +218,8 @@ private:
   std::vector<BarConfig> m_lastBars;
   std::unordered_map<std::string, WidgetConfig> m_lastWidgets;
   ShadowStyle m_lastShadow;
+  ShellConfig::GlassConfig m_lastGlass;
+  PanelTransparencyMode m_lastTransparencyMode = PanelTransparencyMode::Solid;
   // Plugin enable/disable changes which widget types resolve, so a plugins-only
   // config change must also rebuild widgets.
   PluginsConfig m_lastPlugins;

@@ -66,6 +66,10 @@ namespace {
     gs.glassModeActive = (cfg.shell.panel.transparencyMode == PanelTransparencyMode::Glass);
     gs.popups = cfg.shell.glass.popups;
     gs.settingsWindow = cfg.shell.glass.settingsWindow;
+    gs.islandOpacity = cfg.shell.glass.islandOpacity;
+    gs.islandBorderOpacity = cfg.shell.glass.islandBorderOpacity;
+    gs.islandBorderWidth = cfg.shell.glass.islandBorderWidth;
+    gs.islandRadius = cfg.shell.glass.islandRadius;
   }
 
 

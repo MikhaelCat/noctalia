@@ -136,6 +136,61 @@ namespace settings::registry {
           {"shell", "glass", "settings_window"}, ToggleSetting{cfg.shell.glass.settingsWindow},
           "liquid glass settings window translucent"
       ));
+      entries.push_back(makeEntry(
+          SettingsSection::Panels, "effects", loc("Жидкое стекло на доке", "Liquid Glass on Dock"),
+          loc("Применять прозрачное стекло к панели дока в режиме Liquid Glass",
+              "Apply clear Liquid Glass opacity to the dock when Glass mode is active"),
+          {"shell", "glass", "dock"}, ToggleSetting{cfg.shell.glass.dock},
+          "liquid glass dock transparency translucent"
+      ));
+      entries.push_back(makeEntry(
+          SettingsSection::Panels, "effects", loc("Жидкое стекло уведомлений", "Liquid Glass on Notifications"),
+          loc("Применять прозрачное стекло к всплывающим уведомлениям",
+              "Apply clear Liquid Glass opacity to notification toasts"),
+          {"shell", "glass", "notifications"}, ToggleSetting{cfg.shell.glass.notifications},
+          "liquid glass notifications toast transparency translucent"
+      ));
+      entries.push_back(makeEntry(
+          SettingsSection::Panels, "effects", loc("Жидкое стекло OSD", "Liquid Glass on OSD"),
+          loc("Применять прозрачное стекло к индикаторам громкости и яркости (OSD)",
+              "Apply clear Liquid Glass opacity to OSD overlays"),
+          {"shell", "glass", "osd"}, ToggleSetting{cfg.shell.glass.osd},
+          "liquid glass osd volume brightness transparency translucent"
+      ));
+      constexpr noctalia::config::schema::Range<float> kGlassIslandBorderWidthRange{0.0F, 6.0F, 0.05F};
+      constexpr noctalia::config::schema::Range<float> kGlassIslandRadiusRange{0.0F, 36.0F, 1.0F};
+      entries.push_back(makeEntry(
+          SettingsSection::Panels, "effects", loc("Прозрачность островков бара", "Bar Glass Island Opacity"),
+          loc("Плотность заливки плавающих стеклянных островков верхнего/нижнего бара",
+              "Fill opacity of floating glass islands when bar background is transparent"),
+          {"shell", "glass", "island_opacity"},
+          sliderFor(cfg.shell.glass.islandOpacity, noctalia::config::schema::kUnitRange, true),
+          "bar glass island opacity transparency alpha frosted"
+      ));
+      entries.push_back(makeEntry(
+          SettingsSection::Panels, "effects", loc("Яркость рамки островков бара", "Bar Island Border Opacity"),
+          loc("Прозрачность контурной обводки стеклянных островков бара",
+              "Border opacity of floating glass islands on the bar"),
+          {"shell", "glass", "island_border_opacity"},
+          sliderFor(cfg.shell.glass.islandBorderOpacity, noctalia::config::schema::kUnitRange, true),
+          "bar glass island border opacity outline rim"
+      ));
+      entries.push_back(makeEntry(
+          SettingsSection::Panels, "effects", loc("Толщина рамки островков бара", "Bar Island Border Width"),
+          loc("Ширина контурной обводки стеклянных островков бара в пикселях",
+              "Border stroke width of floating glass islands on the bar in pixels"),
+          {"shell", "glass", "island_border_width"},
+          sliderFor(cfg.shell.glass.islandBorderWidth, kGlassIslandBorderWidthRange, false),
+          "bar glass island border width thickness"
+      ));
+      entries.push_back(makeEntry(
+          SettingsSection::Panels, "effects", loc("Скругление островков бара", "Bar Island Corner Radius"),
+          loc("Радиус скругления углов стеклянных островков бара",
+              "Corner radius of floating glass islands on the bar"),
+          {"shell", "glass", "island_radius"},
+          sliderFor(cfg.shell.glass.islandRadius, kGlassIslandRadiusRange, false),
+          "bar glass island corner radius pill round"
+      ));
     }
     entries.push_back(makeEntry(
         SettingsSection::Panels, "effects", tr("settings.schema.panels.borders.label"),

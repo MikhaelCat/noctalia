@@ -10,6 +10,7 @@
 #include "idle/idle_inhibitor.h"
 #include "ipc/ipc_arg_parse.h"
 #include "ipc/ipc_service.h"
+#include "render/core/glass_settings.h"
 #include "render/render_context.h"
 #include "render/scene/input_area.h"
 #include "render/text/system_font.h"
@@ -49,6 +50,23 @@ namespace {
   constexpr std::chrono::milliseconds kWorkspacePeekHold{450};
   constexpr std::int32_t kAutoHideTriggerPx = 3;
   constexpr float kAutoHideSlideExtraPx = 4.0F;
+
+  void styleGlassIsland(Box& box) {
+    const auto& gs = glassSettings();
+    const bool light = isLightPalette();
+    const float fillAlpha = std::clamp(gs.islandOpacity, 0.0F, 1.0F);
+    const float borderAlpha = std::clamp(gs.islandBorderOpacity, 0.0F, 1.0F);
+    const float borderWidth = std::clamp(gs.islandBorderWidth, 0.0F, 6.0F);
+    const float radius = std::clamp(gs.islandRadius, 0.0F, 36.0F);
+    box.setFill(
+        light ? Color{0.96F, 0.97F, 0.99F, fillAlpha}
+              : Color{0x12 / 255.0F, 0x15 / 255.0F, 0x1d / 255.0F, fillAlpha}
+    );
+    box.setBorder(
+        light ? Color{0.14F, 0.17F, 0.24F, borderAlpha} : Color{1.0F, 1.0F, 1.0F, borderAlpha}, borderWidth
+    );
+    box.setRadius(radius);
+  }
 
   std::string activeWorkspaceId(const std::vector<Workspace>& workspaces) {
     for (const auto& workspace : workspaces) {
@@ -1572,6 +1590,8 @@ bool Bar::initialize(const BarServices& services) {
   m_lastBars = m_config->config().bars;
   m_lastWidgets = m_config->config().widgets;
   m_lastShadow = m_config->config().shell.shadow;
+  m_lastGlass = m_config->config().shell.glass;
+  m_lastTransparencyMode = m_config->config().shell.panel.transparencyMode;
   m_lastPlugins = m_config->config().plugins;
   m_config->addReloadCallback(
       [this] {
@@ -1580,6 +1600,28 @@ bool Bar::initialize(const BarServices& services) {
             && cfg.widgets == m_lastWidgets
             && cfg.shell.shadow == m_lastShadow
             && cfg.plugins == m_lastPlugins) {
+          if (cfg.shell.glass != m_lastGlass || cfg.shell.panel.transparencyMode != m_lastTransparencyMode) {
+            m_lastGlass = cfg.shell.glass;
+            m_lastTransparencyMode = cfg.shell.panel.transparencyMode;
+            for (const auto& instUp : m_instances) {
+              if (!instUp) {
+                continue;
+              }
+              if (instUp->startIslandBg != nullptr) {
+                styleGlassIsland(*instUp->startIslandBg);
+              }
+              if (instUp->centerIslandBg != nullptr) {
+                styleGlassIsland(*instUp->centerIslandBg);
+              }
+              if (instUp->endIslandBg != nullptr) {
+                styleGlassIsland(*instUp->endIslandBg);
+              }
+              applyBarCompositorBlur(*instUp);
+              if (instUp->surface != nullptr) {
+                instUp->surface->requestRedraw();
+              }
+            }
+          }
           return;
         }
         reload();
@@ -1651,6 +1693,8 @@ void Bar::reload() {
   m_lastBars = m_config->config().bars;
   m_lastWidgets = m_config->config().widgets;
   m_lastShadow = m_config->config().shell.shadow;
+  m_lastGlass = m_config->config().shell.glass;
+  m_lastTransparencyMode = m_config->config().shell.panel.transparencyMode;
   m_lastPlugins = m_config->config().plugins;
   m_widgetFactory = std::make_unique<WidgetFactory>(services());
 
@@ -3387,6 +3431,15 @@ bool Bar::wantsSecondTicks() const {
 }
 
 void Bar::applyBackgroundPalette(BarInstance& instance) {
+  if (instance.startIslandBg != nullptr) {
+    styleGlassIsland(*instance.startIslandBg);
+  }
+  if (instance.centerIslandBg != nullptr) {
+    styleGlassIsland(*instance.centerIslandBg);
+  }
+  if (instance.endIslandBg != nullptr) {
+    styleGlassIsland(*instance.endIslandBg);
+  }
   if (instance.bg == nullptr) {
     return;
   }
@@ -3733,17 +3786,7 @@ void Bar::buildScene(BarInstance& instance, std::uint32_t width, std::uint32_t h
     auto makeIslandBg = [&instance]() -> Box* {
       return static_cast<Box*>(instance.contentClip->addChild(ui::box({
           .visible = false,
-          .configure = [](Box& box) {
-            const bool light = isLightPalette();
-            box.setFill(
-                light ? Color{0.96F, 0.97F, 0.99F, 0.24F}
-                      : Color{0x12 / 255.0F, 0x15 / 255.0F, 0x1d / 255.0F, 0.18F}
-            );
-            box.setBorder(
-                light ? Color{0.14F, 0.17F, 0.24F, 0.10F} : Color{1.0F, 1.0F, 1.0F, 0.09F}, 0.85F
-            );
-            box.setRadius(15.0F);
-          },
+          .configure = [](Box& box) { styleGlassIsland(box); },
       })));
     };
     instance.startIslandBg = makeIslandBg();

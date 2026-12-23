@@ -1405,6 +1405,10 @@ struct ShellConfig {
     bool osd = true;
     bool popups = true;            // context menus, dropdowns, tray menus and tooltips use Liquid Glass
     bool settingsWindow = true;    // Settings window uses Liquid Glass when panel mode is glass
+    float islandOpacity = 0.18F;        // floating bar glass island fill alpha (0.0 .. 1.0)
+    float islandBorderOpacity = 0.09F;  // floating bar glass island border alpha (0.0 .. 1.0)
+    float islandBorderWidth = 0.85F;    // floating bar glass island border width in px
+    float islandRadius = 15.0F;         // floating bar glass island corner radius in px
     bool operator==(const GlassConfig&) const = default;
   };
   GlassConfig glass;
