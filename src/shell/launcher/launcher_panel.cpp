@@ -63,10 +63,29 @@ namespace {
   constexpr std::string_view kProviderOverviewProviderId = "__launcher_provider_overview__";
   constexpr std::string_view kProviderOverviewResultPrefix = "provider:";
 
+  bool launcherDarkGlass() { return glassSettings().glassModeActive && !shell::panel_surface::isLightGlassTheme(); }
+
+  ColorSpec launcherSmokedFill(float alpha) { return fixedColorSpec(Color{14.0F / 255.0F, 17.0F / 255.0F, 26.0F / 255.0F, alpha}); }
+
+  ColorSpec launcherWhite(float alpha) { return fixedColorSpec(Color{1.0F, 1.0F, 1.0F, alpha}); }
+
+  template <typename ControlT>
+  void applyLauncherSmokedChrome(
+      ControlT& control, const ConfigService* config, float scale, float opacity, float fillAlpha
+  ) {
+    if (!launcherDarkGlass()) {
+      shell::panel_surface::applyGlassCardChrome(control, config, scale, opacity);
+      return;
+    }
+    control.setFill(launcherSmokedFill(fillAlpha));
+    control.setRadius(18.0F * scale);
+    control.setBorder(launcherWhite(0.13F), std::max(1.0F, std::round(scale)));
+  }
+
   void applyLauncherToolbarStyle(Flex& toolbar, float scale, float opacity, const ConfigService* config) {
     toolbar.setCardStyle(scale, opacity);
-    shell::panel_surface::applyGlassCardChrome(toolbar, config, scale, opacity);
-    toolbar.setPadding(std::round(Style::cardPadding * scale));
+    applyLauncherSmokedChrome(toolbar, config, scale, opacity, 0.68F);
+    toolbar.setPadding(std::round((launcherDarkGlass() ? Style::cardPadding + 2.0F : Style::cardPadding) * scale));
   }
 
   double usageBoostForScore(double score, int usageCount, bool typedQuery) {
@@ -448,13 +467,13 @@ namespace {
       const auto& gs = glassSettings();
       const bool glassHover = gs.glassModeActive && m_hovered && !m_selected;
       if (gs.glassModeActive) {
-        m_row->setRadius(shell::panel_surface::itemCornerRadius(nullptr, m_style.scale));
+        m_row->setRadius(launcherDarkGlass() ? 14.0F * m_style.scale : shell::panel_surface::itemCornerRadius(nullptr, m_style.scale));
         const float rimWidth = shell::panel_surface::cardBorderWidth(nullptr, m_style.scale);
         const bool showRim = rimWidth > 0.0F && gs.panelBorderOpacity > 0.0F;
         if (m_selected) {
-          m_row->setFill(colorSpecFromRole(ColorRole::Primary, 0.86F));
+          m_row->setFill(launcherDarkGlass() ? launcherWhite(0.13F) : colorSpecFromRole(ColorRole::Primary, 0.86F));
         } else if (m_hovered) {
-          m_row->setFill(shell::panel_surface::glassHoverFill(gs.panelCardOpacity));
+          m_row->setFill(launcherDarkGlass() ? launcherWhite(0.07F) : shell::panel_surface::glassHoverFill(gs.panelCardOpacity));
         } else {
           m_row->setFill(m_style.listItemBackground.value_or(clearColorSpec()));
         }
@@ -487,9 +506,12 @@ namespace {
 
       const auto activeRole = m_selected ? ColorRole::OnPrimary : ColorRole::OnHover;
       const bool active = m_selected || (m_hovered && !glassHover);
-      const ColorSpec foreground = colorSpecFromRole(active ? activeRole : ColorRole::OnSurface);
+      const bool darkGlass = launcherDarkGlass();
+      const ColorSpec foreground = darkGlass ? fixedColorSpec(Color{0.957F, 0.965F, 0.980F, 1.0F})
+                                             : colorSpecFromRole(active ? activeRole : ColorRole::OnSurface);
       const ColorSpec mutedForeground =
-          active ? colorSpecFromRole(activeRole, 0.7F) : colorSpecFromRole(ColorRole::OnSurfaceVariant);
+          darkGlass ? fixedColorSpec(Color{0.957F, 0.965F, 0.980F, 0.72F})
+                    : (active ? colorSpecFromRole(activeRole, 0.7F) : colorSpecFromRole(ColorRole::OnSurfaceVariant));
       m_badgeLabel->setColor(foreground);
       m_glyph->setColor(foreground);
       m_title->setColor(foreground);
@@ -728,13 +750,13 @@ namespace {
       const auto& gs = glassSettings();
       const bool glassHover = gs.glassModeActive && m_hovered && !m_selected;
       if (gs.glassModeActive) {
-        m_col->setRadius(shell::panel_surface::itemCornerRadius(nullptr, m_style.scale));
+        m_col->setRadius(launcherDarkGlass() ? 14.0F * m_style.scale : shell::panel_surface::itemCornerRadius(nullptr, m_style.scale));
         const float rimWidth = shell::panel_surface::cardBorderWidth(nullptr, m_style.scale);
         const bool showRim = rimWidth > 0.0F && gs.panelBorderOpacity > 0.0F;
         if (m_selected) {
-          m_col->setFill(colorSpecFromRole(ColorRole::Primary, 0.86F));
+          m_col->setFill(launcherDarkGlass() ? launcherWhite(0.13F) : colorSpecFromRole(ColorRole::Primary, 0.86F));
         } else if (m_hovered) {
-          m_col->setFill(shell::panel_surface::glassHoverFill(gs.panelCardOpacity));
+          m_col->setFill(launcherDarkGlass() ? launcherWhite(0.07F) : shell::panel_surface::glassHoverFill(gs.panelCardOpacity));
         } else {
           m_col->setFill(m_style.listItemBackground.value_or(clearColorSpec()));
         }
@@ -767,15 +789,17 @@ namespace {
 
       const auto activeRole = m_selected ? ColorRole::OnPrimary : ColorRole::OnHover;
       const bool active = m_selected || (m_hovered && !glassHover);
-      const ColorSpec foreground = colorSpecFromRole(active ? activeRole : ColorRole::OnSurface);
+      const bool darkGlass = launcherDarkGlass();
+      const ColorSpec foreground = darkGlass ? fixedColorSpec(Color{0.957F, 0.965F, 0.980F, 1.0F})
+                                             : colorSpecFromRole(active ? activeRole : ColorRole::OnSurface);
+      const ColorSpec mutedGlyph =
+          darkGlass ? fixedColorSpec(Color{0.957F, 0.965F, 0.980F, 0.72F})
+                    : (active ? colorSpecFromRole(activeRole, 0.7F) : colorSpecFromRole(ColorRole::OnSurfaceVariant));
       m_badgeLabel->setColor(foreground);
       m_glyph->setColor(foreground);
       m_title->setColor(foreground);
-      m_pinnedGlyph->setColor(
-          active ? colorSpecFromRole(activeRole, 0.7F) : colorSpecFromRole(ColorRole::OnSurfaceVariant)
-      );
-      m_originGlyph->setColor(
-          active ? colorSpecFromRole(activeRole, 0.7F) : colorSpecFromRole(ColorRole::OnSurfaceVariant)
+      m_pinnedGlyph->setColor(mutedGlyph);
+      m_originGlyph->setColor(mutedGlyph
       );
     }
 
@@ -2278,7 +2302,7 @@ void LauncherPanel::onPanelCardOpacityChanged(float opacity) {
   }
   if (m_detailScroll != nullptr) {
     m_detailScroll->setCardStyle(contentScale(), opacity);
-    shell::panel_surface::applyGlassCardChrome(*m_detailScroll, m_config, contentScale(), opacity);
+    applyLauncherSmokedChrome(*m_detailScroll, m_config, contentScale(), opacity, 0.64F);
   }
 }
 

@@ -27,6 +27,7 @@
 #include "util/string_utils.h"
 
 #include <algorithm>
+#include <numeric>
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -1013,7 +1014,8 @@ void ClipboardPanel::onOpen(std::string_view /*context*/) {
     m_listGrid->scrollView().setScrollOffset(0.0F);
   }
   m_lastChangeSerial = m_clipboard != nullptr ? m_clipboard->changeSerial() : 0;
-  schedulePreviewPayloadRefresh(false);
+  // Defer payload/image preview loading until after the first frame paints.
+  schedulePreviewPayloadRefresh(true);
 }
 
 void ClipboardPanel::onClose() {
@@ -1142,7 +1144,8 @@ void ClipboardPanel::schedulePreviewPayloadRefresh(bool debounced) {
 }
 
 void ClipboardPanel::updateListState() {
-  const auto& history = m_clipboard != nullptr ? m_clipboard->history() : std::deque<ClipboardEntry>{};
+  static const std::deque<ClipboardEntry> kNoHistory;
+  const auto& history = m_clipboard != nullptr ? m_clipboard->history() : kNoHistory;
   const bool empty = history.empty() || m_filteredIndices.empty();
   const bool hasHistory = !history.empty();
   const bool hasPinned = std::ranges::any_of(history, [](const ClipboardEntry& entry) { return entry.pinned; });
@@ -1451,6 +1454,12 @@ void ClipboardPanel::applyFilter() {
     return;
   }
   const auto& history = m_clipboard->history();
+
+  if (m_filterQuery.empty()) {
+    m_filteredIndices.resize(history.size());
+    std::iota(m_filteredIndices.begin(), m_filteredIndices.end(), std::size_t{0});
+    return;
+  }
 
   // Case-insensitive substring match on the entry title.
   std::string needle;

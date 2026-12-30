@@ -132,6 +132,12 @@ namespace {
   void applyHomeCardStyle(Flex& card, float scale, float fillOpacity, const ConfigService* config) {
     applySectionCardStyle(card, scale, fillOpacity);
     shell::panel_surface::applyGlassCardChrome(card, config, scale, fillOpacity);
+    if (shell::panel_surface::isGlassMode(config) && !shell::panel_surface::isLightGlassTheme()) {
+      // Ano Shell dark smoked liquid glass: rgba(14,17,26,.64), r18, 1px specular rim.
+      card.setFill(fixedColorSpec(Color{14.0F / 255.0F, 17.0F / 255.0F, 26.0F / 255.0F, 0.64F}));
+      card.setRadius(18.0F * scale);
+      card.setBorder(fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.13F}), 1.0F);
+    }
     card.setGap(Style::spaceSm * scale);
   }
 
@@ -213,7 +219,10 @@ namespace {
   ) {
     const bool on = enabled && active;
     if (shell::panel_surface::isGlassMode(config)) {
-      button.setRadius(shell::panel_surface::cardCornerRadius(config, scale));
+      button.setRadius(
+          shell::panel_surface::isLightGlassTheme() ? shell::panel_surface::cardCornerRadius(config, scale)
+                                                    : 18.0F * scale
+      );
       button.setSurfaceOpacity(1.0F);
       button.setCustomPalette(makeGlassShortcutPalette(on, fillOpacity, scale, config));
       button.setEnabled(enabled);
@@ -1176,7 +1185,7 @@ bool HomeTab::resizeMediaArtToCard() {
 
   m_mediaArtSlot->setSize(desired, desired);
   m_mediaArt->setSize(desired, desired);
-  m_mediaArt->setStyleRadius(Style::radiusLg, scale);
+  m_mediaArt->setRadius(12.0F * scale);
   if (m_mediaArtFallback != nullptr) {
     m_mediaArtFallback->setGlyphSize(desired * 0.55F);
   }

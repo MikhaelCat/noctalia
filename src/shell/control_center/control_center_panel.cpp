@@ -125,11 +125,16 @@ void ControlCenterPanel::create() {
         .out = &m_sidebar,
         .align = FlexAlign::Start,
         .gap = 0.0F,
-        .padding = Style::spaceMd * scale,
+        .padding = (Style::spaceMd + 2.0F) * scale,
         .fillWidth = false,
         .fillHeight = true,
         .configure = [this, scale](Flex& column) {
           shell::panel_surface::applyGlassCardChrome(column, m_config, scale, panelCardOpacity());
+          if (shell::panel_surface::isGlassMode(m_config) && !shell::panel_surface::isLightGlassTheme()) {
+            column.setFill(fixedColorSpec(Color{14.0F / 255.0F, 17.0F / 255.0F, 26.0F / 255.0F, 0.64F}));
+            column.setRadius(18.0F * scale);
+            column.setBorder(fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.13F}), 1.0F);
+          }
         },
     });
 
