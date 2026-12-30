@@ -18,6 +18,7 @@
 #include "shell/bar/widget_action.h"
 #include "shell/greeter/greeter_appearance_sync.h"
 #include "shell/palette_swatch_preview.h"
+#include "shell/panel/panel_surface_style.h"
 #include "shell/profile/avatar_path.h"
 #include "shell/settings/font_family_catalog.h"
 #include "shell/settings/settings_bar_management.h"
@@ -66,6 +67,69 @@ namespace {
   constexpr Logger kLog("settings");
 
   constexpr auto kSearchDebounceInterval = std::chrono::milliseconds(120);
+
+  Button::ButtonPalette makeSettingsChromeButtonPalette(float scale, bool destructive = false, bool ghost = false) {
+    const auto& gs = glassSettings();
+    const float rimAlpha = std::clamp(gs.panelBorderOpacity, 0.12F, 0.34F);
+    if (destructive) {
+      return Button::ButtonPalette{
+          .borderWidth = 1.0F * scale,
+          .normal =
+              {
+                  .bg = colorSpecFromRole(ColorRole::Error, 0.20F),
+                  .border = colorSpecFromRole(ColorRole::Error, 0.48F),
+                  .label = colorSpecFromRole(ColorRole::OnSurface),
+              },
+          .hover =
+              {
+                  .bg = colorSpecFromRole(ColorRole::Error, 0.30F),
+                  .border = colorSpecFromRole(ColorRole::Error, 0.65F),
+                  .label = colorSpecFromRole(ColorRole::OnSurface),
+              },
+          .pressed =
+              {
+                  .bg = colorSpecFromRole(ColorRole::Error, 0.38F),
+                  .border = colorSpecFromRole(ColorRole::Error, 0.78F),
+                  .label = colorSpecFromRole(ColorRole::OnSurface),
+              },
+          .disabled =
+              {
+                  .bg = clearColorSpec(),
+                  .border = clearColorSpec(),
+                  .label = scaleAlpha(colorSpecFromRole(ColorRole::OnSurfaceVariant), 0.5F),
+              },
+          .selected = std::nullopt,
+      };
+    }
+    return Button::ButtonPalette{
+        .borderWidth = 1.0F * scale,
+        .normal =
+            {
+                .bg = ghost ? clearColorSpec() : shell::panel_surface::glassSubtleFill(gs.panelCardOpacity),
+                .border = ghost ? clearColorSpec() : shell::panel_surface::specularRimColor(rimAlpha),
+                .label = colorSpecFromRole(ghost ? ColorRole::OnSurfaceVariant : ColorRole::OnSurface),
+            },
+        .hover =
+            {
+                .bg = shell::panel_surface::glassHoverFill(gs.panelCardOpacity),
+                .border = shell::panel_surface::specularRimColor(std::min(1.0F, rimAlpha + 0.14F)),
+                .label = colorSpecFromRole(ColorRole::OnSurface),
+            },
+        .pressed =
+            {
+                .bg = colorSpecFromRole(ColorRole::Primary, 0.24F),
+                .border = shell::panel_surface::specularRimColor(std::min(1.0F, rimAlpha + 0.20F)),
+                .label = colorSpecFromRole(ColorRole::OnSurface),
+            },
+        .disabled =
+            {
+                .bg = clearColorSpec(),
+                .border = clearColorSpec(),
+                .label = scaleAlpha(colorSpecFromRole(ColorRole::OnSurfaceVariant), 0.5F),
+            },
+        .selected = std::nullopt,
+    };
+  }
 
   // The IPC command set is closed (IpcService::bind takes a static cli::Command), so a missing key
   // means en.json drifted from the schema; tr() surfaces that as !!key!! instead of hiding it.
@@ -588,9 +652,6 @@ namespace {
       const settings::SettingEntry& entry, std::string_view selectedSection, std::string_view selectedBarName,
       std::string_view selectedMonitorOverride
   ) {
-    if (selectedSection == "dock") {
-      return settings::settingEntryMatchesDockNavigation(entry, selectedMonitorOverride);
-    }
     if (selectedSection != "bar") {
       const auto section = settings::settingsSectionFromId(selectedSection);
       return section.has_value() && entry.section == *section;
@@ -1234,6 +1295,9 @@ void SettingsWindow::rebuildSettingsContent() {
 }
 
 std::unique_ptr<Flex> SettingsWindow::buildHeaderRow(float scale) {
+  const bool glassMode = m_config != nullptr
+      && m_config->config().shell.panel.transparencyMode == PanelTransparencyMode::Glass
+      && m_config->config().shell.glass.settingsWindow;
   auto row = ui::row(
       {
           .align = FlexAlign::Center,
@@ -1242,8 +1306,8 @@ std::unique_ptr<Flex> SettingsWindow::buildHeaderRow(float scale) {
       },
       ui::label({
           .text = i18n::tr("settings.window.title"),
-          .fontSize = Style::fontSizeTitle * scale,
-          .fontWeight = FontWeight::Bold,
+          .fontSize = Style::fontSizeHeader * scale,
+          .fontWeight = FontWeight::SemiBold,
           .color = colorSpecFromRole(ColorRole::OnSurface),
           .flexGrow = 1.0F,
       }),
@@ -1252,11 +1316,14 @@ std::unique_ptr<Flex> SettingsWindow::buildHeaderRow(float scale) {
           .glyph = "more-vertical",
           .glyphSize = Style::fontSizeBody * scale,
           .variant = ButtonVariant::Ghost,
+          .customPalette = glassMode ? std::optional<Button::ButtonPalette>{makeSettingsChromeButtonPalette(
+                                           scale, false, true
+                                       )}
+                                     : std::nullopt,
           .minWidth = Style::controlHeightSm * scale,
           .minHeight = Style::controlHeightSm * scale,
           .padding = Style::spaceXs * scale,
-          .styleRadius = Style::radiusMd,
-          .styleRadiusScale = scale,
+          .radius = Style::controlHeightSm * 0.5F * scale,
           .onClick = [this] { openActionsMenu(); },
           .configure = [](Button& button) { button.setTabStop(false); },
       })
@@ -1267,11 +1334,12 @@ std::unique_ptr<Flex> SettingsWindow::buildHeaderRow(float scale) {
             .glyph = "close",
             .glyphSize = Style::fontSizeBody * scale,
             .variant = ButtonVariant::Default,
+            .customPalette = glassMode ? std::optional<Button::ButtonPalette>{makeSettingsChromeButtonPalette(scale)}
+                                       : std::nullopt,
             .minWidth = Style::controlHeightSm * scale,
             .minHeight = Style::controlHeightSm * scale,
             .padding = Style::spaceXs * scale,
-            .styleRadius = Style::radiusMd,
-            .styleRadiusScale = scale,
+            .radius = Style::controlHeightSm * 0.5F * scale,
             .onClick = [this] { close(); },
             .configure = [](Button& button) { button.setTabStop(false); },
         })
@@ -1283,6 +1351,9 @@ std::unique_ptr<Flex> SettingsWindow::buildHeaderRow(float scale) {
 std::unique_ptr<Flex> SettingsWindow::buildFilterRow(
     float scale, const std::string& resetPageScope, std::vector<std::vector<std::string>> resetPagePaths
 ) {
+  const bool glassMode = m_config != nullptr
+      && m_config->config().shell.panel.transparencyMode == PanelTransparencyMode::Glass
+      && m_config->config().shell.glass.settingsWindow;
   const auto requestRebuild = [this] { requestSceneRebuild(); };
   const auto clearOverrides = [this](std::vector<std::vector<std::string>> paths) {
     clearSettingOverrides(std::move(paths));
@@ -1302,8 +1373,9 @@ std::unique_ptr<Flex> SettingsWindow::buildFilterRow(
           .placeholder = i18n::tr("settings.window.search-placeholder"),
           .fontSize = Style::fontSizeBody * scale,
           .controlHeight = Style::controlHeight * scale,
-          .horizontalPadding = Style::spaceSm * scale,
+          .horizontalPadding = Style::spaceMd * scale,
           .clearButtonEnabled = true,
+          .surfaceOpacity = glassMode ? std::optional<float>{0.55F} : std::nullopt,
           .width = 320.0F * scale,
           .height = Style::controlHeight * scale,
           .onChange = [this](const std::string& value) {
@@ -1326,6 +1398,7 @@ std::unique_ptr<Flex> SettingsWindow::buildFilterRow(
               m_searchDebounceTimer.start(kSearchDebounceInterval, [this] { requestContentRebuild(); });
             }
           },
+          .configure = [scale](Input& field) { field.setFrameRadius(Style::controlHeight * 0.5F * scale); },
       })
   );
   m_settingsSearchInput = searchInputPtr;
@@ -1417,11 +1490,14 @@ std::unique_ptr<Flex> SettingsWindow::buildFilterRow(
                 pendingReset ? i18n::tr("settings.window.reset-page-confirm") : i18n::tr("settings.window.reset-page"),
             .fontSize = Style::fontSizeCaption * scale,
             .variant = pendingReset ? ButtonVariant::Destructive : ButtonVariant::Ghost,
+            .customPalette = glassMode ? std::optional<Button::ButtonPalette>{makeSettingsChromeButtonPalette(
+                                             scale, pendingReset, !pendingReset
+                                         )}
+                                       : std::nullopt,
             .minHeight = Style::controlHeightSm * scale,
             .paddingV = Style::spaceXs * scale,
-            .paddingH = Style::spaceSm * scale,
-            .styleRadius = Style::radiusMd,
-            .styleRadiusScale = scale,
+            .paddingH = Style::spaceMd * scale,
+            .radius = Style::controlHeightSm * 0.5F * scale,
             .onClick = [this, resetPageScope, resetPagePaths = std::move(resetPagePaths), clearOverrides,
                         pendingReset] mutable {
               if (!pendingReset) {
@@ -1485,9 +1561,11 @@ std::unique_ptr<Flex> SettingsWindow::buildBody(
     m_pluginSearchDebounceTimer.stop();
   };
 
+  const bool glassMode =
+      cfg.shell.panel.transparencyMode == PanelTransparencyMode::Glass && cfg.shell.glass.settingsWindow;
   auto body = ui::row({
       .align = FlexAlign::Stretch,
-      .gap = Style::spaceMd * scale,
+      .gap = (glassMode ? Style::spaceLg : Style::spaceMd) * scale,
   });
 
   auto sidebar = settings::buildSettingsSidebar(
@@ -1516,7 +1594,9 @@ std::unique_ptr<Flex> SettingsWindow::buildBody(
   m_sidebarScrollView = dynamic_cast<ScrollView*>(sidebar.get());
 
   body->addChild(std::move(sidebar));
-  body->addChild(ui::separator());
+  if (!glassMode) {
+    body->addChild(ui::separator());
+  }
 
   auto contentColumn = ui::column({.align = FlexAlign::Stretch, .gap = Style::spaceSm * scale, .flexGrow = 1.0F});
   contentColumn->addChild(
@@ -1585,12 +1665,6 @@ void SettingsWindow::refreshSettingsRegistry(const Config& cfg) {
       if (auto* button = std::get_if<settings::ButtonSetting>(&entry.control)) {
         button->action = [this] { DeferredCall::callLater([this] { openPaletteInspector(); }); };
       }
-    }
-    if (entry.section != settings::SettingsSection::Templates || entry.group != "community") {
-      continue;
-    }
-    if (auto* button = std::get_if<settings::ButtonSetting>(&entry.control)) {
-      button->action = [this] { openCommunityTemplateStore(); };
     }
   }
 
@@ -1847,40 +1921,6 @@ void SettingsWindow::refreshSettingsRegistry(const Config& cfg) {
     insertStorageRecovery(settings::SettingsSection::Shell, "clipboard");
   }
 
-  if (m_syncGreeterAppearance && env.greeterSyncAvailable) {
-    auto it = std::ranges::find_if(m_settingsRegistry, [](const settings::SettingEntry& e) {
-      return e.section == settings::SettingsSection::LockScreen
-          && e.group == "greeter"
-          && e.path == std::vector<std::string>{"shell", "greeter_sync", "privilege_command"};
-    });
-    settings::SettingEntry btn{
-        .section = settings::SettingsSection::LockScreen,
-        .group = "greeter",
-        .title = i18n::tr("settings.schema.shell.sync-greeter.label"),
-        .subtitle = i18n::tr("settings.schema.shell.sync-greeter.description"),
-        .path = {},
-        .control =
-            settings::ButtonSetting{
-                .label = i18n::tr("settings.schema.shell.sync-greeter.button"),
-                .action = m_syncGreeterAppearance,
-                .glyph = {},
-            },
-        .searchText = "greeter login sync appearance wallpaper colors security",
-    };
-    auto insertedIt = m_settingsRegistry.insert(it, std::move(btn));
-    ++insertedIt;
-    settings::SettingEntry toggle{
-        .section = settings::SettingsSection::LockScreen,
-        .group = "greeter",
-        .title = i18n::tr("settings.schema.shell.greeter-sync-auto.label"),
-        .subtitle = i18n::tr("settings.schema.shell.greeter-sync-auto.description"),
-        .path = {"shell", "greeter_sync", "auto_sync"},
-        .control = settings::ToggleSetting{cfg.shell.greeterSync.autoSync},
-        .searchText = "greeter sync auto automatic",
-    };
-    m_settingsRegistry.insert(insertedIt, std::move(toggle));
-  }
-
   if (m_resetLauncherUsage) {
     auto it = std::ranges::find_if(m_settingsRegistry, [](const settings::SettingEntry& e) {
       return e.section == settings::SettingsSection::Launcher
@@ -1985,13 +2025,13 @@ void SettingsWindow::refreshSettingsRegistry(const Config& cfg) {
 
   if (m_openDesktopWidgetEditor) {
     auto it = std::ranges::find_if(m_settingsRegistry, [](const settings::SettingEntry& e) {
-      return e.section == settings::SettingsSection::Desktop && e.group == "widgets";
+      return e.section == settings::SettingsSection::Appearance && e.group == "widgets";
     });
     if (it != m_settingsRegistry.end()) {
       ++it;
     }
     settings::SettingEntry btn{
-        .section = settings::SettingsSection::Desktop,
+        .section = settings::SettingsSection::Appearance,
         .group = "widgets",
         .title = i18n::tr("settings.schema.desktop.widgets-editor.label"),
         .subtitle = i18n::tr("settings.schema.desktop.widgets-editor.description"),
@@ -2035,13 +2075,11 @@ void SettingsWindow::refreshSettingsRegistry(const Config& cfg) {
   }
 
   if (m_config != nullptr) {
-    auto it = std::ranges::find_if(m_settingsRegistry, [](const settings::SettingEntry& e) {
-      return e.section == settings::SettingsSection::Calendar
-          && e.group == "calendar-accounts"
-          && e.path == std::vector<std::string>{"calendar", "refresh_minutes"};
-    });
-    if (it != m_settingsRegistry.end()) {
-      ++it;
+    auto it = m_settingsRegistry.end();
+    for (auto cur = m_settingsRegistry.begin(); cur != m_settingsRegistry.end(); ++cur) {
+      if (cur->section == settings::SettingsSection::Calendar) {
+        it = std::next(cur);
+      }
     }
     const settings::SettingVisibility calendarOn = [](const Config& c) { return c.calendar.enabled; };
     settings::SettingEntry addBtn{
@@ -2057,6 +2095,7 @@ void SettingsWindow::refreshSettingsRegistry(const Config& cfg) {
                 .glyph = "plus",
             },
         .searchText = "calendar add account icloud caldav google ics ical subscription vdir vdirsyncer local",
+        .visibleWhen = calendarOn,
     };
     it = m_settingsRegistry.insert(it, std::move(addBtn));
     ++it;
@@ -2279,12 +2318,13 @@ void SettingsWindow::buildScene(std::uint32_t width, std::uint32_t height) {
   auto bg = ui::box({
       .width = w,
       .height = h,
-      .configure = [bgOpacity](Box& box) {
+      .configure = [bgOpacity, glassSettingsWin](Box& box) {
         box.setPanelStyle();
         box.setRadius(0.0F);
         box.setBorder(clearColor(), 0);
         box.setPosition(0.0F, 0.0F);
         box.setFill(colorSpecFromRole(ColorRole::Surface, bgOpacity));
+        box.setSkipGlass(!glassSettingsWin);
       },
   });
   m_panelBackground = static_cast<Box*>(m_sceneRoot->addChild(std::move(bg)));

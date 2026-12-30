@@ -4,6 +4,7 @@
 #include "config/config_types.h"
 #include "i18n/i18n.h"
 #include "notification/notifications.h"
+#include "shell/panel/panel_surface_style.h"
 #include "shell/settings/settings_content.h"
 #include "ui/builders.h"
 #include "ui/controls/collapsible.h"
@@ -24,6 +25,24 @@ namespace settings {
     // opacity, so a full-strength card fill would match them. Mixing the theme's own elevated tone
     // partway toward Surface keeps the palette hue and still reads distinct from those controls.
     constexpr float kCardFillOpacity = 0.4F;
+    constexpr float kGlassCardRadius = 20.0F;
+
+    void applySettingsCardChrome(Flex& container, float scale) {
+      if (shell::panel_surface::isGlassMode()) {
+        const auto& gs = glassSettings();
+        container.setFill(shell::panel_surface::glassCardFill(gs.panelCardOpacity));
+        const float liveRadius = shell::panel_surface::cardCornerRadius(nullptr, scale);
+        container.setRadius(gs.panelRadius > 0.0F ? liveRadius : kGlassCardRadius * scale);
+        const float rimWidth = shell::panel_surface::cardBorderWidth(nullptr, scale);
+        if (rimWidth > 0.0F && gs.panelBorderOpacity > 0.0F) {
+          container.setBorder(shell::panel_surface::cardBorderColor(), rimWidth);
+        } else {
+          container.clearBorder();
+        }
+        return;
+      }
+      container.setCardStyle(scale, kCardFillOpacity);
+    }
   } // namespace
 
   bool isMonitorOverrideSettingPath(const std::vector<std::string>& path) {
@@ -222,15 +241,15 @@ namespace settings {
             .gap = Style::spaceSm * scale,
             .configure =
                 [scale](Flex& container) {
-                  container.setPadding(Style::spaceSm * scale, Style::spaceMd * scale);
-                  container.setCardStyle(scale, kCardFillOpacity);
+                  container.setPadding(Style::spaceMd * scale, Style::spaceLg * scale);
+                  applySettingsCardChrome(container, scale);
                 },
         },
-        makeLabel(title, Style::fontSizeTitle * scale, colorSpecFromRole(ColorRole::OnSurface), FontWeight::Bold),
+        makeLabel(title, Style::fontSizeTitle * scale, colorSpecFromRole(ColorRole::OnSurface), FontWeight::SemiBold),
         ui::column({
             .out = &bodyRaw,
             .align = FlexAlign::Stretch,
-            .gap = Style::spaceSm * scale,
+            .gap = 2.0F * scale,
         })
     );
     parent.addChild(std::move(card));
@@ -239,12 +258,12 @@ namespace settings {
 
   Flex* addSettingsGroupCard(SettingsGroupCardProps props) {
     auto card = ui::column({.align = FlexAlign::Stretch, .configure = [scale = props.scale](Flex& container) {
-                              container.setPadding(Style::spaceSm * scale, Style::spaceMd * scale);
-                              container.setCardStyle(scale, kCardFillOpacity);
+                              container.setPadding(Style::spaceMd * scale, Style::spaceLg * scale);
+                              applySettingsCardChrome(container, scale);
                             }});
     auto body = ui::column({
         .align = FlexAlign::Stretch,
-        .gap = Style::spaceSm * props.scale,
+        .gap = 2.0F * props.scale,
         .configure = [scale = props.scale](Flex& container) {
           container.setPadding(Style::spaceSm * scale, 0.0F, 0.0F, 0.0F);
         },
@@ -254,7 +273,7 @@ namespace settings {
     collapsible->setScale(props.scale);
     collapsible->setHeaderPadding(Style::spaceXs, 0.0F);
     collapsible->setHeader(makeLabel(
-        props.title, Style::fontSizeTitle * props.scale, colorSpecFromRole(ColorRole::OnSurface), FontWeight::Bold
+        props.title, Style::fontSizeTitle * props.scale, colorSpecFromRole(ColorRole::OnSurface), FontWeight::SemiBold
     ));
     collapsible->setBody(std::move(body));
     collapsible->setExpandedImmediate(props.expandedGroups.contains(props.group));
@@ -267,11 +286,13 @@ namespace settings {
                               scrollToTop = props.scrollToTop] {
         if (expandedGroups->contains(group)) {
           expandedGroups->erase(group);
+          pill->setSelected(false);
           pill->setVariant(ButtonVariant::Default);
           collapsibleRaw->setExpanded(false);
           return;
         }
         expandedGroups->insert(group);
+        pill->setSelected(true);
         pill->setVariant(ButtonVariant::Primary);
         collapsibleRaw->setExpandedImmediate(true);
         if (scrollToTop) {
@@ -286,6 +307,7 @@ namespace settings {
         expandedGroups->erase(group);
       }
       if (pill != nullptr) {
+        pill->setSelected(expanded);
         pill->setVariant(expanded ? ButtonVariant::Primary : ButtonVariant::Default);
       }
     });
@@ -311,8 +333,8 @@ namespace settings {
         .gap = Style::spaceSm * scale,
         .visible = !props.message.empty(),
         .configure = [scale, error](Flex& row) {
-          row.setPadding(Style::spaceXs * scale, Style::spaceSm * scale);
-          row.setStyleRadius(Style::radiusMd, scale);
+          row.setPadding(Style::spaceSm * scale, Style::spaceMd * scale);
+          row.setStyleRadius(Style::radiusXl, scale);
           row.setFill(colorSpecFromRole(error ? ColorRole::Error : ColorRole::Secondary, 0.14F));
           row.setBorder(colorSpecFromRole(error ? ColorRole::Error : ColorRole::Secondary, 0.45F), Style::borderWidth);
         },
@@ -371,29 +393,20 @@ namespace settings {
   bool settingsSectionNeedsOfflineModeNotice(SettingsSection section) {
     switch (section) {
     case SettingsSection::Appearance:
-    case SettingsSection::Templates:
     case SettingsSection::Launcher:
-    case SettingsSection::Security:
     case SettingsSection::Location:
     case SettingsSection::Calendar:
       return true;
     case SettingsSection::Services:
     case SettingsSection::Wallpaper:
-    case SettingsSection::Desktop:
     case SettingsSection::LockScreen:
-    case SettingsSection::Dock:
     case SettingsSection::Panels:
     case SettingsSection::ControlCenter:
     case SettingsSection::Notifications:
     case SettingsSection::Osd:
     case SettingsSection::Screenshot:
     case SettingsSection::Shell:
-    case SettingsSection::Keybinds:
     case SettingsSection::System:
-    case SettingsSection::Power:
-    case SettingsSection::Hooks:
-    case SettingsSection::Niri:
-    case SettingsSection::Umbriel:
     case SettingsSection::Bar:
     case SettingsSection::Plugins:
       return false;
@@ -405,33 +418,22 @@ namespace settings {
     switch (section) {
     case SettingsSection::Appearance:
       return i18n::tr("settings.window.offline-mode-notice.appearance");
-    case SettingsSection::Templates:
-      return i18n::tr("settings.window.offline-mode-notice.templates");
     case SettingsSection::Launcher:
       return i18n::tr("settings.window.offline-mode-notice.launcher");
-    case SettingsSection::Security:
-      return i18n::tr("settings.window.offline-mode-notice.security");
     case SettingsSection::Calendar:
       return i18n::tr("settings.window.offline-mode-notice.calendar");
     case SettingsSection::Location:
       return i18n::tr("settings.window.offline-mode-notice.location");
     case SettingsSection::Services:
     case SettingsSection::Wallpaper:
-    case SettingsSection::Desktop:
     case SettingsSection::LockScreen:
-    case SettingsSection::Dock:
     case SettingsSection::Panels:
     case SettingsSection::ControlCenter:
     case SettingsSection::Notifications:
     case SettingsSection::Osd:
     case SettingsSection::Screenshot:
     case SettingsSection::Shell:
-    case SettingsSection::Keybinds:
     case SettingsSection::System:
-    case SettingsSection::Power:
-    case SettingsSection::Hooks:
-    case SettingsSection::Niri:
-    case SettingsSection::Umbriel:
     case SettingsSection::Bar:
     case SettingsSection::Plugins:
       return {};
@@ -447,11 +449,11 @@ namespace settings {
     auto panel = ui::column({
         .align = FlexAlign::Stretch,
         .gap = Style::spaceXs * scale,
-        .padding = Style::spaceSm * scale,
+        .padding = Style::spaceMd * scale,
         .configure = [scale](Flex& column) {
-          column.setStyleRadius(Style::radiusMd, scale);
-          column.setFill(colorSpecFromRole(ColorRole::ErrorContainer));
-          column.setBorder(colorSpecFromRole(ColorRole::Error), Style::borderWidth);
+          column.setStyleRadius(Style::radiusXl, scale);
+          column.setFill(colorSpecFromRole(ColorRole::ErrorContainer, shell::panel_surface::isGlassMode() ? 0.55F : 1.0F));
+          column.setBorder(colorSpecFromRole(ColorRole::Error, 0.55F), Style::borderWidth);
         },
     });
     panel->addChild(

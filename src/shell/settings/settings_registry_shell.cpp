@@ -62,18 +62,6 @@ namespace settings::registry {
         ToggleSetting{cfg.shell.readlineShortcuts}, "readline emacs keyboard shortcuts text input line editing"
     ));
     entries.push_back(makeEntry(
-        SettingsSection::Shell, "keyboard-layout", tr("settings.schema.shell.keyboard-layout-custom-labels.label"),
-        tr("settings.schema.shell.keyboard-layout-custom-labels.description"),
-        {"shell", "keyboard_layout", "custom_labels"},
-        StringMapSetting{
-            .entries = cfg.shell.keyboardLayout.customLabels,
-            .suggestedKeys = env.keyboardLayoutNames,
-            .keyPlaceholder = tr("settings.widgets.map-placeholders.layout-name"),
-            .valuePlaceholder = tr("settings.widgets.map-placeholders.value"),
-        },
-        "keyboard layout nickname alias label"
-    ));
-    entries.push_back(makeEntry(
         SettingsSection::Shell, "general", tr("settings.schema.shell.launch-apps-as-systemd-services.label"),
         env.systemdUserManaged ? tr("settings.schema.shell.launch-apps-as-systemd-services.description")
                                : tr("settings.schema.shell.launch-apps-as-systemd-services.requires-systemd-session"),
@@ -332,54 +320,8 @@ namespace settings::registry {
   }
 
   void addWindowSwitcherSettings(std::vector<SettingEntry>& entries, const Config& cfg) {
-    using i18n::tr;
-    entries.push_back(makeEntry(
-        SettingsSection::Shell, "window-switcher", tr("settings.schema.shell.window-switcher-style.label"),
-        tr("settings.schema.shell.window-switcher-style.description"), {"shell", "window_switcher", "style"},
-        enumSelect(ShellConfig::kWindowSwitcherStyles, cfg.shell.windowSwitcher.style),
-        "window switcher alt tab style carousel compact grid icons"
-    ));
-    entries.push_back(makeEntry(
-        SettingsSection::Shell, "window-switcher", tr("settings.schema.shell.window-switcher-mru.label"),
-        tr("settings.schema.shell.window-switcher-mru.description"), {"shell", "window_switcher", "mru"},
-        ToggleSetting{cfg.shell.windowSwitcher.mru}, "window switcher alt tab mru most recently used"
-    ));
-    entries.push_back(makeEntry(
-        SettingsSection::Shell, "window-switcher", tr("settings.schema.shell.window-switcher-show-caption.label"),
-        tr("settings.schema.shell.window-switcher-show-caption.description"),
-        {"shell", "window_switcher", "show_caption"}, ToggleSetting{cfg.shell.windowSwitcher.showCaption},
-        "window switcher alt tab caption title application name"
-    ));
-    entries.push_back(makeEntry(
-        SettingsSection::Shell, "window-switcher", tr("settings.schema.shell.window-switcher-show-count.label"),
-        tr("settings.schema.shell.window-switcher-show-count.description"), {"shell", "window_switcher", "show_count"},
-        ToggleSetting{cfg.shell.windowSwitcher.showCount}, "window switcher alt tab count position total"
-    ));
-    entries.push_back(makeEntry(
-        SettingsSection::Shell, "window-switcher", tr("settings.schema.shell.window-switcher-show-app-icon.label"),
-        tr("settings.schema.shell.window-switcher-show-app-icon.description"),
-        {"shell", "window_switcher", "show_app_icon"}, ToggleSetting{cfg.shell.windowSwitcher.showAppIcon},
-        "window switcher alt tab application app icon"
-    ));
-    entries.push_back(makeEntry(
-        SettingsSection::Shell, "window-switcher", tr("settings.schema.shared.colorize-icons.label"),
-        tr("settings.schema.shared.colorize-icons.description"), {"shell", "window_switcher", "colorize_icons"},
-        ToggleSetting{cfg.shell.windowSwitcher.colorizeIcons}, "window switcher colorize tint application icons"
-    ));
-    entries.push_back(makeEntry(
-        SettingsSection::Shell, "window-switcher", tr("settings.schema.shell.window-switcher-show-all-outputs.label"),
-        tr("settings.schema.shell.window-switcher-show-all-outputs.description"),
-        {"shell", "window_switcher", "show_all_outputs"}, ToggleSetting{cfg.shell.windowSwitcher.showAllOutputs},
-        "window switcher alt tab monitor display output screen all current"
-    ));
-    entries.push_back(makeEntry(
-        SettingsSection::Shell, "window-switcher",
-        tr("settings.schema.shell.window-switcher-current-workspace-only.label"),
-        tr("settings.schema.shell.window-switcher-current-workspace-only.description"),
-        {"shell", "window_switcher", "current_workspace_only"},
-        ToggleSetting{cfg.shell.windowSwitcher.currentWorkspaceOnly},
-        "window switcher alt tab workspace current only filter"
-    ));
+    (void)entries;
+    (void)cfg;
   }
 
 } // namespace settings::registry

@@ -9,7 +9,9 @@
 #include "render/core/renderer.h"
 #include "render/scene/input_area.h"
 #include "render/scene/node.h"
+#include "shell/panel/panel_surface_style.h"
 #include "ui/builders.h"
+#include "ui/controls/box.h"
 #include "ui/style.h"
 
 #include <algorithm>
@@ -21,17 +23,20 @@
 
 namespace {
 
-  constexpr float kBaseWidth = 220.0F;
-  constexpr float kBaseHeight = 120.0F;
-  constexpr float kTextGap = 12.0F;
-  constexpr float kShadowAlpha = 0.55F;
-  constexpr float kShadowOffset = 1.5F;
-  constexpr float kTrackAlphaScale = 0.45F;
-  constexpr float kMinTextWidth = 72.0F;
+  constexpr float kBaseWidth = 240.0F;
+  constexpr float kBaseHeight = 104.0F;
+  constexpr float kHeaderGap = 10.0F;
+  constexpr float kShadowAlpha = 0.45F;
+  constexpr float kShadowOffset = 1.0F;
+  constexpr float kTrackAlphaScale = 0.24F;
+  constexpr float kPillPadH = 9.0F;
+  constexpr float kPillPadV = 3.0F;
+  constexpr float kMinSliderHeight = 32.0F;
+  constexpr float kMaxSliderHeight = 46.0F;
 
-  float percentFontSize(float layoutScale) { return Style::fontSizeTitle * 1.35F * layoutScale; }
-  float statusFontSize(float layoutScale) { return Style::fontSizeBody * layoutScale; }
-  float deviceFontSize(float layoutScale) { return Style::fontSizeCaption * layoutScale; }
+  float percentFontSize(float layoutScale) { return Style::fontSizeTitle * 1.05F * layoutScale; }
+  float statusFontSize(float layoutScale) { return Style::fontSizeCaption * layoutScale; }
+  float deviceFontSize(float layoutScale) { return Style::fontSizeCaption * 0.92F * layoutScale; }
 
 } // namespace
 
@@ -67,6 +72,7 @@ void DesktopVolumeWidget::create() {
           .out = &m_percentLabel,
           .fontSize = percentFontSize(contentScale()),
           .fontWeight = FontWeight::Bold,
+          .fontFeatures = "tnum",
           .color = m_fillColor,
           .textAlign = TextAlign::Start,
       })
@@ -75,22 +81,68 @@ void DesktopVolumeWidget::create() {
       ui::label({
           .out = &m_statusLabel,
           .fontSize = statusFontSize(contentScale()),
+          .fontWeight = FontWeight::Medium,
           .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
           .textAlign = TextAlign::Start,
       })
   );
-  area->addChild(
+
+  // Subtle glass device-name pill badge in header
+  auto devicePill = ui::box({
+      .out = &m_devicePill,
+      .fill = shell::panel_surface::specularRimColor(0.08F),
+      .border = shell::panel_surface::specularRimColor(0.16F),
+      .borderWidth = 1.0F,
+      .visible = m_showDevice,
+  });
+  devicePill->addChild(
       ui::label({
           .out = &m_deviceLabel,
           .fontSize = deviceFontSize(contentScale()),
+          .fontWeight = FontWeight::Medium,
           .color = colorSpecFromRole(ColorRole::OnSurface),
-          .maxLines = 2,
+          .maxLines = 1,
           .textAlign = TextAlign::Start,
           .ellipsize = TextEllipsize::End,
           .visible = m_showDevice,
       })
   );
+  area->addChild(std::move(devicePill));
 
+  // Thick macOS/iOS 26 Liquid Glass pill slider
+  auto sliderHit = ui::inputArea({});
+  sliderHit->setAcceptedButtons(InputArea::buttonMask({BTN_LEFT}));
+  sliderHit->setOnPress([this](const InputArea::PointerData& data) {
+    if (data.button != BTN_LEFT) {
+      return;
+    }
+    m_dragging = data.pressed;
+    if (data.pressed) {
+      setVolumeFromLocalX(data.localX);
+    }
+  });
+  sliderHit->setOnMotion([this](const InputArea::PointerData& data) {
+    if (m_dragging) {
+      setVolumeFromLocalX(data.localX);
+    }
+  });
+  sliderHit->setOnCancel([this] { m_dragging = false; });
+
+  auto sliderTrack = ui::box({
+      .out = &m_sliderTrack,
+      .border = shell::panel_surface::specularRimColor(0.18F),
+      .borderWidth = 1.0F,
+  });
+  sliderHit->addChild(std::move(sliderTrack));
+
+  auto sliderFill = ui::box({
+      .out = &m_sliderFill,
+      .border = shell::panel_surface::specularRimColor(0.26F),
+      .borderWidth = 1.0F,
+  });
+  sliderHit->addChild(std::move(sliderFill));
+
+  // Speaker/mic icon inside the filled track (click toggles mute)
   auto glyphHit = ui::inputArea({});
   glyphHit->setAcceptedButtons(InputArea::buttonMask({BTN_LEFT}));
   glyphHit->setOnClick([this](const InputArea::PointerData& data) {
@@ -109,22 +161,13 @@ void DesktopVolumeWidget::create() {
   });
   glyphHit->addChild(
       ui::glyph({
-          .out = &m_trackGlyph,
+          .out = &m_sliderGlyph,
           .glyph = "volume-high",
-          .color = m_trackColor,
+          .color = colorSpecFromRole(ColorRole::OnPrimary),
       })
   );
-  auto fillClip = ui::node({});
-  fillClip->setClipChildren(true);
-  m_fillClip = glyphHit->addChild(std::move(fillClip));
-  m_fillClip->addChild(
-      ui::glyph({
-          .out = &m_fillGlyph,
-          .glyph = "volume-high",
-          .color = m_fillColor,
-      })
-  );
-  m_glyphHit = static_cast<InputArea*>(area->addChild(std::move(glyphHit)));
+  m_glyphHit = static_cast<InputArea*>(sliderHit->addChild(std::move(glyphHit)));
+  m_sliderHit = static_cast<InputArea*>(area->addChild(std::move(sliderHit)));
 
   m_area = area.get();
   setRoot(std::move(area));
@@ -198,6 +241,9 @@ bool DesktopVolumeWidget::applySetting(
   if (key == "show_device") {
     if (const auto* v = std::get_if<bool>(&value)) {
       m_showDevice = *v;
+      if (m_devicePill != nullptr) {
+        m_devicePill->setVisible(m_showDevice);
+      }
       if (m_deviceLabel != nullptr) {
         m_deviceLabel->setVisible(m_showDevice);
       }
@@ -236,11 +282,13 @@ void DesktopVolumeWidget::doLayout(Renderer& renderer) {
   if (root() == nullptr
       || m_percentLabel == nullptr
       || m_statusLabel == nullptr
+      || m_devicePill == nullptr
       || m_deviceLabel == nullptr
+      || m_sliderHit == nullptr
+      || m_sliderTrack == nullptr
+      || m_sliderFill == nullptr
       || m_glyphHit == nullptr
-      || m_trackGlyph == nullptr
-      || m_fillClip == nullptr
-      || m_fillGlyph == nullptr) {
+      || m_sliderGlyph == nullptr) {
     return;
   }
 
@@ -252,66 +300,102 @@ void DesktopVolumeWidget::doLayout(Renderer& renderer) {
   const float width = boxed ? innerW : kBaseWidth * contentScale();
   const float height = boxed ? innerH : kBaseHeight * contentScale();
   // Keep content clear of the outer rounded clip (padding alone is not enough near corners).
-  const float edgeInset = boxed ? std::round(std::max({4.0F, height * 0.06F, backgroundRadius() * 0.35F})) : 0.0F;
+  const float edgeInset = boxed ? std::round(std::max({6.0F, height * 0.07F, backgroundRadius() * 0.30F})) : 0.0F;
   const float layoutW = std::max(1.0F, width - 2.0F * edgeInset);
   const float layoutH = std::max(1.0F, height - 2.0F * edgeInset);
   const float layoutScale = std::max(0.05F, layoutH / kBaseHeight);
-  const float gap = kTextGap * layoutScale;
+  const float headerGap = std::round(kHeaderGap * layoutScale);
+  const float pillPadH = std::round(kPillPadH * layoutScale);
+  const float pillPadV = std::round(kPillPadV * layoutScale);
+  const float borderW = std::max(1.0F, std::round(layoutScale));
 
-  float glyphBox = layoutH * 0.85F;
-  const float minTextW = kMinTextWidth * layoutScale;
-  glyphBox = std::min(glyphBox, std::max(layoutH * 0.35F, layoutW - minTextW - gap));
-  glyphBox = std::round(glyphBox);
-  m_glyphBox = glyphBox;
-  const float textMaxW = std::max(1.0F, layoutW - glyphBox - gap);
-
+  // Measure left header: bold tabular percentage + subtle status label
   m_percentLabel->setFontSize(percentFontSize(layoutScale));
-  m_percentLabel->setMaxWidth(textMaxW);
+  m_percentLabel->setMaxWidth(layoutW);
   m_percentLabel->measure(renderer);
 
   m_statusLabel->setFontSize(statusFontSize(layoutScale));
-  m_statusLabel->setMaxWidth(textMaxW);
+  m_statusLabel->setMaxWidth(layoutW);
   m_statusLabel->measure(renderer);
 
+  const float leftGap = std::round(Style::spaceXs * layoutScale);
+  const float leftHeaderW = m_percentLabel->width() + leftGap + m_statusLabel->width();
+  float headerH = std::max(m_percentLabel->height(), m_statusLabel->height());
+
+  // Measure subtle glass device-name pill badge on right of header
   const bool showDevice = m_showDevice && !m_lastDeviceText.empty();
-  m_deviceLabel->setVisible(showDevice);
-  float deviceH = 0.0F;
-  if (showDevice) {
+  const float availPillW = std::max(0.0F, layoutW - leftHeaderW - headerGap);
+  const bool fitsDevicePill = showDevice && availPillW > 2.0F * pillPadH + 20.0F * layoutScale;
+  m_devicePill->setVisible(fitsDevicePill);
+  m_deviceLabel->setVisible(fitsDevicePill);
+
+  float pillW = 0.0F;
+  float pillH = 0.0F;
+  if (fitsDevicePill) {
     m_deviceLabel->setFontSize(deviceFontSize(layoutScale));
-    m_deviceLabel->setMaxWidth(textMaxW);
-    m_deviceLabel->setMaxLines(2);
+    m_deviceLabel->setMaxWidth(std::max(1.0F, availPillW - 2.0F * pillPadH));
+    m_deviceLabel->setMaxLines(1);
     m_deviceLabel->measure(renderer);
-    deviceH = m_deviceLabel->height();
+    pillW = std::min(availPillW, m_deviceLabel->width() + 2.0F * pillPadH);
+    pillH = m_deviceLabel->height() + 2.0F * pillPadV;
+    headerH = std::max(headerH, pillH);
   }
 
-  const float textBlockH =
-      m_percentLabel->height() + m_statusLabel->height() + (showDevice ? Style::spaceXs * layoutScale + deviceH : 0.0F);
-  const float textY = edgeInset + std::max(0.0F, (layoutH - textBlockH) * 0.5F);
+  // Thick macOS/iOS 26 Liquid Glass pill slider geometry
+  const float sliderH = std::clamp(
+      std::round(layoutH * 0.44F), std::round(kMinSliderHeight * layoutScale), std::round(kMaxSliderHeight * layoutScale)
+  );
+  const float sliderW = layoutW;
+  const float sliderRadius = sliderH * 0.5F;
+  m_sliderWidth = sliderW;
+  m_sliderHeight = sliderH;
 
-  m_percentLabel->setPosition(edgeInset, textY);
-  m_statusLabel->setPosition(edgeInset, textY + m_percentLabel->height());
-  if (showDevice) {
-    m_deviceLabel->setPosition(
-        edgeInset, textY + m_percentLabel->height() + m_statusLabel->height() + Style::spaceXs * layoutScale
-    );
+  const float contentH = headerH + headerGap + sliderH;
+  const float topY = edgeInset + std::max(0.0F, std::round((layoutH - contentH) * 0.5F));
+
+  // Place header row
+  m_percentLabel->setPosition(edgeInset, topY + std::round((headerH - m_percentLabel->height()) * 0.5F));
+  m_statusLabel->setPosition(
+      edgeInset + m_percentLabel->width() + leftGap,
+      topY + std::round((headerH - m_statusLabel->height()) * 0.5F)
+  );
+
+  if (fitsDevicePill) {
+    const float pillX = edgeInset + layoutW - pillW;
+    const float pillY = topY + std::round((headerH - pillH) * 0.5F);
+    m_devicePill->setPosition(pillX, pillY);
+    m_devicePill->setSize(pillW, pillH);
+    m_devicePill->setRadius(pillH * 0.5F);
+    m_devicePill->setBorder(shell::panel_surface::specularRimColor(0.16F), borderW);
+    m_deviceLabel->setPosition(pillPadH, std::round((pillH - m_deviceLabel->height()) * 0.5F));
   }
 
-  // Same square box + glyph size for track and fill so ink centers stay identical.
-  m_trackGlyph->setGlyphSize(glyphBox);
-  m_trackGlyph->setSize(glyphBox, glyphBox);
-  m_trackGlyph->measure(renderer);
-  m_fillGlyph->setGlyphSize(glyphBox);
-  m_fillGlyph->setSize(glyphBox, glyphBox);
-  m_fillGlyph->measure(renderer);
+  // Place thick pill slider
+  const float sliderY = topY + headerH + headerGap;
+  m_sliderHit->setPosition(edgeInset, sliderY);
+  m_sliderHit->setFrameSize(sliderW, sliderH);
 
-  const float glyphW = glyphBox;
-  const float glyphH = glyphBox;
-  const float glyphX = edgeInset + layoutW - glyphW;
-  const float glyphY = edgeInset + (layoutH - glyphH) * 0.5F;
+  m_sliderTrack->setPosition(0.0F, 0.0F);
+  m_sliderTrack->setSize(sliderW, sliderH);
+  m_sliderTrack->setRadius(sliderRadius);
+  m_sliderTrack->setBorder(shell::panel_surface::specularRimColor(0.18F), borderW);
 
-  m_glyphHit->setPosition(glyphX, glyphY);
-  m_glyphHit->setFrameSize(glyphW, glyphH);
-  m_trackGlyph->setPosition(0.0F, 0.0F);
+  m_sliderFill->setPosition(0.0F, 0.0F);
+  m_sliderFill->setBorder(shell::panel_surface::specularRimColor(0.26F), borderW);
+
+  // Speaker/mic icon centered inside the left cap of the pill track
+  const float glyphSize = std::round(sliderH * 0.48F);
+  m_sliderGlyph->setGlyphSize(glyphSize);
+  m_sliderGlyph->setSize(glyphSize, glyphSize);
+  m_sliderGlyph->measure(renderer);
+
+  m_glyphHit->setPosition(0.0F, 0.0F);
+  m_glyphHit->setFrameSize(sliderH, sliderH);
+  m_sliderGlyph->setPosition(
+      std::round((sliderH - glyphSize) * 0.5F),
+      std::round((sliderH - glyphSize) * 0.5F)
+  );
+
   updateFillClip();
 
   root()->setSize(width, height);
@@ -366,11 +450,8 @@ void DesktopVolumeWidget::syncState(Renderer& renderer, bool forceLayout) {
   }
   if (glyphName != m_lastGlyphName) {
     m_lastGlyphName = glyphName;
-    if (m_trackGlyph != nullptr) {
-      m_trackGlyph->setGlyph(m_lastGlyphName);
-    }
-    if (m_fillGlyph != nullptr) {
-      m_fillGlyph->setGlyph(m_lastGlyphName);
+    if (m_sliderGlyph != nullptr) {
+      m_sliderGlyph->setGlyph(m_lastGlyphName);
     }
     changed = true;
   }
@@ -380,6 +461,7 @@ void DesktopVolumeWidget::syncState(Renderer& renderer, bool forceLayout) {
   if (std::abs(displayVolume - m_fillProgress) > 0.0005F || mutedChanged) {
     m_fillProgress = displayVolume;
     updateFillClip();
+    applyColors();
     requestRedraw();
   }
 
@@ -390,22 +472,49 @@ void DesktopVolumeWidget::syncState(Renderer& renderer, bool forceLayout) {
   (void)renderer;
 }
 
-void DesktopVolumeWidget::updateFillClip() {
-  if (m_fillClip == nullptr || m_fillGlyph == nullptr || m_glyphBox <= 0.0F) {
+void DesktopVolumeWidget::setVolumeFromLocalX(float localX) {
+  const auto* node = currentNode();
+  if (node == nullptr || m_sliderWidth <= 0.0F) {
     return;
   }
-  // Full-size fill glyph, revealed through a bottom-anchored clip (same as ProgressBar).
+  const float ratio = std::clamp(localX / m_sliderWidth, 0.0F, 1.0F);
+  const float newValue = ratio * maxVolume();
+  if (m_input) {
+    if (node->muted && newValue > 0.0F) {
+      m_audio->setSourceMuted(node->id, false);
+    }
+    m_audio->setSourceVolume(node->id, newValue);
+  } else {
+    if (node->muted && newValue > 0.0F) {
+      m_audio->setSinkMuted(node->id, false);
+    }
+    m_audio->setSinkVolume(node->id, newValue);
+  }
+}
+
+void DesktopVolumeWidget::updateFillClip() {
+  if (m_sliderFill == nullptr || m_sliderWidth <= 0.0F || m_sliderHeight <= 0.0F) {
+    return;
+  }
   const float progress = std::clamp(m_fillProgress, 0.0F, 1.0F);
-  const float clipH = m_glyphBox * progress;
-  const float clipY = m_glyphBox - clipH;
-  m_fillClip->setPosition(0.0F, clipY);
-  m_fillClip->setFrameSize(m_glyphBox, clipH);
-  m_fillGlyph->setPosition(0.0F, -clipY);
+  if (progress <= 0.001F || m_lastMuted) {
+    m_sliderFill->setVisible(false);
+    return;
+  }
+  m_sliderFill->setVisible(true);
+  // Keep at least a circular left cap so the speaker/mic icon sits inside the filled pill.
+  const float fillW = std::clamp(
+      m_sliderHeight + (m_sliderWidth - m_sliderHeight) * progress,
+      m_sliderHeight,
+      m_sliderWidth
+  );
+  m_sliderFill->setSize(fillW, m_sliderHeight);
+  m_sliderFill->setRadius(m_sliderHeight * 0.5F);
 }
 
 void DesktopVolumeWidget::applyColors() {
   if (m_percentLabel != nullptr) {
-    m_percentLabel->setColor(m_fillColor);
+    m_percentLabel->setColor(m_lastMuted ? colorSpecFromRole(ColorRole::OnSurfaceVariant) : m_fillColor);
   }
   if (m_statusLabel != nullptr) {
     m_statusLabel->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
@@ -413,13 +522,22 @@ void DesktopVolumeWidget::applyColors() {
   if (m_deviceLabel != nullptr) {
     m_deviceLabel->setColor(colorSpecFromRole(ColorRole::OnSurface));
   }
-  if (m_trackGlyph != nullptr) {
+  if (m_devicePill != nullptr) {
+    m_devicePill->setFill(shell::panel_surface::specularRimColor(0.08F));
+  }
+  if (m_sliderTrack != nullptr) {
     ColorSpec track = m_trackColor;
     track.alpha *= kTrackAlphaScale;
-    m_trackGlyph->setColor(track);
+    m_sliderTrack->setFill(track);
   }
-  if (m_fillGlyph != nullptr) {
-    m_fillGlyph->setColor(m_fillColor);
+  if (m_sliderFill != nullptr) {
+    m_sliderFill->setFill(scaleAlpha(m_fillColor, 0.90F));
+  }
+  if (m_sliderGlyph != nullptr) {
+    const bool overFill = !m_lastMuted && m_fillProgress > 0.001F;
+    m_sliderGlyph->setColor(
+        overFill ? colorSpecFromRole(ColorRole::OnPrimary) : colorSpecFromRole(ColorRole::OnSurfaceVariant)
+    );
   }
 }
 
@@ -439,15 +557,8 @@ void DesktopVolumeWidget::applyShadow() {
   applyLabel(m_statusLabel);
   applyLabel(m_deviceLabel);
 
-  if (m_trackGlyph != nullptr) {
-    if (m_shadow) {
-      m_trackGlyph->setShadow(shadowColor, kShadowOffset, kShadowOffset);
-    } else {
-      m_trackGlyph->clearShadow();
-    }
-  }
-  if (m_fillGlyph != nullptr) {
-    m_fillGlyph->clearShadow();
+  if (m_sliderGlyph != nullptr) {
+    m_sliderGlyph->clearShadow();
   }
 }
 

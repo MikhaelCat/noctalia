@@ -39,6 +39,7 @@
 #include "shell/greeter/greeter_appearance_sync.h"
 #include "shell/launcher/launcher_panel.h"
 #include "shell/panel/plugin_panel.h"
+#include "shell/performance/performance_panel.h"
 #include "shell/polkit/polkit_panel.h"
 #include "shell/session/session_ipc.h"
 #include "shell/session/session_panel.h"
@@ -641,6 +642,7 @@ void Application::initPanelManagerAndPanels() {
   m_panelManager.registerPanel("clipboard", std::move(clipboardPanel));
   syncClipboardService();
   m_panelManager.registerPanel("session", std::make_unique<SessionPanel>(&m_configService, m_sessionActionRunner));
+  m_panelManager.registerPanel("performance", std::make_unique<PerformancePanel>(m_systemMonitor.get()));
   m_panelManager.registerPanel("test", std::make_unique<TestPanel>());
   auto controlCenterPanel = std::make_unique<ControlCenterPanel>(ControlCenterServices{
       .notifications = &m_notificationManager,

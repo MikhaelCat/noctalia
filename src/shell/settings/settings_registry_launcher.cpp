@@ -1,43 +1,15 @@
 #include "config/config_types.h"
 #include "config/schema/ranges.h"
 #include "i18n/i18n.h"
-#include "launcher/panel_catalog.h"
 #include "shell/app_icon_colorization_settings.h"
 #include "shell/control_center/shortcut_registry.h"
 #include "shell/settings/settings_registry.h"
 #include "shell/settings/settings_registry_common.h"
 
-#include <algorithm>
-#include <array>
-#include <format>
-#include <string>
-#include <string_view>
 #include <utility>
 #include <vector>
 
 namespace settings::registry {
-
-  namespace {
-
-    // Launcher providers that expose a configurable prefix, keyed by the config name
-    // (the lowercased provider id). Placeholders and global-search defaults mirror the
-    // provider's own defaultPrefix()/defaultIncludeInGlobalSearch().
-    struct LauncherProviderSettingSpec {
-      std::string_view name;
-      std::string_view prefixPlaceholder;
-      bool globalByDefault = false;
-    };
-
-    constexpr auto kLauncherProviderSettings = std::to_array<LauncherProviderSettingSpec>({
-        {.name = "calculator", .prefixPlaceholder = "calc", .globalByDefault = true},
-        {.name = "emoji", .prefixPlaceholder = "emo"},
-        {.name = "panels", .prefixPlaceholder = "pan"},
-        {.name = "session", .prefixPlaceholder = "session"},
-        {.name = "wallpaper", .prefixPlaceholder = "wall"},
-        {.name = "windows", .prefixPlaceholder = "win"},
-    });
-
-  } // namespace
 
   void addLauncherSettings(std::vector<SettingEntry>& entries, const Config& cfg) {
     using i18n::tr;
@@ -202,57 +174,6 @@ namespace settings::registry {
         ToggleSetting{cfg.shell.launcher.sortByUsage, cfg.shell.launcher.trackUsage},
         "launcher sort usage recently used frequency"
     ));
-    entries.push_back(makeEntry(
-        SettingsSection::Launcher, "pinned-apps", tr("settings.schema.panels.launcher-pinned-apps.label"),
-        tr("settings.schema.panels.launcher-pinned-apps.description"), {"shell", "launcher", "pinned"},
-        ListSetting{.items = cfg.shell.launcher.pinned}, "launcher pinned apps"
-    ));
-    entries.push_back(makeEntry(
-        SettingsSection::Launcher, "providers", tr("settings.schema.panels.launcher-prefix-character.label"),
-        tr("settings.schema.panels.launcher-prefix-character.description"), {"shell", "launcher", "provider_prefix"},
-        TextSetting{.value = cfg.shell.launcher.providerPrefix, .placeholder = "/"}, "launcher common prefix character"
-    ));
-    for (const auto& provider : kLauncherProviderSettings) {
-      const auto it = std::ranges::find(cfg.shell.launcher.providers, provider.name, &LauncherProviderConfig::name);
-      const LauncherProviderConfig* stored = it != cfg.shell.launcher.providers.end() ? &*it : nullptr;
-
-      const std::string prefix = stored != nullptr ? stored->prefix : std::string();
-      const bool global =
-          stored != nullptr ? stored->global.value_or(provider.globalByDefault) : provider.globalByDefault;
-
-      const std::string prefixKey = std::format("settings.schema.panels.launcher-prefix-{}", provider.name);
-      const std::string globalKey = std::format("settings.schema.panels.launcher-global-{}", provider.name);
-
-      entries.push_back(makeEntry(
-          SettingsSection::Launcher, "providers", tr(prefixKey + ".label"), tr(prefixKey + ".description"),
-          {"shell", "launcher", "providers", std::string(provider.name), "prefix"},
-          TextSetting{.value = prefix, .placeholder = std::string(provider.prefixPlaceholder)},
-          std::format("launcher {} prefix trigger", provider.name)
-      ));
-      entries.push_back(makeEntry(
-          SettingsSection::Launcher, "providers", tr(globalKey + ".label"), tr(globalKey + ".description"),
-          {"shell", "launcher", "providers", std::string(provider.name), "global"}, ToggleSetting{global},
-          std::format("launcher {} global search unprefixed", provider.name)
-      ));
-      if (provider.name == "panels") {
-        ListSetting ignoredPanels;
-        ignoredPanels.items = cfg.shell.launcher.panels.ignored;
-        const auto knownPanelIds = panel_catalog::allKnownIds();
-        ignoredPanels.suggestedOptions.reserve(knownPanelIds.size());
-        for (const auto& panelId : knownPanelIds) {
-          auto desc = panel_catalog::describe(panelId);
-          ignoredPanels.suggestedOptions.push_back(
-              SelectOption{.value = panelId, .label = std::move(desc.title), .icon = std::move(desc.glyph)}
-          );
-        }
-        entries.push_back(makeEntry(
-            SettingsSection::Launcher, "providers", tr("settings.schema.panels.launcher-ignored-panels.label"),
-            tr("settings.schema.panels.launcher-ignored-panels.description"),
-            {"shell", "launcher", "panels", "ignored"}, std::move(ignoredPanels),
-            "launcher panels ignore hide exclude noise polkit setup wizard test"
-        ));
-      }
-    }
   }
 
 } // namespace settings::registry

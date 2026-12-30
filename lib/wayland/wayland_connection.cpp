@@ -29,7 +29,7 @@
 namespace {
 
   constexpr std::uint32_t kCompositorVersion = 4;
-  constexpr std::uint32_t kSeatVersion = 8;
+  constexpr std::uint32_t kSeatVersion = 9;
   constexpr std::uint32_t kShmVersion = 1;
   constexpr std::uint32_t kSubcompositorVersion = 1;
   constexpr std::uint32_t kXdgOutputManagerVersion = 3;
@@ -139,6 +139,9 @@ namespace {
   }
 
   void outputDescription(void* data, wl_output* wlOut, const char* desc) {
+    if (data == nullptr || desc == nullptr) {
+      return;
+    }
     auto* out = static_cast<WaylandConnection*>(data)->findOutputByWl(wlOut);
     if (out != nullptr) {
       out->description = desc;
@@ -195,7 +198,11 @@ namespace {
 
   constexpr Logger kLog("wayland");
 
-  void xdgWmBasePing(void* /*data*/, xdg_wm_base* wmBase, std::uint32_t serial) { xdg_wm_base_pong(wmBase, serial); }
+  void xdgWmBasePing(void* /*data*/, xdg_wm_base* wmBase, std::uint32_t serial) {
+    if (wmBase != nullptr) {
+      xdg_wm_base_pong(wmBase, serial);
+    }
+  }
 
   const xdg_wm_base_listener kXdgWmBaseListener = {
       .ping = xdgWmBasePing,
@@ -843,16 +850,24 @@ std::string WaylandConnection::requestActivationToken(wl_surface* surface) const
   } tokenData;
 
   auto* token = xdg_activation_v1_get_activation_token(m_xdgActivation);
+  if (token == nullptr) {
+    return {};
+  }
 
   static const xdg_activation_token_v1_listener tokenListener = {
       .done = [](void* data, xdg_activation_token_v1* /*token*/, const char* tokenStr) {
+        if (data == nullptr || tokenStr == nullptr) {
+          return;
+        }
         auto* td = static_cast<TokenData*>(data);
         td->token = tokenStr;
       },
   };
 
   xdg_activation_token_v1_add_listener(token, &tokenListener, &tokenData);
-  xdg_activation_token_v1_set_serial(token, m_seatHandler.lastSerial(), m_seatHandler.seat());
+  if (wl_seat* seat = m_seatHandler.seat(); seat != nullptr) {
+    xdg_activation_token_v1_set_serial(token, m_seatHandler.lastSerial(), seat);
+  }
   if (surface != nullptr) {
     xdg_activation_token_v1_set_surface(token, surface);
   }
@@ -1007,6 +1022,9 @@ WaylandOutput* WaylandConnection::findOutputByXdg(zxdg_output_v1* xdgOutput) {
 void WaylandConnection::handleGlobal(
     void* data, wl_registry* registry, std::uint32_t name, const char* interface, std::uint32_t version
 ) {
+  if (data == nullptr || registry == nullptr || interface == nullptr) {
+    return;
+  }
   auto* self = static_cast<WaylandConnection*>(data);
   self->m_advertisedGlobals.push_back({.name = name, .interface = interface, .version = version});
   self->bindGlobal(registry, name, interface, version);
@@ -1029,6 +1047,9 @@ void WaylandConnection::replayGlobals(WaylandExtension& extension) {
 }
 
 void WaylandConnection::handleGlobalRemove(void* data, wl_registry* /*registry*/, std::uint32_t name) {
+  if (data == nullptr) {
+    return;
+  }
   auto* self = static_cast<WaylandConnection*>(data);
   std::erase_if(self->m_advertisedGlobals, [name](const AdvertisedGlobal& global) { return global.name == name; });
   const std::size_t extensionCount = self->m_extensions.size();
@@ -1085,8 +1106,10 @@ void WaylandConnection::bindGlobal(
   if (interfaceName == wl_seat_interface.name) {
     const auto bindVersion = std::min(version, kSeatVersion);
     m_seat = static_cast<wl_seat*>(wl_registry_bind(registry, name, &wl_seat_interface, bindVersion));
-    m_seatHandler.bind(m_seat);
-    bindTextInputService();
+    if (m_seat != nullptr) {
+      m_seatHandler.bind(m_seat);
+      bindTextInputService();
+    }
     return;
   }
 
@@ -1114,7 +1137,9 @@ void WaylandConnection::bindGlobal(
   if (interfaceName == xdg_wm_base_interface.name) {
     const auto bindVersion = std::min(version, kXdgWmBaseVersion);
     m_xdgWmBase = static_cast<xdg_wm_base*>(wl_registry_bind(registry, name, &xdg_wm_base_interface, bindVersion));
-    xdg_wm_base_add_listener(m_xdgWmBase, &kXdgWmBaseListener, this);
+    if (m_xdgWmBase != nullptr) {
+      xdg_wm_base_add_listener(m_xdgWmBase, &kXdgWmBaseListener, this);
+    }
     return;
   }
 
@@ -1160,6 +1185,9 @@ void WaylandConnection::bindGlobal(
   if (interfaceName == wl_output_interface.name) {
     const auto bindVersion = std::min(version, kOutputVersion);
     auto* output = static_cast<wl_output*>(wl_registry_bind(registry, name, &wl_output_interface, bindVersion));
+    if (output == nullptr) {
+      return;
+    }
     m_outputs.push_back(
         WaylandOutput{
             .name = name,
@@ -1173,8 +1201,10 @@ void WaylandConnection::bindGlobal(
     wl_output_add_listener(output, &kOutputListener, this);
     if (m_xdgOutputManager != nullptr) {
       auto* xdgOut = zxdg_output_manager_v1_get_xdg_output(m_xdgOutputManager, output);
-      m_outputs.back().xdgOutput = xdgOut;
-      zxdg_output_v1_add_listener(xdgOut, &kXdgOutputListener, this);
+      if (xdgOut != nullptr) {
+        m_outputs.back().xdgOutput = xdgOut;
+        zxdg_output_v1_add_listener(xdgOut, &kXdgOutputListener, this);
+      }
     }
     // Notify the shell only after m_outputs is fully populated for this output: the callback runs
     // shell code that may mutate m_outputs, which would invalidate the back() access above.
@@ -1249,7 +1279,11 @@ void WaylandConnection::cleanup() {
   }
 
   if (m_seat != nullptr) {
-    wl_seat_destroy(m_seat);
+    if (wl_seat_get_version(m_seat) >= WL_SEAT_RELEASE_SINCE_VERSION) {
+      wl_seat_release(m_seat);
+    } else {
+      wl_seat_destroy(m_seat);
+    }
     m_seat = nullptr;
   }
 
@@ -1273,7 +1307,11 @@ void WaylandConnection::cleanup() {
       if (m_outputRemovedCallback) {
         m_outputRemovedCallback(output.output);
       }
-      wl_output_destroy(output.output);
+      if (wl_output_get_version(output.output) >= WL_OUTPUT_RELEASE_SINCE_VERSION) {
+        wl_output_release(output.output);
+      } else {
+        wl_output_destroy(output.output);
+      }
       output.output = nullptr;
     }
   }

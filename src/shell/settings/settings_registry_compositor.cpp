@@ -51,30 +51,4 @@ namespace settings::registry {
     }
   }
 
-  void addUmbrielSettings(std::vector<SettingEntry>& entries, const Config& cfg, const RegistryEnvironment& env) {
-    using i18n::tr;
-    if (env.umbrielOverviewTypeToLaunchSupported) {
-      entries.push_back(makeEntry(
-          SettingsSection::Umbriel, "audio", tr("settings.schema.shell.umbriel-audio-provider.label"),
-          tr("settings.schema.shell.umbriel-audio-provider.description"), {"shell", "umbriel_audio_provider_enabled"},
-          ToggleSetting{cfg.shell.umbrielAudioProviderEnabled}, "umbriel audio spectrum shader effects provider"
-      ));
-      entries.push_back(makeEntry(
-          SettingsSection::Umbriel, "overview", tr("settings.schema.shell.umbriel-overview-type-to-launch.label"),
-          tr("settings.schema.shell.umbriel-overview-type-to-launch.description"),
-          {"shell", "umbriel_overview_type_to_launch_enabled"},
-          ToggleSetting{cfg.shell.umbrielOverviewTypeToLaunchEnabled},
-          "umbriel overview type launch launcher search keyboard focus"
-      ));
-    }
-    if (env.umbrielOverviewCloseOnLaunchSupported) {
-      entries.push_back(makeEntry(
-          SettingsSection::Umbriel, "overview", tr("settings.schema.shell.umbriel-overview-close-on-launch.label"),
-          tr("settings.schema.shell.umbriel-overview-close-on-launch.description"),
-          {"shell", "umbriel_overview_close_on_launch_enabled"},
-          ToggleSetting{cfg.shell.umbrielOverviewCloseOnLaunchEnabled}, "umbriel overview close app launch launcher"
-      ));
-    }
-  }
-
 } // namespace settings::registry

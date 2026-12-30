@@ -6,6 +6,7 @@
 #include "render/scene/input_area.h"
 #include "shell/bar/widget_action.h"
 #include "shell/dialogs/file_dialog.h"
+#include "shell/panel/panel_surface_style.h"
 #include "shell/settings/color_spec_picker.h"
 #include "shell/settings/path_browse.h"
 #include "shell/settings/settings_content_common.h"
@@ -16,6 +17,7 @@
 #include "ui/controls/list_editor.h"
 #include "ui/controls/segmented.h"
 #include "ui/controls/select.h"
+#include "ui/controls/separator.h"
 #include "ui/controls/slider.h"
 #include "ui/controls/stepper.h"
 #include "ui/controls/toggle.h"
@@ -41,6 +43,101 @@ namespace settings {
     // Fixed-width slot so unit suffixes (%, °C, MB/s, s) left-align into one column across rows,
     // keeping every slider's value box at the same right edge.
     constexpr float kSuffixSlotWidth = 36.0F;
+    constexpr float kSettingsRowMinHeight = 42.0F;
+    constexpr float kSettingsRowPaddingV = 6.0F;
+    constexpr float kSliderTrackHeight = 6.0F;
+    constexpr float kGlassControlOpacity = 0.58F;
+    constexpr float kGlassInputOpacity = 0.52F;
+
+    bool isSettingsGlassMode(const Config& cfg) noexcept {
+      return cfg.shell.panel.transparencyMode == PanelTransparencyMode::Glass && cfg.shell.glass.settingsWindow;
+    }
+
+    void appendRowDividerIfNeeded(Flex& section, float scale, bool glassMode) {
+      if (section.children().empty()) {
+        return;
+      }
+      section.addChild(
+          ui::separator({
+              .color = glassMode ? shell::panel_surface::specularRimColor(0.09F)
+                                 : colorSpecFromRole(ColorRole::OutlineVariant, 0.45F),
+              .thickness = 1.0F * scale,
+              .gradientEdges = false,
+          })
+      );
+    }
+
+    Button::ButtonPalette makeGlassPillButtonPalette(float scale, bool destructive = false, bool ghost = false) {
+      const auto& gs = glassSettings();
+      const float rimAlpha = std::clamp(gs.panelBorderOpacity, 0.12F, 0.34F);
+      if (destructive) {
+        return Button::ButtonPalette{
+            .borderWidth = 1.0F * scale,
+            .normal =
+                {
+                    .bg = colorSpecFromRole(ColorRole::Error, 0.20F),
+                    .border = colorSpecFromRole(ColorRole::Error, 0.48F),
+                    .label = colorSpecFromRole(ColorRole::OnSurface),
+                },
+            .hover =
+                {
+                    .bg = colorSpecFromRole(ColorRole::Error, 0.30F),
+                    .border = colorSpecFromRole(ColorRole::Error, 0.65F),
+                    .label = colorSpecFromRole(ColorRole::OnSurface),
+                },
+            .pressed =
+                {
+                    .bg = colorSpecFromRole(ColorRole::Error, 0.38F),
+                    .border = colorSpecFromRole(ColorRole::Error, 0.78F),
+                    .label = colorSpecFromRole(ColorRole::OnSurface),
+                },
+            .disabled =
+                {
+                    .bg = colorSpecFromRole(ColorRole::Error, 0.08F),
+                    .border = clearColorSpec(),
+                    .label = scaleAlpha(colorSpecFromRole(ColorRole::OnSurfaceVariant), 0.5F),
+                },
+            .selected = std::nullopt,
+        };
+      }
+      return Button::ButtonPalette{
+          .borderWidth = 1.0F * scale,
+          .normal =
+              {
+                  .bg = ghost ? clearColorSpec() : shell::panel_surface::glassSubtleFill(gs.panelCardOpacity),
+                  .border = ghost ? clearColorSpec() : shell::panel_surface::specularRimColor(rimAlpha),
+                  .label = colorSpecFromRole(ghost ? ColorRole::OnSurfaceVariant : ColorRole::OnSurface),
+              },
+          .hover =
+              {
+                  .bg = shell::panel_surface::glassHoverFill(gs.panelCardOpacity),
+                  .border = shell::panel_surface::specularRimColor(std::min(1.0F, rimAlpha + 0.14F)),
+                  .label = colorSpecFromRole(ColorRole::OnSurface),
+              },
+          .pressed =
+              {
+                  .bg = colorSpecFromRole(ColorRole::Primary, 0.24F),
+                  .border = shell::panel_surface::specularRimColor(std::min(1.0F, rimAlpha + 0.20F)),
+                  .label = colorSpecFromRole(ColorRole::OnSurface),
+              },
+          .disabled =
+              {
+                  .bg = clearColorSpec(),
+                  .border = clearColorSpec(),
+                  .label = scaleAlpha(colorSpecFromRole(ColorRole::OnSurfaceVariant), 0.5F),
+              },
+          .selected = std::nullopt,
+      };
+    }
+
+    template <typename ControlT>
+    void applyGlassControlChrome(ControlT& control, float scale, float radiusPx) {
+      control.setRadius(radiusPx);
+      const float rimWidth = shell::panel_surface::cardBorderWidth(nullptr, scale);
+      if (rimWidth > 0.0F && glassSettings().panelBorderOpacity > 0.0F) {
+        control.setBorder(shell::panel_surface::cardBorderColor(), rimWidth);
+      }
+    }
 
     std::unique_ptr<Node> makeSuffixSlot(std::string suffix, float scale) {
       if (suffix.empty()) {
@@ -183,16 +280,20 @@ namespace settings {
   ) {
     auto& ctx = m_ctx;
     const float scale = m_scale;
+    const bool glassMode = isSettingsGlassMode(ctx.config);
     const bool pendingConfirmation = ctx.isResetConfirmationPending && ctx.isResetConfirmationPending(paths);
     return ui::button({
         .text = i18n::tr(pendingConfirmation ? "settings.actions.confirm-reset" : "settings.actions.reset"),
         .fontSize = Style::fontSizeCaption * scale,
         .variant = pendingConfirmation ? ButtonVariant::Destructive : ButtonVariant::Ghost,
+        .customPalette = glassMode ? std::optional<Button::ButtonPalette>{makeGlassPillButtonPalette(
+                                         scale, pendingConfirmation, !pendingConfirmation
+                                     )}
+                                   : std::nullopt,
         .minHeight = Style::controlHeightSm * scale,
         .paddingV = Style::spaceXs * scale,
-        .paddingH = Style::spaceSm * scale,
-        .styleRadius = Style::radiusMd,
-        .styleRadiusScale = scale,
+        .paddingH = Style::spaceMd * scale,
+        .radius = Style::controlHeightSm * 0.5F * scale,
         .onClick = [clearOverrides = ctx.clearOverrides, requestConfirmation = ctx.requestResetConfirmation,
                     requestRebuild = ctx.requestRebuild, paths = std::move(paths), onConfirmed = std::move(onConfirmed),
                     pendingConfirmation] mutable {
@@ -214,15 +315,17 @@ namespace settings {
       std::string_view label, const ColorSpec& fill, const ColorSpec& color, bool matchResetHeight
   ) {
     const float scale = m_scale;
+    const bool glassMode = isSettingsGlassMode(m_ctx.config);
     return ui::row(
         {.align = FlexAlign::Center,
-         .paddingV = matchResetHeight ? Style::spaceXs * scale : 0.0F,
-         .paddingH = matchResetHeight ? Style::spaceSm * scale : Style::spaceXs * scale,
+         .paddingV = matchResetHeight ? Style::spaceXs * scale : 2.0F * scale,
+         .paddingH = matchResetHeight ? Style::spaceMd * scale : Style::spaceSm * scale,
          .fill = fill,
-         .styleRadius = Style::radiusSm,
-         .styleRadiusScale = scale,
+         .radius = Style::controlHeightSm * 0.5F * scale,
+         .border = glassMode ? std::optional<ColorSpec>{shell::panel_surface::specularRimColor(0.14F)} : std::nullopt,
+         .borderWidth = glassMode ? std::optional<float>{1.0F * scale} : std::nullopt,
          .minHeight = matchResetHeight ? std::optional<float>{Style::controlHeightSm * scale} : std::nullopt},
-        makeLabel(label, Style::fontSizeCaption * scale, color, FontWeight::Bold)
+        makeLabel(label, Style::fontSizeMini * scale, color, FontWeight::SemiBold)
     );
   }
 
@@ -251,6 +354,8 @@ namespace settings {
     auto& ctx = m_ctx;
     const float scale = m_scale;
     const Config& cfg = m_ctx.config;
+    const bool glassMode = isSettingsGlassMode(cfg);
+    appendRowDividerIfNeeded(section, scale, glassMode);
     // Range sliders own a second config path (high/critical); both reset and report "override" together.
     const auto* rangeSlider = std::get_if<RangeSliderSetting>(&entry.control);
     const auto* selectSetting = std::get_if<SelectSetting>(&entry.control);
@@ -267,7 +372,9 @@ namespace settings {
         .fillWidth = true,
     });
     titleRow->addChild(
-        makeLabel(entry.title, Style::fontSizeBody * scale, colorSpecFromRole(ColorRole::OnSurface), FontWeight::Bold)
+        makeLabel(
+            entry.title, Style::fontSizeBody * scale, colorSpecFromRole(ColorRole::OnSurface), FontWeight::SemiBold
+        )
     );
     if (entry.advanced) {
       titleRow->addChild(makeAdvancedBadge());
@@ -317,10 +424,10 @@ namespace settings {
     auto row = ui::row(
         {.align = FlexAlign::Center,
          .justify = FlexJustify::SpaceBetween,
-         .gap = Style::spaceXs * scale,
-         .paddingV = 2.0F * scale,
+         .gap = Style::spaceMd * scale,
+         .paddingV = kSettingsRowPaddingV * scale,
          .paddingH = 0.0F,
-         .minHeight = Style::controlHeight * scale},
+         .minHeight = kSettingsRowMinHeight * scale},
         std::move(copy), std::move(actions)
     );
 
@@ -365,6 +472,7 @@ namespace settings {
   SettingsControlFactory::makeSelect(const SelectSetting& setting, const std::vector<std::string>& path) {
     auto& ctx = m_ctx;
     const float scale = m_scale;
+    const bool glassMode = isSettingsGlassMode(ctx.config);
     if (setting.segmented) {
       std::vector<ui::SegmentedOption> segmentedOptions;
       segmentedOptions.reserve(setting.options.size());
@@ -378,6 +486,7 @@ namespace settings {
           .options = std::move(segmentedOptions),
           .selectedIndex = optionIndex(setting.options, setting.selectedValue),
           .scale = scale,
+          .surfaceOpacity = glassMode ? std::optional<float>{kGlassControlOpacity} : std::nullopt,
           .onChange = [setOverride = ctx.setOverride, setOverrides = ctx.setOverrides,
                        clearOverride = ctx.clearOverride, requestRebuild = ctx.requestRebuild, path, options, valueType,
                        groupedCommit](std::size_t index) {
@@ -396,6 +505,11 @@ namespace settings {
               if (requestRebuild) {
                 requestRebuild();
               }
+            }
+          },
+          .configure = [glassMode, scale](Segmented& seg) {
+            if (glassMode) {
+              applyGlassControlChrome(seg, scale, Style::radiusXl * scale);
             }
           },
       });
@@ -420,8 +534,10 @@ namespace settings {
                                     : std::nullopt,
         .fontSize = Style::fontSizeBody * scale,
         .controlHeight = Style::controlHeight * scale,
+        .horizontalPadding = Style::spaceMd * scale,
         .glyphSize = Style::fontSizeBody * scale,
         .colorSwatchPreviews = optionSwatchPreviews(setting.options),
+        .surfaceOpacity = glassMode ? std::optional<float>{kGlassControlOpacity} : std::nullopt,
         .width = selectWidth * scale,
         .height = Style::controlHeight * scale,
         .onSelectionChanged = [clearOverride = ctx.clearOverride, setOverride = ctx.setOverride,
@@ -453,17 +569,19 @@ namespace settings {
   ) {
     auto& ctx = m_ctx;
     const float scale = m_scale;
+    const bool glassMode = isSettingsGlassMode(ctx.config);
     return ui::button({
         .text = optionLabel(setting.options, setting.selectedValue),
         .fontSize = Style::fontSizeBody * scale,
         .contentAlign = ButtonContentAlign::Start,
         .variant = ButtonVariant::Default,
+        .customPalette =
+            glassMode ? std::optional<Button::ButtonPalette>{makeGlassPillButtonPalette(scale)} : std::nullopt,
         .minWidth = 190.0F * scale,
         .minHeight = Style::controlHeight * scale,
         .paddingV = Style::spaceSm * scale,
         .paddingH = Style::spaceMd * scale,
-        .styleRadius = Style::radiusMd,
-        .styleRadiusScale = scale,
+        .radius = Style::controlHeight * 0.5F * scale,
         .onClick = [openPopup = ctx.openSearchPickerPopup, title = std::move(title), options = setting.options,
                     selectedValue = setting.selectedValue, placeholder = setting.placeholder,
                     emptyText = setting.emptyText, path = std::move(path), onSelect = setting.onSelect,
@@ -495,6 +613,7 @@ namespace settings {
   ) {
     auto& ctx = m_ctx;
     const float scale = m_scale;
+    const bool glassMode = isSettingsGlassMode(ctx.config);
     auto wrap = ui::row({.align = FlexAlign::Center, .gap = Style::spaceSm * scale});
 
     // Signed radius sliders show the magnitude; a leading toggle carries the sign.
@@ -515,9 +634,12 @@ namespace settings {
         .value = formatSliderValue(sliderValue, integerValue),
         .fontSize = Style::fontSizeCaption * scale,
         .controlHeight = Style::controlHeightSm * scale,
-        .horizontalPadding = Style::spaceXs * scale,
-        .width = 50.0F * scale,
+        .horizontalPadding = Style::spaceSm * scale,
+        .textAlign = TextAlign::Center,
+        .surfaceOpacity = glassMode ? std::optional<float>{kGlassInputOpacity} : std::nullopt,
+        .width = 54.0F * scale,
         .height = Style::controlHeightSm * scale,
+        .configure = [scale](Input& field) { field.setFrameRadius(Style::controlHeightSm * 0.5F * scale); },
     });
 
     Slider* sliderPtr = nullptr;
@@ -527,7 +649,7 @@ namespace settings {
         .maxValue = maxValue,
         .step = step,
         .value = sliderValue,
-        .trackHeight = Style::sliderTrackHeight * scale,
+        .trackHeight = kSliderTrackHeight * scale,
         .thumbSize = Style::sliderThumbSize * scale,
         .controlHeight = Style::controlHeight * scale,
         .width = sliderWidth,
@@ -609,6 +731,7 @@ namespace settings {
   SettingsControlFactory::makeRangeSlider(const RangeSliderSetting& setting, const std::vector<std::string>& lowPath) {
     auto& ctx = m_ctx;
     const float scale = m_scale;
+    const bool glassMode = isSettingsGlassMode(ctx.config);
     const bool integerValue = setting.integerValue;
     const std::vector<std::string> highPath = setting.highPath;
     auto wrap = ui::row({.align = FlexAlign::Center, .gap = Style::spaceSm * scale});
@@ -619,9 +742,12 @@ namespace settings {
           .value = formatSliderValue(value, integerValue),
           .fontSize = Style::fontSizeCaption * scale,
           .controlHeight = Style::controlHeightSm * scale,
-          .horizontalPadding = Style::spaceXs * scale,
-          .width = 50.0F * scale,
+          .horizontalPadding = Style::spaceSm * scale,
+          .textAlign = TextAlign::Center,
+          .surfaceOpacity = glassMode ? std::optional<float>{kGlassInputOpacity} : std::nullopt,
+          .width = 54.0F * scale,
           .height = Style::controlHeightSm * scale,
+          .configure = [scale](Input& field) { field.setFrameRadius(Style::controlHeightSm * 0.5F * scale); },
       });
     };
 
@@ -638,7 +764,7 @@ namespace settings {
         .step = setting.step,
         .lowValue = setting.lowValue,
         .highValue = setting.highValue,
-        .trackHeight = Style::sliderTrackHeight * scale,
+        .trackHeight = kSliderTrackHeight * scale,
         .thumbSize = Style::sliderThumbSize * scale,
         .controlHeight = Style::controlHeight * scale,
         .width = Style::sliderDefaultWidth * scale,
@@ -887,6 +1013,7 @@ namespace settings {
   ) {
     auto& ctx = m_ctx;
     const float scale = m_scale;
+    const bool glassMode = isSettingsGlassMode(ctx.config);
     const float inputWidth = (width > 0.0F ? width : 190.0F) * scale;
     Input* inputPtr = nullptr;
     auto input = ui::input({
@@ -895,10 +1022,12 @@ namespace settings {
         .placeholder = placeholder,
         .fontSize = Style::fontSizeBody * scale,
         .controlHeight = Style::controlHeight * scale,
-        .horizontalPadding = Style::spaceSm * scale,
+        .horizontalPadding = Style::spaceMd * scale,
+        .surfaceOpacity = glassMode ? std::optional<float>{kGlassInputOpacity} : std::nullopt,
         .width = inputWidth,
         .height = Style::controlHeight * scale,
         .submitOnFocusLoss = true,
+        .configure = [scale](Input& field) { field.setFrameRadius(10.0F * scale); },
     });
     input->setOnChange([inputPtr](const std::string& /*text*/) { inputPtr->setInvalid(false); });
     input->setOnSubmit([configService = ctx.configService, setOverride = ctx.setOverride, path, effectiveValue = value,
@@ -926,6 +1055,7 @@ namespace settings {
     const bool selectFolder = setting.browseMode == TextSettingBrowseMode::SelectFolder;
     const float scale = m_scale;
     auto& ctx = m_ctx;
+    const bool glassMode = isSettingsGlassMode(ctx.config);
 
     return ui::row(
         {.align = FlexAlign::Center, .gap = Style::spaceSm * scale}, std::move(input),
@@ -933,12 +1063,13 @@ namespace settings {
             .glyph = selectFolder ? "folder" : "file-text",
             .glyphSize = Style::fontSizeBody * scale,
             .variant = ButtonVariant::Default,
+            .customPalette =
+                glassMode ? std::optional<Button::ButtonPalette>{makeGlassPillButtonPalette(scale)} : std::nullopt,
             .minWidth = Style::controlHeight * scale,
             .minHeight = Style::controlHeight * scale,
             .paddingV = Style::spaceXs * scale,
             .paddingH = Style::spaceSm * scale,
-            .styleRadius = Style::radiusMd,
-            .styleRadiusScale = scale,
+            .radius = Style::controlHeight * 0.5F * scale,
             .onClick = [setOverride = ctx.setOverride, requestRebuild = ctx.requestRebuild, path = std::move(path),
                         inputPtr, selectFolder, extensions = setting.browseFileExtensions,
                         fallbackDirectory = setting.browseFallbackDirectory] {
@@ -981,6 +1112,7 @@ namespace settings {
   ) {
     auto& ctx = m_ctx;
     const float scale = m_scale;
+    const bool glassMode = isSettingsGlassMode(ctx.config);
     Input* inputPtr = nullptr;
     auto input = ui::input({
         .out = &inputPtr,
@@ -988,9 +1120,11 @@ namespace settings {
         .placeholder = setting.placeholder,
         .fontSize = Style::fontSizeBody * scale,
         .controlHeight = Style::controlHeight * scale,
-        .horizontalPadding = Style::spaceSm * scale,
+        .horizontalPadding = Style::spaceMd * scale,
+        .surfaceOpacity = glassMode ? std::optional<float>{kGlassInputOpacity} : std::nullopt,
         .width = 190.0F * scale,
         .height = Style::controlHeight * scale,
+        .configure = [scale](Input& field) { field.setFrameRadius(10.0F * scale); },
     });
     input->setOnChange([inputPtr](const std::string& /*text*/) { inputPtr->setInvalid(false); });
     input->setOnSubmit([configService = ctx.configService, clearOverride = ctx.clearOverride,
@@ -1020,6 +1154,7 @@ namespace settings {
   SettingsControlFactory::makeStepper(const StepperSetting& setting, const std::vector<std::string>& path) {
     auto& ctx = m_ctx;
     const float scale = m_scale;
+    const bool glassMode = isSettingsGlassMode(ctx.config);
     const int minValue = std::min(setting.minValue, setting.maxValue);
     const int maxValue = std::max(setting.minValue, setting.maxValue);
     const int currentValue = std::clamp(setting.value, minValue, maxValue);
@@ -1031,8 +1166,14 @@ namespace settings {
         .value = currentValue,
         .scale = scale,
         .valueSuffix = setting.valueSuffix.empty() ? std::nullopt : std::optional<std::string>{setting.valueSuffix},
+        .surfaceOpacity = glassMode ? std::optional<float>{kGlassControlOpacity} : std::nullopt,
         .onValueCommitted = [setOverride = ctx.setOverride, path](int value) {
           setOverride(path, static_cast<std::int64_t>(value));
+        },
+        .configure = [glassMode, scale](Stepper& stepper) {
+          if (glassMode) {
+            applyGlassControlChrome(stepper, scale, Style::radiusXl * scale);
+          }
         },
     });
   }
@@ -1042,6 +1183,7 @@ namespace settings {
   ) {
     auto& ctx = m_ctx;
     const float scale = m_scale;
+    const bool glassMode = isSettingsGlassMode(ctx.config);
     auto wrap = ui::row({.align = FlexAlign::Center, .gap = Style::spaceSm * scale});
 
     const int minValue = std::min(setting.minValue, setting.maxValue);
@@ -1056,12 +1198,18 @@ namespace settings {
             },
         .selectedIndex = static_cast<std::size_t>(setting.value.has_value() ? 1 : 0),
         .scale = scale,
+        .surfaceOpacity = glassMode ? std::optional<float>{kGlassControlOpacity} : std::nullopt,
         .onChange = [setOverride = ctx.setOverride, path, currentValue](std::size_t index) {
           if (index == 0) {
             setOverride(path, std::string("auto"));
             return;
           }
           setOverride(path, static_cast<std::int64_t>(currentValue));
+        },
+        .configure = [glassMode, scale](Segmented& seg) {
+          if (glassMode) {
+            applyGlassControlChrome(seg, scale, Style::radiusXl * scale);
+          }
         },
     });
 
@@ -1072,8 +1220,14 @@ namespace settings {
         .value = currentValue,
         .enabled = setting.value.has_value(),
         .scale = scale,
+        .surfaceOpacity = glassMode ? std::optional<float>{kGlassControlOpacity} : std::nullopt,
         .onValueCommitted = [setOverride = ctx.setOverride, path](int value) {
           setOverride(path, static_cast<std::int64_t>(value));
+        },
+        .configure = [glassMode, scale](Stepper& st) {
+          if (glassMode) {
+            applyGlassControlChrome(st, scale, Style::radiusXl * scale);
+          }
         },
     });
 
@@ -1086,6 +1240,7 @@ namespace settings {
   SettingsControlFactory::makeLength(const LengthSetting& setting, const std::vector<std::string>& path) {
     auto& ctx = m_ctx;
     const float scale = m_scale;
+    const bool glassMode = isSettingsGlassMode(ctx.config);
     const bool percent = setting.value.unit == LengthSpec::Unit::Percent;
     const int maxPixels = std::max(0, setting.maxPixels);
     const int maxPercent = std::max(0, setting.maxPercent);
@@ -1108,8 +1263,14 @@ namespace settings {
             .value = currentValue,
             .scale = scale,
             .valueSuffix = std::string(percent ? "%" : "px"),
+            .surfaceOpacity = glassMode ? std::optional<float>{kGlassControlOpacity} : std::nullopt,
             .onValueCommitted = [commit, unit = setting.value.unit](int value) {
               commit(LengthSpec{.value = value, .unit = unit});
+            },
+            .configure = [glassMode, scale](Stepper& st) {
+              if (glassMode) {
+                applyGlassControlChrome(st, scale, Style::radiusXl * scale);
+              }
             },
         })
     );
@@ -1122,11 +1283,17 @@ namespace settings {
                 },
             .selectedIndex = static_cast<std::size_t>(percent ? 1 : 0),
             .scale = scale,
+            .surfaceOpacity = glassMode ? std::optional<float>{kGlassControlOpacity} : std::nullopt,
             .onChange = [commit, currentValue, maxPixels, maxPercent](std::size_t index) {
               if (index == 1) {
                 commit(LengthSpec::fromPercent(std::min(currentValue, maxPercent)));
               } else {
                 commit(LengthSpec::fromPixels(std::min(currentValue, maxPixels)));
+              }
+            },
+            .configure = [glassMode, scale](Segmented& seg) {
+              if (glassMode) {
+                applyGlassControlChrome(seg, scale, Style::radiusXl * scale);
               }
             },
         })
@@ -1190,7 +1357,7 @@ namespace settings {
         ui::label({
             .text = entry.title,
             .fontSize = Style::fontSizeBody * scale,
-            .fontWeight = FontWeight::Bold,
+            .fontWeight = FontWeight::SemiBold,
             .color = colorSpecFromRole(ColorRole::OnSurface),
             .maxLines = titleMaxTwoLines ? std::optional<int>{2} : std::nullopt,
         })
@@ -1283,6 +1450,7 @@ namespace settings {
 
   void SettingsControlFactory::makeListBlock(Flex& section, const SettingEntry& entry, const ListSetting& list) {
     const bool overridden = (m_ctx.configService != nullptr && m_ctx.configService->hasEffectiveOverride(entry.path));
+    appendRowDividerIfNeeded(section, m_scale, isSettingsGlassMode(m_ctx.config));
 
     auto block = makeCollectionBlock(entry, overridden);
     block->addChild(makeListEditor(
@@ -1300,6 +1468,7 @@ namespace settings {
       Flex& section, const SettingEntry& entry, const ShortcutListSetting& shortcuts
   ) {
     const bool overridden = (m_ctx.configService != nullptr && m_ctx.configService->hasEffectiveOverride(entry.path));
+    appendRowDividerIfNeeded(section, m_scale, isSettingsGlassMode(m_ctx.config));
 
     auto block = makeCollectionBlock(entry, overridden);
 
@@ -1329,7 +1498,9 @@ namespace settings {
   SettingsControlFactory::makeStringMapBlock(Flex& section, const SettingEntry& entry, const StringMapSetting& map) {
     auto& ctx = m_ctx;
     const float scale = m_scale;
+    const bool glassMode = isSettingsGlassMode(ctx.config);
     const bool overridden = (ctx.configService != nullptr && ctx.configService->hasEffectiveOverride(entry.path));
+    appendRowDividerIfNeeded(section, scale, glassMode);
 
     auto block = makeCollectionBlock(entry, overridden);
 

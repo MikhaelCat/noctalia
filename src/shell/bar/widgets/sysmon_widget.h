@@ -160,6 +160,7 @@ private:
   Flex* m_coreGaugeRow = nullptr;
   std::vector<ProgressBar*> m_coreGauges;
   std::vector<double> m_lastCoreUsage;
+  bool m_expandedTelemetry = false;
 
   Signal<>::ScopedConnection m_paletteConn;
 };

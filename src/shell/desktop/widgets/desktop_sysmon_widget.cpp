@@ -4,11 +4,13 @@
 #include "render/core/renderer.h"
 #include "render/scene/node.h"
 #include "render/text/glyph_registry.h"
+#include "shell/panel/panel_surface_style.h"
 #include "shell/visuals/graph.h"
 #include "system/format_units.h"
 #include "system/system_monitor_service.h"
 #include "ui/builders.h"
-#include "ui/controls/progress_bar.h"
+#include "ui/controls/box.h"
+#include "ui/controls/ring.h"
 #include "ui/style.h"
 
 #include <algorithm>
@@ -19,16 +21,51 @@
 
 namespace {
 
-  constexpr float kBaseWidth = 180.0F;
-  constexpr float kBaseHeight = 80.0F;
-  constexpr float kGraphLineWidth = 0.75F;
+  constexpr float kBaseWidth = 200.0F;
+  constexpr float kBaseHeight = 76.0F;
+  constexpr float kGraphLineWidth = 1.75F;
+  constexpr float kShadowAlpha = 0.28F;
+  constexpr float kPillPadH = 10.0F;
+  constexpr float kPillPadV = 4.0F;
+  constexpr float kDialSize = 72.0F;
+  constexpr float kInnerDiscSize = 52.0F;
+  constexpr float kRingThickness = 4.5F;
   constexpr double kBytesPerMb = 1000.0 * 1000.0;
   constexpr double kFreqFallbackCeilingMhz = 5000.0;
 
-  ColorSpec gaugeTrackColor(const ColorSpec& fill) {
-    ColorSpec track = fill;
-    track.alpha *= 0.3F;
-    return track;
+  // Ano Shell Liquid Glass semantic accents (matching PerformancePanel)
+  constexpr Color kCyanAccent{0.220F, 0.741F, 0.973F, 1.0F};     // #38bdf8 (CPU / NetRx)
+  constexpr Color kBlueAccent{0.376F, 0.647F, 0.980F, 1.0F};     // #60a5fa (Thermal mid)
+  constexpr Color kLavenderAccent{0.655F, 0.545F, 0.980F, 1.0F}; // #a78bfa (RAM / Swap / NetTx)
+  constexpr Color kEmeraldAccent{0.204F, 0.827F, 0.600F, 1.0F};  // #34d399 (GPU / VRAM)
+  constexpr Color kAmberAccent{1.000F, 0.624F, 0.039F, 1.0F};    // #ff9f0a
+  constexpr Color kRedAccent{1.000F, 0.271F, 0.227F, 1.0F};      // #ff453a
+
+  bool isNetStat(DesktopSysmonStat stat) noexcept {
+    return stat == DesktopSysmonStat::NetRx || stat == DesktopSysmonStat::NetTx;
+  }
+
+  Color usageTint(double ratio, Color baseColor) noexcept {
+    if (ratio >= 0.85) {
+      return kRedAccent;
+    }
+    if (ratio >= 0.65) {
+      return kAmberAccent;
+    }
+    return baseColor;
+  }
+
+  Color thermalTint(double tempC) noexcept {
+    if (tempC >= 85.0) {
+      return kRedAccent;
+    }
+    if (tempC >= 70.0) {
+      return kAmberAccent;
+    }
+    if (tempC > 0.0 && tempC < 55.0) {
+      return kCyanAccent;
+    }
+    return kBlueAccent;
   }
 
   double gradientFactor(double value, double activityThreshold, double criticalThreshold) {
@@ -55,28 +92,6 @@ namespace {
   bool needsGpuUsage(DesktopSysmonStat stat) { return stat == DesktopSysmonStat::GpuUsage; }
   bool needsGpuVram(DesktopSysmonStat stat) {
     return stat == DesktopSysmonStat::GpuVram || stat == DesktopSysmonStat::GpuVramUsed;
-  }
-
-  struct GlyphInkBounds {
-    float left = 0.0F;
-    float right = 0.0F;
-    float width() const noexcept { return right - left; }
-  };
-
-  GlyphInkBounds glyphHorizontalInkBounds(float boxWidth, const TextMetrics& metrics) {
-    const float halfSpan = (metrics.right - metrics.left) * 0.5F;
-    return {
-        .left = boxWidth * 0.5F - halfSpan,
-        .right = boxWidth * 0.5F + halfSpan,
-    };
-  }
-
-  TextMetrics glyphMetricsFor(Renderer& renderer, const char* glyphName, float glyphSize) {
-    const char32_t codepoint = GlyphRegistry::lookup(glyphName);
-    if (codepoint == 0) {
-      return {};
-    }
-    return renderer.measureGlyph(codepoint, glyphSize);
   }
 
 } // namespace
@@ -148,18 +163,26 @@ DesktopSysmonWidget::~DesktopSysmonWidget() {
 
 void DesktopSysmonWidget::create() {
   auto rootNode = ui::node({});
-
-  auto glyph = ui::glyph({
-      .out = &m_glyph,
-      .glyph = glyphName(m_stat),
-  });
-  rootNode->addChild(std::move(glyph));
+  const ColorSpec shadow = colorSpecFromRole(ColorRole::Shadow, kShadowAlpha);
 
   if (m_displayMode == DesktopSysmonDisplayMode::Graph) {
+    auto pill1 = ui::box({.out = &m_pill1});
+    rootNode->addChild(std::move(pill1));
+    if (m_stat2.has_value()) {
+      auto pill2 = ui::box({.out = &m_pill2});
+      rootNode->addChild(std::move(pill2));
+    }
+
     auto graph = std::make_unique<Graph>();
     graph->setLineWidth(kGraphLineWidth);
-    graph->setFillOpacity(0.2F);
+    graph->setFillOpacity(0.24F);
     m_graph = static_cast<Graph*>(rootNode->addChild(std::move(graph)));
+
+    auto glyph = ui::glyph({
+        .out = &m_glyph,
+        .glyph = glyphName(m_stat),
+    });
+    rootNode->addChild(std::move(glyph));
 
     if (m_stat2.has_value()) {
       auto glyph2 = ui::glyph({
@@ -168,38 +191,86 @@ void DesktopSysmonWidget::create() {
       });
       rootNode->addChild(std::move(glyph2));
     }
-  } else {
-    m_gauge = static_cast<ProgressBar*>(rootNode->addChild(
-        ui::progressBar({
-            .fill = m_lineColor,
-            .track = gaugeTrackColor(m_lineColor),
-            .progress = 0.0F,
-        })
-    ));
-  }
 
-  if (m_showLabel) {
-    const ColorSpec shadow = colorSpecFromRole(ColorRole::Shadow, 0.5F);
-    auto label = ui::label({
-        .out = &m_label,
-        .fontWeight = FontWeight::Medium,
-        .minWidth = m_labelMinWidth > 0.0F ? std::optional<float>{m_labelMinWidth} : std::nullopt,
-    });
-    if (m_shadow) {
-      label->setShadow(shadow, 0.0F, 1.0F);
-    }
-    rootNode->addChild(std::move(label));
-
-    if (m_displayMode == DesktopSysmonDisplayMode::Graph && m_stat2.has_value()) {
-      auto label2 = ui::label({
-          .out = &m_label2,
-          .fontWeight = FontWeight::Medium,
+    if (m_showLabel) {
+      auto label = ui::label({
+          .out = &m_label,
+          .fontWeight = FontWeight::SemiBold,
+          .fontFeatures = "tnum",
+          .minWidth = m_labelMinWidth > 0.0F ? std::optional<float>{m_labelMinWidth} : std::nullopt,
       });
       if (m_shadow) {
-        label2->setShadow(shadow, 0.0F, 1.0F);
+        label->setShadow(shadow, 0.0F, 1.0F);
       }
-      rootNode->addChild(std::move(label2));
+      rootNode->addChild(std::move(label));
+
+      if (m_stat2.has_value()) {
+        if (isNetworkGraph()) {
+          auto sep = ui::label({
+              .out = &m_netSepLabel,
+              .text = "/",
+              .fontWeight = FontWeight::Medium,
+              .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+          });
+          if (m_shadow) {
+            sep->setShadow(shadow, 0.0F, 1.0F);
+          }
+          rootNode->addChild(std::move(sep));
+        }
+
+        auto label2 = ui::label({
+            .out = &m_label2,
+            .fontWeight = FontWeight::SemiBold,
+            .fontFeatures = "tnum",
+        });
+        if (m_shadow) {
+          label2->setShadow(shadow, 0.0F, 1.0F);
+        }
+        rootNode->addChild(std::move(label2));
+      }
     }
+  } else {
+    // Ano Shell circular chronograph Ring gauge + inner translucent glass disc
+    auto ring = std::make_unique<Ring>();
+    ring->setThickness(kRingThickness);
+    ring->setTrack(shell::panel_surface::specularRimColor(0.11F));
+    ring->setProgress(0.0F);
+    m_gaugeRing = static_cast<Ring*>(rootNode->addChild(std::move(ring)));
+
+    auto disc = ui::box({.out = &m_gaugeDisc});
+    rootNode->addChild(std::move(disc));
+
+    auto glyph = ui::glyph({
+        .out = &m_glyph,
+        .glyph = glyphName(m_stat),
+    });
+    rootNode->addChild(std::move(glyph));
+
+    if (m_showLabel) {
+      auto label = ui::label({
+          .out = &m_label,
+          .fontWeight = FontWeight::Bold,
+          .fontFeatures = "tnum",
+          .minWidth = m_labelMinWidth > 0.0F ? std::optional<float>{m_labelMinWidth} : std::nullopt,
+          .textAlign = TextAlign::Center,
+      });
+      if (m_shadow) {
+        label->setShadow(shadow, 0.0F, 1.0F);
+      }
+      rootNode->addChild(std::move(label));
+    }
+
+    auto subLabel = ui::label({
+        .out = &m_subLabel,
+        .text = statSubLabel(m_stat),
+        .fontWeight = FontWeight::Bold,
+        .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+        .textAlign = TextAlign::Center,
+    });
+    if (m_shadow) {
+      subLabel->setShadow(shadow, 0.0F, 1.0F);
+    }
+    rootNode->addChild(std::move(subLabel));
   }
 
   setRoot(std::move(rootNode));
@@ -322,9 +393,6 @@ bool DesktopSysmonWidget::applySetting(
   if (key == "color") {
     if (const auto* v = std::get_if<std::string>(&value)) {
       m_lineColor = colorSpecFromConfigString(*v, key);
-      if (m_gauge != nullptr) {
-        m_gauge->setTrack(gaugeTrackColor(m_lineColor));
-      }
       syncValueColor();
       if (m_displayMode == DesktopSysmonDisplayMode::Graph) {
         layout(renderer);
@@ -346,7 +414,7 @@ bool DesktopSysmonWidget::applySetting(
   if (key == "shadow") {
     if (const auto* v = std::get_if<bool>(&value)) {
       m_shadow = *v;
-      const ColorSpec shadow = colorSpecFromRole(ColorRole::Shadow, 0.5F);
+      const ColorSpec shadow = colorSpecFromRole(ColorRole::Shadow, kShadowAlpha);
       for (Glyph* glyph : {m_glyph, m_glyph2}) {
         if (glyph != nullptr) {
           if (m_shadow) {
@@ -356,7 +424,7 @@ bool DesktopSysmonWidget::applySetting(
           }
         }
       }
-      for (Label* label : {m_label, m_label2}) {
+      for (Label* label : {m_label, m_label2, m_subLabel, m_netSepLabel}) {
         if (label != nullptr) {
           if (m_shadow) {
             label->setShadow(shadow, 0.0F, 1.0F);
@@ -373,7 +441,7 @@ bool DesktopSysmonWidget::applySetting(
 }
 
 void DesktopSysmonWidget::onFontFamilyChanged(const std::string& family, Renderer& /*renderer*/) {
-  for (Label* label : {m_label, m_label2}) {
+  for (Label* label : {m_label, m_label2, m_subLabel, m_netSepLabel}) {
     if (label != nullptr) {
       label->setFontFamily(family);
     }
@@ -393,79 +461,77 @@ void DesktopSysmonWidget::doLayout(Renderer& renderer) {
 }
 
 void DesktopSysmonWidget::layoutGaugeMode(Renderer& renderer) {
-  const float scale = m_contentScale;
-  const float gap = Style::spaceXs * scale;
-  const ColorSpec shadow = colorSpecFromRole(ColorRole::Shadow, 0.5F);
-  const bool stacked = m_gaugeLayout == DesktopSysmonGaugeLayout::Vertical;
-
-  m_glyph->setGlyphSize(Style::baseGlyphSize * scale);
-  if (m_shadow) {
-    m_glyph->setShadow(shadow, 0.0F, 1.0F);
-  }
-  m_glyph->measure(renderer);
-  const float glyphH = m_glyph->height();
-
-  if (m_label != nullptr) {
-    m_label->setFontSize((stacked ? Style::fontSizeCaption : Style::fontSizeBody) * scale);
-    m_label->setMinWidth(m_labelMinWidth > 0.0F ? m_labelMinWidth * scale : 0.0F);
-    m_label->measure(renderer);
-  }
-  const float labelW = m_label != nullptr ? m_label->width() : 0.0F;
-  const float labelH = m_label != nullptr ? m_label->height() : 0.0F;
-
-  if (m_gauge == nullptr) {
+  if (m_gaugeRing == nullptr || m_gaugeDisc == nullptr || m_glyph == nullptr) {
     return;
   }
 
-  const float baseSize = Style::fontSizeBody * scale;
-  const float gaugeStem = std::round(baseSize * 0.85F);
-  const float gaugeThickness = std::max(3.0F, roundf(baseSize * 0.3F));
-  const float glyphSize = Style::baseGlyphSize * scale;
-  const TextMetrics glyphMetrics = glyphMetricsFor(renderer, glyphName(m_stat), glyphSize);
-  const GlyphInkBounds ink = glyphHorizontalInkBounds(m_glyph->width(), glyphMetrics);
+  const float scale = m_contentScale;
+  const float dialSize = std::round(kDialSize * scale);
+  const float discSize = std::round(kInnerDiscSize * scale);
+  const float ringThickness = std::max(2.5F, kRingThickness * scale);
+  const float subGap = std::round(Style::spaceXs * scale);
+  const ColorSpec shadow = colorSpecFromRole(ColorRole::Shadow, kShadowAlpha);
 
-  if (stacked) {
-    m_gauge->setOrientation(ProgressBarOrientation::Horizontal);
-    const float trackW = std::max(ink.width(), gaugeStem);
-    const float trackH = gaugeThickness;
-    m_gauge->setRadius(trackH / 2.0F);
-    float contentW = trackW;
-    if (m_label != nullptr) {
-      contentW = std::max(contentW, labelW);
-    }
-    const float glyphX = std::round((contentW - ink.width()) * 0.5F - ink.left);
-    m_glyph->setPosition(glyphX, 0.0F);
-    m_gauge->setPosition(std::round((contentW - trackW) * 0.5F), glyphH + gap);
-    m_gauge->setSize(trackW, trackH);
-    float totalH = glyphH + gap + trackH;
-    if (m_label != nullptr) {
-      m_label->setPosition(std::round((contentW - labelW) * 0.5F), totalH + gap);
-      totalH += gap + labelH;
-    }
-    root()->setSize(contentW, totalH);
+  if (m_shadow) {
+    m_glyph->setShadow(shadow, 0.0F, 1.0F);
   } else {
-    m_gauge->setOrientation(ProgressBarOrientation::Vertical);
-    const float gaugeW = gaugeThickness;
-    const float gaugeH = gaugeStem;
-    m_gauge->setRadius(gaugeW / 2.0F);
-    float contentH = std::max(glyphH, gaugeH);
-    if (m_label != nullptr) {
-      contentH = std::max(contentH, labelH);
-    }
-    const float gaugeY = std::round((contentH - gaugeH) * 0.5F);
-    const float glyphX = std::round(std::max(0.0F, -ink.left));
-    m_glyph->setPosition(glyphX, std::round((contentH - glyphH) * 0.5F));
-    const float gaugeX = std::round(glyphX + ink.right + gap);
-    m_gauge->setPosition(gaugeX, gaugeY);
-    m_gauge->setSize(gaugeW, gaugeH);
-    float totalW = gaugeX + gaugeW;
-    if (m_label != nullptr) {
-      m_label->setPosition(totalW + gap, std::round((contentH - labelH) * 0.5F));
-      totalW = m_label->x() + labelW;
-    }
-    root()->setSize(totalW, contentH);
+    m_glyph->clearShadow();
   }
 
+  if (m_label != nullptr) {
+    m_glyph->setGlyphSize(12.0F * scale);
+    m_glyph->measure(renderer);
+
+    m_label->setFontSize(13.5F * scale);
+    m_label->setMinWidth(m_labelMinWidth > 0.0F ? m_labelMinWidth * scale : 0.0F);
+    m_label->measure(renderer);
+  } else {
+    m_glyph->setGlyphSize(20.0F * scale);
+    m_glyph->measure(renderer);
+  }
+
+  float subW = 0.0F;
+  float subH = 0.0F;
+  if (m_subLabel != nullptr) {
+    m_subLabel->setFontSize(9.5F * scale);
+    m_subLabel->measure(renderer);
+    subW = m_subLabel->width();
+    subH = m_subLabel->height();
+  }
+
+  const float contentW = std::max(dialSize, subW);
+  const float dialX = std::round((contentW - dialSize) * 0.5F);
+  const float dialY = 0.0F;
+
+  m_gaugeRing->setPosition(dialX, dialY);
+  m_gaugeRing->setSize(dialSize, dialSize);
+  m_gaugeRing->setThickness(ringThickness);
+
+  const float discInset = std::round((dialSize - discSize) * 0.5F);
+  m_gaugeDisc->setPosition(dialX + discInset, dialY + discInset);
+  m_gaugeDisc->setSize(discSize, discSize);
+  m_gaugeDisc->setRadius(discSize * 0.5F);
+
+  if (m_label != nullptr) {
+    const float innerGap = std::round(1.0F * scale);
+    const float stackH = m_glyph->height() + innerGap + m_label->height();
+    const float stackY = dialY + std::round((dialSize - stackH) * 0.5F);
+    m_glyph->setPosition(dialX + std::round((dialSize - m_glyph->width()) * 0.5F), stackY);
+    m_label->setPosition(dialX + std::round((dialSize - m_label->width()) * 0.5F), stackY + m_glyph->height() + innerGap);
+  } else {
+    m_glyph->setPosition(
+        dialX + std::round((dialSize - m_glyph->width()) * 0.5F),
+        dialY + std::round((dialSize - m_glyph->height()) * 0.5F)
+    );
+  }
+
+  float totalH = dialSize;
+  if (m_subLabel != nullptr) {
+    m_subLabel->setPosition(std::round((contentW - subW) * 0.5F), dialSize + subGap);
+    totalH += subGap + subH;
+  }
+
+  root()->setSize(contentW, totalH);
   syncGaugeProgress(currentNormalized());
   syncValueColor();
 }
@@ -475,14 +541,107 @@ void DesktopSysmonWidget::layoutGraphMode(Renderer& renderer) {
   const float fontSize = Style::fontSizeCaption * scale;
   const float glyphSize = Style::baseGlyphSize * scale;
   const float groupGap = Style::spaceXs * scale;
-  const float legendGap = Style::spaceMd * scale;
-  const ColorSpec shadow = colorSpecFromRole(ColorRole::Shadow, 0.5F);
+  const float legendGap = Style::spaceSm * scale;
+  const float pillPadH = std::round(kPillPadH * scale);
+  const float pillPadV = std::round(kPillPadV * scale);
+  const ColorSpec shadow = colorSpecFromRole(ColorRole::Shadow, kShadowAlpha);
+  const ColorSpec color1 = effectiveGraphColor1();
+  const ColorSpec color2 = effectiveGraphColor2();
 
-  m_graph->setColor(m_lineColor);
+  m_graph->setColor(color1);
   if (m_stat2.has_value()) {
-    m_graph->setColor2(m_lineColor2);
+    m_graph->setColor2(color2);
   }
   m_graph->setLineWidth(kGraphLineWidth * scale);
+
+  const float totalW = kBaseWidth * scale;
+  const float chartH = kBaseHeight * scale;
+  const float pillBorderW = std::max(1.0F, std::round(scale));
+
+  if (isNetworkGraph() && m_showLabel && m_label != nullptr) {
+    // Sleek ↓ / ↑ Liquid Glass speed pill header above the smooth sparkline graph.
+    if (m_glyph != nullptr) {
+      m_glyph->setVisible(false);
+    }
+    if (m_glyph2 != nullptr) {
+      m_glyph2->setVisible(false);
+    }
+    if (m_pill2 != nullptr) {
+      m_pill2->setVisible(false);
+    }
+
+    m_label->setFontSize(fontSize);
+    m_label->setColor(color1);
+    m_label->measure(renderer);
+
+    float innerW = m_label->width();
+    float innerH = m_label->height();
+
+    if (m_label2 != nullptr) {
+      m_label2->setFontSize(fontSize);
+      m_label2->setColor(color2);
+      m_label2->measure(renderer);
+
+      if (m_netSepLabel != nullptr) {
+        m_netSepLabel->setVisible(true);
+        m_netSepLabel->setFontSize(fontSize);
+        m_netSepLabel->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
+        m_netSepLabel->measure(renderer);
+        innerW += groupGap + m_netSepLabel->width() + groupGap + m_label2->width();
+        innerH = std::max({innerH, m_netSepLabel->height(), m_label2->height()});
+      } else {
+        innerW += legendGap + m_label2->width();
+        innerH = std::max(innerH, m_label2->height());
+      }
+    }
+
+    const float pillW = innerW + 2.0F * pillPadH;
+    const float pillH = innerH + 2.0F * pillPadV;
+    const float contentW = std::max(totalW, pillW);
+    const float pillX = std::round((contentW - pillW) * 0.5F);
+    const float pillY = 0.0F;
+
+    if (m_pill1 != nullptr) {
+      m_pill1->setVisible(true);
+      m_pill1->setPosition(pillX, pillY);
+      m_pill1->setSize(pillW, pillH);
+      m_pill1->setFill(scaleAlpha(colorSpecFromRole(ColorRole::SurfaceContainer), 0.52F));
+      m_pill1->setBorder(shell::panel_surface::specularRimColor(0.16F), pillBorderW);
+      m_pill1->setRadius(pillH * 0.5F);
+    }
+
+    float curX = pillX + pillPadH;
+    m_label->setPosition(curX, pillY + std::round((pillH - m_label->height()) * 0.5F));
+    curX += m_label->width();
+    if (m_label2 != nullptr) {
+      if (m_netSepLabel != nullptr) {
+        curX += groupGap;
+        m_netSepLabel->setPosition(curX, pillY + std::round((pillH - m_netSepLabel->height()) * 0.5F));
+        curX += m_netSepLabel->width() + groupGap;
+      } else {
+        curX += legendGap;
+      }
+      m_label2->setPosition(curX, pillY + std::round((pillH - m_label2->height()) * 0.5F));
+    }
+
+    const float graphY = pillH + Style::spaceSm * scale;
+    m_graph->setPosition(0.0F, graphY);
+    m_graph->setSize(contentW, chartH);
+    m_graph->sync(renderer);
+
+    root()->setSize(contentW, graphY + chartH);
+    return;
+  }
+
+  if (m_netSepLabel != nullptr) {
+    m_netSepLabel->setVisible(false);
+  }
+  if (m_glyph != nullptr) {
+    m_glyph->setVisible(true);
+  }
+  if (m_glyph2 != nullptr) {
+    m_glyph2->setVisible(true);
+  }
 
   auto measureGroup = [&](Glyph* glyph, Label* label, const ColorSpec& color, float& width, float& height) {
     glyph->setGlyphSize(glyphSize);
@@ -503,41 +662,55 @@ void DesktopSysmonWidget::layoutGraphMode(Renderer& renderer) {
   };
 
   float w1 = 0.0F, h1 = 0.0F;
-  measureGroup(m_glyph, m_label, m_lineColor, w1, h1);
+  measureGroup(m_glyph, m_label, color1, w1, h1);
+  const float pillW1 = w1 + 2.0F * pillPadH;
+  const float pillH1 = h1 + 2.0F * pillPadV;
 
   float w2 = 0.0F, h2 = 0.0F;
+  float pillW2 = 0.0F;
+  float pillH2 = 0.0F;
   if (m_glyph2 != nullptr) {
-    measureGroup(m_glyph2, m_label2, m_lineColor2, w2, h2);
+    measureGroup(m_glyph2, m_label2, color2, w2, h2);
+    pillW2 = w2 + 2.0F * pillPadH;
+    pillH2 = h2 + 2.0F * pillPadV;
   }
 
-  const float totalW = kBaseWidth * scale;
-  const float chartH = kBaseHeight * scale;
-
-  const float headerW = (m_glyph2 != nullptr) ? (w1 + legendGap + w2) : w1;
-  const float headerH = std::max(h1, h2);
+  const float headerW = (m_glyph2 != nullptr) ? (pillW1 + legendGap + pillW2) : pillW1;
+  const float headerH = std::max(pillH1, pillH2);
   const float contentW = std::max(totalW, headerW);
 
   m_graph->setPosition(0.0F, 0.0F);
   m_graph->setSize(contentW, chartH);
   m_graph->sync(renderer);
 
-  const float headerY = chartH + Style::spaceSm * scale;
+  const float headerY = chartH + Style::spaceMd * scale;
   float x = std::round((contentW - headerW) * 0.5F);
+  const ColorSpec pillBorder = shell::panel_surface::specularRimColor(0.14F);
 
-  auto placeGroup = [&](Glyph* glyph, Label* label) {
-    glyph->setPosition(x, headerY + std::round((headerH - glyph->height()) * 0.5F));
-    x += glyph->width();
-    if (label != nullptr) {
-      x += groupGap;
-      label->setPosition(x, headerY + std::round((headerH - label->height()) * 0.5F));
-      x += label->width();
+  auto placeGroup = [&](Box* pill, Glyph* glyph, Label* label, const ColorSpec& color, float pillW, float pillH) {
+    const float pillY = headerY + std::round((headerH - pillH) * 0.5F);
+    if (pill != nullptr) {
+      pill->setVisible(true);
+      pill->setPosition(x, pillY);
+      pill->setSize(pillW, pillH);
+      pill->setFill(scaleAlpha(color, 0.14F));
+      pill->setBorder(pillBorder, pillBorderW);
+      pill->setRadius(pillH * 0.5F);
     }
+    float innerX = x + pillPadH;
+    glyph->setPosition(innerX, pillY + std::round((pillH - glyph->height()) * 0.5F));
+    innerX += glyph->width();
+    if (label != nullptr) {
+      innerX += groupGap;
+      label->setPosition(innerX, pillY + std::round((pillH - label->height()) * 0.5F));
+    }
+    x += pillW;
   };
 
-  placeGroup(m_glyph, m_label);
+  placeGroup(m_pill1, m_glyph, m_label, color1, pillW1, pillH1);
   if (m_glyph2 != nullptr) {
     x += legendGap;
-    placeGroup(m_glyph2, m_label2);
+    placeGroup(m_pill2, m_glyph2, m_label2, color2, pillW2, pillH2);
   }
 
   root()->setSize(contentW, headerY + headerH);
@@ -564,29 +737,83 @@ void DesktopSysmonWidget::doUpdate(Renderer& renderer) {
 }
 
 void DesktopSysmonWidget::syncGaugeProgress(double normalized) {
-  if (m_gauge == nullptr) {
+  if (m_gaugeRing == nullptr) {
     return;
   }
 
-  const bool stacked = m_gaugeLayout == DesktopSysmonGaugeLayout::Vertical;
-  const float fillAxis = stacked ? m_gauge->width() : m_gauge->height();
-  const float progress = (fillAxis > 0.0F && normalized * fillAxis < 1.0F) ? 0.0F : static_cast<float>(normalized);
-  m_gauge->setProgress(progress);
+  m_gaugeRing->setProgress(static_cast<float>(std::clamp(normalized, 0.0, 1.0)));
   requestRedraw();
 }
 
 void DesktopSysmonWidget::syncValueColor() {
-  const Color valueColor = currentValueColor(m_lineColor);
+  const Color accentColor = resolveGaugeAccentColor();
   if (m_glyph != nullptr) {
-    m_glyph->setColor(valueColor);
+    m_glyph->setColor(fixedColorSpec(accentColor));
   }
   if (m_label != nullptr) {
-    m_label->setColor(valueColor);
+    if (m_displayMode == DesktopSysmonDisplayMode::Gauge) {
+      m_label->setColor(colorSpecFromRole(ColorRole::OnSurface));
+    } else {
+      m_label->setColor(accentColor);
+    }
   }
-  if (m_gauge != nullptr) {
-    m_gauge->setFill(valueColor);
-    m_gauge->setTrack(gaugeTrackColor(m_lineColor));
+  if (m_gaugeRing != nullptr) {
+    m_gaugeRing->setFill(fixedColorSpec(accentColor));
+    m_gaugeRing->setTrack(shell::panel_surface::specularRimColor(0.11F));
   }
+  if (m_gaugeDisc != nullptr) {
+    m_gaugeDisc->setFill(fixedColorSpec(withAlpha(accentColor, 0.11F)));
+    m_gaugeDisc->setBorder(fixedColorSpec(withAlpha(accentColor, 0.28F)), std::max(0.75F, 0.75F * m_contentScale));
+  }
+}
+
+bool DesktopSysmonWidget::isNetworkGraph() const noexcept {
+  return m_displayMode == DesktopSysmonDisplayMode::Graph
+      && (isNetStat(m_stat) || (m_stat2.has_value() && isNetStat(*m_stat2)));
+}
+
+ColorSpec DesktopSysmonWidget::effectiveGraphColor1() const {
+  if (isNetworkGraph() && m_lineColor == colorSpecFromRole(ColorRole::Primary)) {
+    return fixedColorSpec(m_stat == DesktopSysmonStat::NetTx ? kLavenderAccent : kCyanAccent);
+  }
+  return m_lineColor;
+}
+
+ColorSpec DesktopSysmonWidget::effectiveGraphColor2() const {
+  if (isNetworkGraph() && m_stat2.has_value() && m_lineColor2 == colorSpecFromRole(ColorRole::Secondary)) {
+    return fixedColorSpec(*m_stat2 == DesktopSysmonStat::NetRx ? kCyanAccent : kLavenderAccent);
+  }
+  return m_lineColor2;
+}
+
+Color DesktopSysmonWidget::resolveGaugeAccentColor() const {
+  const bool useSemanticDefault = m_lineColor == colorSpecFromRole(ColorRole::Primary);
+  if (!useSemanticDefault) {
+    return currentValueColor(m_lineColor);
+  }
+
+  const double ratio = currentNormalized();
+  switch (m_stat) {
+  case DesktopSysmonStat::CpuUsage:
+  case DesktopSysmonStat::CpuFreq:
+    return usageTint(ratio, kCyanAccent);
+  case DesktopSysmonStat::CpuTemp:
+    return thermalTint(currentGradientValue());
+  case DesktopSysmonStat::GpuTemp:
+    return thermalTint(currentGradientValue());
+  case DesktopSysmonStat::RamPct:
+  case DesktopSysmonStat::SwapPct:
+    return usageTint(ratio, kLavenderAccent);
+  case DesktopSysmonStat::GpuUsage:
+  case DesktopSysmonStat::GpuVram:
+  case DesktopSysmonStat::GpuVramUsed:
+    return usageTint(ratio, kEmeraldAccent);
+  case DesktopSysmonStat::NetRx:
+    return kCyanAccent;
+  case DesktopSysmonStat::NetTx:
+    return kLavenderAccent;
+  }
+  return kCyanAccent;
 }
 
 Color DesktopSysmonWidget::currentValueColor(ColorSpec baseColor) const {
@@ -683,7 +910,20 @@ void DesktopSysmonWidget::syncLabel() {
     return;
   }
 
-  std::string text = formatValueFor(m_stat);
+  const auto formatForGraphOrGauge = [this](DesktopSysmonStat stat) {
+    std::string val = formatValueFor(stat);
+    if (isNetworkGraph()) {
+      if (stat == DesktopSysmonStat::NetRx) {
+        return std::string("↓ ") + val;
+      }
+      if (stat == DesktopSysmonStat::NetTx) {
+        return std::string("↑ ") + val;
+      }
+    }
+    return val;
+  };
+
+  std::string text = formatForGraphOrGauge(m_stat);
   if (text != m_lastRawValue) {
     m_lastRawValue = text;
     m_label->setText(text);
@@ -691,7 +931,7 @@ void DesktopSysmonWidget::syncLabel() {
   }
 
   if (m_label2 != nullptr && m_stat2.has_value()) {
-    std::string text2 = formatValueFor(*m_stat2);
+    std::string text2 = formatForGraphOrGauge(*m_stat2);
     if (text2 != m_lastRawValue2) {
       m_lastRawValue2 = text2;
       m_label2->setText(text2);
@@ -964,4 +1204,31 @@ const char* DesktopSysmonWidget::glyphName(DesktopSysmonStat stat) {
     return "upload";
   }
   return "cpu-usage";
+}
+
+const char* DesktopSysmonWidget::statSubLabel(DesktopSysmonStat stat) {
+  switch (stat) {
+  case DesktopSysmonStat::CpuUsage:
+    return "CPU";
+  case DesktopSysmonStat::CpuTemp:
+    return "TEMP";
+  case DesktopSysmonStat::CpuFreq:
+    return "FREQ";
+  case DesktopSysmonStat::GpuTemp:
+    return "GPU °C";
+  case DesktopSysmonStat::GpuUsage:
+    return "GPU";
+  case DesktopSysmonStat::GpuVram:
+  case DesktopSysmonStat::GpuVramUsed:
+    return "VRAM";
+  case DesktopSysmonStat::RamPct:
+    return "RAM";
+  case DesktopSysmonStat::SwapPct:
+    return "SWAP";
+  case DesktopSysmonStat::NetRx:
+    return "DOWN";
+  case DesktopSysmonStat::NetTx:
+    return "UP";
+  }
+  return "CPU";
 }

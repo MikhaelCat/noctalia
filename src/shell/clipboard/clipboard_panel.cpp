@@ -10,11 +10,13 @@
 #include "i18n/i18n.h"
 #include "render/core/async_texture_cache.h"
 #include "render/core/color.h"
+#include "render/core/glass_settings.h"
 #include "render/core/renderer.h"
 #include "render/core/texture_manager.h"
 #include "render/scene/input_area.h"
 #include "shell/control_center/tab.h"
 #include "shell/panel/panel_manager.h"
+#include "shell/panel/panel_surface_style.h"
 #include "shell/wayland/clipboard_service.h"
 #include "system/process.h"
 #include "time/time_format.h"
@@ -187,6 +189,7 @@ namespace {
       Button** out, std::string glyph, ButtonVariant variant, float scale, std::function<void()> onClick,
       bool visible = true, bool participatesInLayout = true
   ) {
+    const float buttonRadius = glassSettings().glassModeActive ? Style::radiusXl : Style::radiusMd;
     return ui::button({
         .out = out,
         .glyph = std::move(glyph),
@@ -195,7 +198,7 @@ namespace {
         .minWidth = Style::controlHeightSm * scale,
         .minHeight = Style::controlHeightSm * scale,
         .padding = Style::spaceXs * scale,
-        .styleRadius = Style::radiusMd,
+        .styleRadius = buttonRadius,
         .styleRadiusScale = scale,
         .visible = visible,
         .participatesInLayout = participatesInLayout,
@@ -231,7 +234,7 @@ namespace {
     props.minHeight = Style::controlHeightSm * scale;
     props.paddingV = Style::spaceXs * scale;
     props.paddingH = Style::spaceSm * scale;
-    props.styleRadius = Style::radiusSm;
+    props.styleRadius = glassSettings().glassModeActive ? Style::radiusXl : Style::radiusSm;
     props.styleRadiusScale = scale;
     props.onClick = std::move(onClick);
     if (glyph.has_value()) {
@@ -250,7 +253,7 @@ namespace {
       addChild(
           ui::box({
               .out = &m_background,
-              .styleRadius = Style::radiusMd,
+              .styleRadius = glassSettings().glassModeActive ? Style::radiusLg : Style::radiusMd,
               .styleRadiusScale = scale,
           })
       );
@@ -338,6 +341,10 @@ namespace {
               .configure = [](Glyph& glyph) { glyph.setHitTestVisible(false); },
           })
       );
+    }
+
+    void setListItemBackground(std::optional<ColorSpec> listItemBackground) {
+      m_listItemBackground = listItemBackground;
     }
 
     void bind(
@@ -463,16 +470,48 @@ namespace {
         return;
       }
 
-      if (m_selected) {
-        m_background->setFill(colorSpecFromRole(ColorRole::Primary));
-      } else if (m_hovered) {
-        m_background->setFill(colorSpecFromRole(ColorRole::Hover));
+      const auto& gs = glassSettings();
+      const bool glassHover = gs.glassModeActive && m_hovered && !m_selected;
+      if (gs.glassModeActive) {
+        m_background->setRadius(shell::panel_surface::itemCornerRadius(nullptr, m_scale));
+        const float rimWidth = shell::panel_surface::cardBorderWidth(nullptr, m_scale);
+        const bool showRim = rimWidth > 0.0F && gs.panelBorderOpacity > 0.0F;
+        if (m_selected) {
+          m_background->setFill(colorSpecFromRole(ColorRole::Primary, 0.86F));
+          if (showRim) {
+            m_background->setBorder(shell::panel_surface::selectedBorderColor(), rimWidth);
+          } else {
+            m_background->clearBorder();
+          }
+        } else if (m_hovered) {
+          m_background->setFill(shell::panel_surface::glassHoverFill(gs.panelCardOpacity));
+          if (showRim) {
+            m_background->setBorder(shell::panel_surface::hoverBorderColor(), rimWidth);
+          } else {
+            m_background->clearBorder();
+          }
+        } else {
+          m_background->setFill(m_listItemBackground.value_or(clearColorSpec()));
+          if (m_listItemBackground.has_value() && showRim) {
+            m_background->setBorder(shell::panel_surface::cardBorderColor(), rimWidth);
+          } else {
+            m_background->clearBorder();
+          }
+        }
       } else {
-        m_background->setFill(m_listItemBackground.value_or(clearColorSpec()));
+        m_background->setStyleRadius(Style::radiusMd, m_scale);
+        m_background->clearBorder();
+        if (m_selected) {
+          m_background->setFill(colorSpecFromRole(ColorRole::Primary));
+        } else if (m_hovered) {
+          m_background->setFill(colorSpecFromRole(ColorRole::Hover));
+        } else {
+          m_background->setFill(m_listItemBackground.value_or(clearColorSpec()));
+        }
       }
 
       const auto activeRole = m_selected ? ColorRole::OnPrimary : ColorRole::OnHover;
-      const bool active = m_selected || m_hovered;
+      const bool active = m_selected || (m_hovered && !glassHover);
       m_glyph->setColor(
           active ? colorSpecFromRole(activeRole)
                  : colorSpecFromRole(m_isImage ? ColorRole::Secondary : ColorRole::Primary)
@@ -518,6 +557,7 @@ public:
   void setRenderer(Renderer* renderer) { m_renderer = renderer; }
   void setFilteredIndices(const std::vector<std::size_t>* indices) { m_filteredIndices = indices; }
   void setOnActivate(std::function<void(std::size_t)> callback) { m_onActivate = std::move(callback); }
+  void setListItemBackground(std::optional<ColorSpec> listItemBackground) { m_listItemBackground = listItemBackground; }
 
   std::size_t itemCount() const override { return m_filteredIndices == nullptr ? 0 : m_filteredIndices->size(); }
 
@@ -538,6 +578,7 @@ public:
       return;
     }
     auto* row = static_cast<ClipboardListRow*>(&tile);
+    row->setListItemBackground(m_listItemBackground);
     std::string imageSource;
     const ClipboardThumbnailer::Thumbnail* thumbnail = nullptr;
     if (history[historyIndex].isImage()) {
@@ -708,7 +749,7 @@ void ClipboardPanel::create() {
   const bool listItemBackground = m_config != nullptr && m_config->config().shell.panel.listItemBackground;
   m_listAdapter = std::make_unique<ClipboardListAdapter>(
       scale, m_clipboard,
-      listItemBackground ? std::optional(colorSpecFromRole(ColorRole::SurfaceContainer, panelCardOpacity()))
+      listItemBackground ? std::optional(shell::panel_surface::subtleItemFillColor(m_config, panelCardOpacity()))
                          : std::nullopt
   );
   m_listAdapter->setFilteredIndices(&m_filteredIndices);
@@ -841,8 +882,9 @@ void ClipboardPanel::create() {
       .contentScale = scale,
       .scrollbarVisible = true,
       .flexGrow = 1.0F,
-      .configure = [scale, opacity = panelCardOpacity()](ScrollView& scrollView) {
+      .configure = [this, scale, opacity = panelCardOpacity()](ScrollView& scrollView) {
         scrollView.setCardStyle(scale, opacity);
+        shell::panel_surface::applyGlassCardChrome(scrollView, m_config, scale, opacity);
       },
   });
   m_previewContent = previewScroll->content();
@@ -1048,9 +1090,19 @@ bool ClipboardPanel::handleGlobalKey(
 void ClipboardPanel::onPanelCardOpacityChanged(float opacity) {
   if (m_previewScrollView != nullptr) {
     m_previewScrollView->setCardStyle(contentScale(), opacity);
+    shell::panel_surface::applyGlassCardChrome(*m_previewScrollView, m_config, contentScale(), opacity);
   }
   if (m_filterInput != nullptr) {
     m_filterInput->setSurfaceOpacity(opacity);
+  }
+  if (m_listAdapter != nullptr) {
+    const bool listItemBackground = m_config != nullptr && m_config->config().shell.panel.listItemBackground;
+    m_listAdapter->setListItemBackground(
+        listItemBackground ? std::optional(shell::panel_surface::subtleItemFillColor(m_config, opacity)) : std::nullopt
+    );
+    if (m_listGrid != nullptr) {
+      m_listGrid->notifyDataChanged();
+    }
   }
 }
 

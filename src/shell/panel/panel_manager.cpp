@@ -2572,7 +2572,8 @@ void PanelManager::applyPanelCompositorBlur(
     return;
   }
 
-  const float radius = Style::scaledRadiusXl(m_activePanel->contentScale());
+  const float radius = m_attachedToBar ? Style::scaledRadiusXl(m_activePanel->contentScale())
+                                       : shell::panel_surface::cornerRadius(m_config, m_activePanel->contentScale());
   const CornerShapes corners = m_attachedToBar ? attached_panel::cornerShapes(m_attachedBarPosition) : CornerShapes{};
   const RectInsets logicalInset =
       m_attachedToBar ? attached_panel::logicalInset(m_attachedBarPosition, radius) : RectInsets{};
@@ -2718,16 +2719,34 @@ void PanelManager::onConfigReloaded() {
     m_detachedBackgroundOpacity = activeDetachedBackgroundOpacity();
   }
   const float panelBackgroundOpacity = m_attachedToBar ? m_attachedBackgroundOpacity : m_detachedBackgroundOpacity;
-  m_activePanel->setPanelCardOpacity(shell::panel_surface::cardOpacity(m_config, panelBackgroundOpacity));
+  const float newCardOpacity = shell::panel_surface::cardOpacity(m_config, panelBackgroundOpacity);
+  if (std::abs(m_activePanel->panelCardOpacity() - newCardOpacity) < 0.0001F) {
+    // Force inner card/border/radius re-sync when live glass border/radius/tint sliders change
+    // without changing panelCardOpacity itself.
+    m_activePanel->setPanelCardOpacity(newCardOpacity > 0.5F ? newCardOpacity - 0.001F : newCardOpacity + 0.001F);
+  }
+  m_activePanel->setPanelCardOpacity(newCardOpacity);
   if (!m_attachedToBar && m_bgNode != nullptr) {
     auto* bg = static_cast<Box*>(m_bgNode);
-    bg->setPanelStyle(m_config->config().shell.panel.borders);
+    const bool glassMode = shell::panel_surface::isGlassMode(m_config);
+    const bool panelBorders = m_config->config().shell.panel.borders;
+    bg->setPanelStyle(panelBorders);
+    bg->setRadius(shell::panel_surface::cornerRadius(m_config, m_activePanel->contentScale()));
     bg->setFill(colorSpecFromRole(ColorRole::Surface, panelBackgroundOpacity));
-    if (m_config->config().shell.panel.borders) {
+    if (glassMode) {
+      const float bw = shell::panel_surface::borderWidth(m_config);
+      if (bw > 0.0F && glassSettings().panelBorderOpacity > 0.0F) {
+        bg->setBorder(shell::panel_surface::borderColor(m_config, panelBackgroundOpacity), bw);
+      } else {
+        bg->clearBorder();
+      }
+    } else if (panelBorders) {
       bg->setBorder(
           shell::panel_surface::borderColor(m_config, panelBackgroundOpacity),
           shell::panel_surface::borderWidth(m_config)
       );
+    } else {
+      bg->clearBorder();
     }
   }
   if (m_panelShadowNode != nullptr) {
@@ -2735,7 +2754,7 @@ void PanelManager::onConfigReloaded() {
     const bool panelShadow = m_config->config().shell.panel.shadow && surface_shadow::enabled(true, shadowConfig);
     m_panelShadowNode->setVisible(panelShadow);
     if (!m_attachedToBar && panelShadow) {
-      const float shadowRadius = Style::scaledRadiusXl(m_activePanel->contentScale());
+      const float shadowRadius = shell::panel_surface::cornerRadius(m_config, m_activePanel->contentScale());
       m_panelShadowNode->setStyle(
           surface_shadow::style(
               shadowConfig, panelBackgroundOpacity,
@@ -2851,8 +2870,16 @@ void PanelManager::buildScene(std::uint32_t width, std::uint32_t height) {
         bg->setRadii(Radii{radius, radius, radius, radius});
         // Fill (opacity-dependent) is applied via applyAttachedDecorationStyle() below.
       } else {
+        bg->setRadius(shell::panel_surface::cornerRadius(m_config, m_activePanel->contentScale()));
         bg->setFill(colorSpecFromRole(ColorRole::Surface, m_detachedBackgroundOpacity));
-        if (panelBorders) {
+        if (shell::panel_surface::isGlassMode(m_config)) {
+          const float bw = shell::panel_surface::borderWidth(m_config);
+          if (bw > 0.0F && glassSettings().panelBorderOpacity > 0.0F) {
+            bg->setBorder(shell::panel_surface::borderColor(m_config, m_detachedBackgroundOpacity), bw);
+          } else {
+            bg->clearBorder();
+          }
+        } else if (panelBorders) {
           bg->setBorder(
               shell::panel_surface::borderColor(m_config, m_detachedBackgroundOpacity),
               shell::panel_surface::borderWidth(m_config)
@@ -3003,7 +3030,7 @@ void PanelManager::placePanelChrome() {
     m_panelShadowNode->setPosition(bgX + shadowOffsetX, bgY + shadowOffsetY);
     m_panelShadowNode->setSize(bgW, bgH);
     if (!m_attachedToBar && panelShadow) {
-      const float shadowRadius = Style::scaledRadiusXl(m_activePanel->contentScale());
+      const float shadowRadius = shell::panel_surface::cornerRadius(m_config, m_activePanel->contentScale());
       m_panelShadowNode->setStyle(
           surface_shadow::style(
               shadowConfig, m_detachedBackgroundOpacity,

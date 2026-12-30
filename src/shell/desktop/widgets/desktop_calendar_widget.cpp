@@ -6,6 +6,7 @@
 #include "render/core/renderer.h"
 #include "render/scene/input_area.h"
 #include "shell/calendar/calendar_view.h"
+#include "shell/panel/panel_surface_style.h"
 #include "system/desktop_entry_launch.h"
 #include "time/time_format.h"
 #include "ui/builders.h"
@@ -26,14 +27,45 @@ namespace {
   constexpr float kCalendarWidth = 340.0F;
   constexpr float kEventsWidth = 240.0F;
   constexpr float kWidgetHeight = 390.0F;
-  constexpr float kSectionGap = Style::spaceLg;
+  constexpr float kSectionGap = 20.0F;
   constexpr float kGridGap = Style::spaceXs;
-  constexpr float kHeaderHeight = Style::controlHeight;
+  constexpr float kHeaderHeight = Style::controlHeightSm;
   constexpr float kWeekdayHeight = 20.0F;
   constexpr float kDayCellHeight = 43.0F;
-  constexpr float kDayButtonSize = 34.0F;
+  constexpr float kDayButtonSize = 36.0F;
   constexpr float kDotDiameter = 4.0F;
   constexpr float kWeekColumnWidth = 24.0F;
+
+  Button::ButtonPalette glassNavButtonPalette() {
+    const ColorSpec labelColor = colorSpecFromRole(ColorRole::OnSurface);
+    return Button::ButtonPalette{
+        .borderWidth = 1.0F,
+        .normal =
+            {
+                .bg = shell::panel_surface::specularRimColor(0.07F),
+                .border = shell::panel_surface::specularRimColor(0.12F),
+                .label = labelColor,
+            },
+        .hover =
+            {
+                .bg = shell::panel_surface::specularRimColor(0.15F),
+                .border = shell::panel_surface::specularRimColor(0.20F),
+                .label = labelColor,
+            },
+        .pressed =
+            {
+                .bg = shell::panel_surface::specularRimColor(0.22F),
+                .border = shell::panel_surface::specularRimColor(0.24F),
+                .label = labelColor,
+            },
+        .disabled =
+            {
+                .bg = shell::panel_surface::specularRimColor(0.03F),
+                .border = shell::panel_surface::specularRimColor(0.06F),
+                .label = scaleAlpha(labelColor, Style::disabledAlpha),
+            },
+    };
+  }
 
 } // namespace
 
@@ -77,10 +109,10 @@ void DesktopCalendarWidget::create() {
       ui::label({
           .out = &m_todayLabel,
           .text = formatLocalTime(m_config != nullptr ? m_config->config().shell.dateFormat.c_str() : "%A, %x"),
-          .fontSize = Style::fontSizeTitle * contentScale(),
+          .fontSize = Style::fontSizeCaption * contentScale(),
           .fontWeight = FontWeight::Medium,
           .fontFamily = m_fontFamily,
-          .color = colorSpecFromRole(ColorRole::Secondary),
+          .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
           .maxLines = 1,
           .configure = [this](Label& label) {
             label.setHitTestVisible(true);
@@ -107,7 +139,7 @@ void DesktopCalendarWidget::create() {
       ui::label({
           .out = &m_monthLabel,
           .fontSize = (Style::fontSizeTitle + Style::spaceXs) * contentScale(),
-          .fontWeight = FontWeight::Bold,
+          .fontWeight = FontWeight::SemiBold,
           .fontFamily = m_fontFamily,
           .color = colorSpecFromRole(ColorRole::OnSurface),
           .maxLines = 1,
@@ -144,8 +176,8 @@ void DesktopCalendarWidget::create() {
       ui::label({
           .out = &m_eventsTitle,
           .text = i18n::tr("control-center.calendar.events"),
-          .fontSize = Style::fontSizeTitle * contentScale(),
-          .fontWeight = FontWeight::Bold,
+          .fontSize = Style::fontSizeBody * 1.05F * contentScale(),
+          .fontWeight = FontWeight::SemiBold,
           .fontFamily = m_fontFamily,
           .color = colorSpecFromRole(ColorRole::OnSurface),
           .maxLines = 2,
@@ -227,18 +259,21 @@ void DesktopCalendarWidget::doLayout(Renderer& renderer) {
     m_header->setGap(Style::spaceSm * scale);
     m_header->setSize(calendarWidth, kHeaderHeight * scale);
   }
+  const auto navPalette = glassNavButtonPalette();
   for (Button* button : {m_previousButton, m_nextButton}) {
     if (button == nullptr) {
       continue;
     }
-    button->setMinWidth(kHeaderHeight * scale);
-    button->setMinHeight(kHeaderHeight * scale);
+    const float btnSize = kHeaderHeight * scale;
+    button->setCustomPalette(navPalette);
+    button->setMinWidth(btnSize);
+    button->setMinHeight(btnSize);
     button->setGlyphSize(Style::fontSizeBody * scale);
     button->setPadding(Style::spaceXs * scale, Style::spaceXs * scale);
-    button->setStyleRadius(Style::radiusMd, scale);
+    button->setRadius(btnSize * 0.5F);
   }
   if (m_todayLabel != nullptr) {
-    m_todayLabel->setFontSize(Style::fontSizeTitle * scale);
+    m_todayLabel->setFontSize(Style::fontSizeCaption * scale);
     m_todayLabel->setMaxWidth(calendarWidth);
   }
   if (m_monthLabel != nullptr) {
@@ -251,7 +286,7 @@ void DesktopCalendarWidget::doLayout(Renderer& renderer) {
     m_eventsColumn->setSize(eventsWidth, height);
   }
   if (m_eventsTitle != nullptr) {
-    m_eventsTitle->setFontSize(Style::fontSizeTitle * scale);
+    m_eventsTitle->setFontSize(Style::fontSizeBody * 1.05F * scale);
     m_eventsTitle->setMaxWidth(eventsWidth);
   }
   if (m_eventsScroll != nullptr) {

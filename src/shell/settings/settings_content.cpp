@@ -3,8 +3,10 @@
 #include "config/config_service.h"
 #include "config/config_types.h"
 #include "i18n/i18n.h"
+#include "i18n/i18n_service.h"
 #include "notification/notification_filter.h"
 #include "shell/dialogs/glyph_picker_dialog.h"
+#include "shell/panel/panel_surface_style.h"
 #include "shell/settings/bar_widget_editor.h"
 #include "shell/settings/settings_content_common.h"
 #include "shell/settings/settings_control_factory.h"
@@ -44,18 +46,42 @@ namespace settings {
       return path.size() == 2 && path[0] == "dock" && path[1] == "launcher_icon";
     }
 
-    void addIdleLiveStatusPanel(Flex& section, SettingsContentContext& ctx, float scale) {
-      Label* linePtr = nullptr;
-      auto line = ui::label({
-          .out = &linePtr,
-          .text = "",
-          .fontSize = Style::fontSizeBody * scale,
-          .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
-      });
-      if (ctx.registerIdleLiveStatusLabel) {
-        ctx.registerIdleLiveStatusLabel(linePtr);
-      }
-      section.addChild(std::move(line));
+    Button::ButtonPalette makeGlassGroupPillPalette(float scale) {
+      const auto& gs = glassSettings();
+      const float rimAlpha = std::clamp(gs.panelBorderOpacity, 0.12F, 0.34F);
+      return Button::ButtonPalette{
+          .borderWidth = 1.0F * scale,
+          .normal =
+              {
+                  .bg = shell::panel_surface::glassSubtleFill(gs.panelCardOpacity),
+                  .border = shell::panel_surface::specularRimColor(rimAlpha),
+                  .label = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+              },
+          .hover =
+              {
+                  .bg = shell::panel_surface::glassHoverFill(gs.panelCardOpacity),
+                  .border = shell::panel_surface::specularRimColor(std::min(1.0F, rimAlpha + 0.14F)),
+                  .label = colorSpecFromRole(ColorRole::OnSurface),
+              },
+          .pressed =
+              {
+                  .bg = colorSpecFromRole(ColorRole::Primary, 0.28F),
+                  .border = shell::panel_surface::specularRimColor(std::min(1.0F, rimAlpha + 0.20F)),
+                  .label = colorSpecFromRole(ColorRole::OnSurface),
+              },
+          .disabled =
+              {
+                  .bg = clearColorSpec(),
+                  .border = clearColorSpec(),
+                  .label = scaleAlpha(colorSpecFromRole(ColorRole::OnSurfaceVariant), 0.5F),
+              },
+          .selected =
+              Button::ButtonStateColors{
+                  .bg = colorSpecFromRole(ColorRole::Primary, 0.24F),
+                  .border = shell::panel_surface::specularRimColor(std::min(1.0F, rimAlpha + 0.12F)),
+                  .label = colorSpecFromRole(ColorRole::OnSurface),
+              },
+      };
     }
 
   } // namespace
@@ -148,6 +174,9 @@ namespace settings {
     const auto sectionLabel = [](SettingsSection section) { return i18n::tr(settingsSectionLabelKey(section)); };
 
     const auto groupLabel = [](std::string_view group) -> std::string {
+      if (group == "glass") {
+        return i18n::Service::instance().language() == "ru" ? "Жидкое стекло (Liquid Glass)" : "Liquid Glass";
+      }
       return i18n::tr("settings.navigation.groups." + std::string(group));
     };
 
@@ -1215,11 +1244,6 @@ namespace settings {
           && !settingEntryMatchesBarNavigation(entry, selectedBarName, selectedMonitorMatch)) {
         return false;
       }
-      if (ctx.searchQuery.empty()
-          && ctx.selectedSection == "dock"
-          && !settingEntryMatchesDockNavigation(entry, selectedMonitorMatch)) {
-        return false;
-      }
       if (!ctx.showAdvanced && entry.advanced) {
         return false;
       }
@@ -1265,18 +1289,31 @@ namespace settings {
       expandedGroups = &pageIt->second;
     }
 
+    const bool glassMode =
+        ctx.config.shell.panel.transparencyMode == PanelTransparencyMode::Glass && ctx.config.shell.glass.settingsWindow;
     std::unordered_map<std::string, Button*> pillByGroup;
     if (collapsibleGroups && ctx.groupJumpRow != nullptr) {
       for (const auto& group : pageGroupKeys) {
+        const bool isExpanded = expandedGroups->contains(group);
         Button* pill = nullptr;
         ctx.groupJumpRow->addChild(
             ui::button({
                 .out = &pill,
                 .text = groupLabel(group),
                 .fontSize = Style::fontSizeCaption * scale,
-                .variant = expandedGroups->contains(group) ? ButtonVariant::Primary : ButtonVariant::Default,
-                .styleRadius = Style::radiusMd,
-                .styleRadiusScale = scale,
+                .selected = isExpanded,
+                .variant = isExpanded ? ButtonVariant::Primary : ButtonVariant::Default,
+                .customPalette =
+                    glassMode ? std::optional<Button::ButtonPalette>{makeGlassGroupPillPalette(scale)} : std::nullopt,
+                .minHeight = 30.0F * scale,
+                .paddingV = Style::spaceXs * scale,
+                .paddingH = Style::spaceMd * scale,
+                .radius = 15.0F * scale,
+                .configure = [](Button& button) {
+                  if (button.label() != nullptr) {
+                    button.label()->setFontWeight(FontWeight::Medium);
+                  }
+                },
             })
         );
         pillByGroup.emplace(group, pill);
@@ -1315,10 +1352,7 @@ namespace settings {
         activeSection = makeSection(displayTitle, entry.section);
         activeGroupBody = activeSection;
         if (ctx.config.shell.offlineMode && settingsSectionNeedsOfflineModeNotice(entry.section)) {
-          const bool showDisableHint = entry.section != SettingsSection::Security;
-          activeSection->addChild(
-              makeOfflineModeNotice(scale, offlineModeNoticeMessage(entry.section), showDisableHint)
-          );
+          activeSection->addChild(makeOfflineModeNotice(scale, offlineModeNoticeMessage(entry.section), true));
         }
       }
       if (activeSection != nullptr && activeGroupBody != nullptr) {
@@ -1344,9 +1378,6 @@ namespace settings {
           } else {
             addGroupLabel(*activeSection, groupLabel(entry.group), isFirstGroup);
             activeGroupBody = activeSection;
-          }
-          if (entry.section == SettingsSection::Power && entry.group == "idle") {
-            addIdleLiveStatusPanel(*activeGroupBody, ctx, scale);
           }
           if (entry.section == SettingsSection::Screenshot && entry.group == "screenshot-output") {
             activeGroupBody->addChild(
@@ -1420,16 +1451,22 @@ namespace settings {
            .gap = Style::spaceSm * scale,
            .padding = (Style::spaceLg * 2.0F) * scale,
            .fill = colorSpecFromRole(ColorRole::SurfaceContainerLow),
-           .styleRadius = Style::radiusMd,
+           .styleRadius = Style::radiusXl,
            .styleRadiusScale = scale,
            .border = colorSpecFromRole(ColorRole::OutlineVariant),
            .minWidth = 360.0F * scale,
            .minHeight = 160.0F * scale,
            .fillWidth = true,
-           .flexGrow = 2.0F},
+           .flexGrow = 2.0F,
+           .configure =
+               [glassMode, scale](Flex& box) {
+                 if (glassMode) {
+                   shell::panel_surface::applyGlassCardChrome(box, nullptr, scale, glassSettings().panelCardOpacity);
+                 }
+               }},
           makeLabel(
               i18n::tr("settings.window.no-results"), Style::fontSizeHeader * scale,
-              colorSpecFromRole(ColorRole::OnSurface), FontWeight::Bold
+              colorSpecFromRole(ColorRole::OnSurface), FontWeight::SemiBold
           ),
           makeLabel(
               i18n::tr("settings.window.no-results-hint"), Style::fontSizeBody * scale,

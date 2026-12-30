@@ -4,23 +4,120 @@
 #include "render/core/renderer.h"
 #include "render/scene/node.h"
 #include "render/scene/rect_node.h"
+#include "shell/panel/panel_surface_style.h"
 #include "time/time_format.h"
 #include "ui/builders.h"
+#include "ui/controls/box.h"
 #include "ui/palette.h"
 #include "ui/style.h"
 
+#include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <ctime>
+#include <format>
 #include <memory>
 #include <numbers>
+#include <string_view>
 #include <utility>
 
 namespace {
 
-  float clockFontSize(float contentScale) { return Style::fontSizeBody * 4.0F * contentScale; }
+  constexpr FontWeight kClockFontWeight = FontWeight::SemiBold;
+  constexpr float kSecondsPillGap = 8.0F;
+  constexpr float kSecondsPillPadH = 8.0F;
+  constexpr float kSecondsPillPadV = 3.0F;
+  constexpr float kDateLineGap = 4.0F;
+  constexpr float kSecondsTextAlpha = 0.88F;
+  constexpr float kDateTextAlpha = 0.62F;
+
+  float clockFontSize(float contentScale) { return Style::fontSizeBody * 4.25F * contentScale; }
+
+  float secondsFontSize(float contentScale) { return Style::fontSizeBody * 1.15F * contentScale; }
+
+  float dateFontSize(float contentScale) { return Style::fontSizeCaption * 1.05F * contentScale; }
 
   float analogClockSize(float contentScale) { return Style::fontSizeBody * 5.25F * contentScale; }
+
+  bool formatIncludesDate(std::string_view fmt) noexcept {
+    if (fmt.find('\n') != std::string_view::npos) {
+      return true;
+    }
+    for (std::size_t i = 0; i + 1 < fmt.size(); ++i) {
+      if (fmt[i] != '%') {
+        continue;
+      }
+      ++i;
+      if (fmt[i] == '%') {
+        continue;
+      }
+      while (i < fmt.size() && (fmt[i] == '-' || fmt[i] == '_' || fmt[i] == '0' || fmt[i] == '^' || fmt[i] == '#')) {
+        ++i;
+      }
+      if (i < fmt.size() && (fmt[i] == 'E' || fmt[i] == 'O')) {
+        ++i;
+      }
+      if (i >= fmt.size()) {
+        break;
+      }
+      switch (fmt[i]) {
+        case 'a':
+        case 'A':
+        case 'b':
+        case 'B':
+        case 'h':
+        case 'd':
+        case 'e':
+        case 'm':
+        case 'y':
+        case 'Y':
+        case 'D':
+        case 'F':
+        case 'x':
+        case 'c':
+          return true;
+        default:
+          break;
+      }
+    }
+    return false;
+  }
+
+  std::string toUpperAscii(std::string_view text) {
+    std::string out;
+    out.reserve(text.size());
+    for (char ch : text) {
+      out.push_back(static_cast<char>(std::toupper(static_cast<unsigned char>(ch))));
+    }
+    return out;
+  }
+
+  std::string escapePangoMarkup(std::string_view text) {
+    std::string out;
+    out.reserve(text.size());
+    for (char ch : text) {
+      switch (ch) {
+        case '&':
+          out += "&amp;";
+          break;
+        case '<':
+          out += "&lt;";
+          break;
+        case '>':
+          out += "&gt;";
+          break;
+        default:
+          out.push_back(ch);
+          break;
+      }
+    }
+    return out;
+  }
+
+  std::string trackedMarkup(std::string_view text, int letterSpacing) {
+    return std::format("<span letter_spacing=\"{}\">{}</span>", letterSpacing, escapePangoMarkup(text));
+  }
 
   struct AnalogDialMetrics {
     float center = 0.0F;
@@ -37,10 +134,10 @@ namespace {
 
   AnalogDialMetrics analogDialMetrics(float size, float scale) {
     const float center = size * 0.5F;
-    const float borderWidth = std::max(1.5F, 2.0F * scale);
+    const float borderWidth = std::max(1.0F, 1.25F * scale);
     const float hourLength = std::max(4.0F, 5.5F * scale);
     const float hourWidth = std::max(1.75F, 2.25F * scale);
-    const float edgePadding = std::max(3.0F, 3.5F * scale) + hourWidth * 0.5F;
+    const float edgePadding = std::max(3.5F, 4.0F * scale) + hourWidth * 0.5F;
     const float dialRadius = std::max(1.0F, center - edgePadding - borderWidth * 0.5F);
     const float faceSize = dialRadius * 2.0F;
     return {
@@ -57,8 +154,8 @@ namespace {
     };
   }
 
-  constexpr float kShadowAlpha = 0.6F;
-  constexpr float kShadowOffset = 1.5F;
+  constexpr float kShadowAlpha = 0.32F;
+  constexpr float kShadowOffset = 1.0F;
   constexpr float kHourHandReach = 0.54F;
   constexpr float kMinuteHandReach = 0.90F;
   constexpr float kSecondHandReach = 0.84F;
@@ -153,17 +250,22 @@ namespace {
   }
 
   void buildAnalogTicks(Node& ticksRoot, const AnalogDialMetrics& metrics, const Color& color) {
+    const Color hourTickColor(color.r, color.g, color.b, color.a * 0.78F);
+    const Color minuteTickColor(color.r, color.g, color.b, color.a * 0.30F);
     for (int minute = 0; minute < 60; ++minute) {
       const bool hourMark = (minute % 5) == 0;
       const float angle = degreesToRadians(static_cast<float>(minute) * 6.0F);
       addTickMark(
           ticksRoot, metrics.center, angle, hourMark ? metrics.hourWidth : metrics.minuteWidth,
-          hourMark ? metrics.hourLength : metrics.minuteLength, metrics.dialRadius, color
+          hourMark ? metrics.hourLength : metrics.minuteLength, metrics.dialRadius,
+          hourMark ? hourTickColor : minuteTickColor
       );
     }
   }
 
   void layoutAnalogTicks(Node& ticksRoot, const AnalogDialMetrics& metrics, const Color& color) {
+    const Color hourTickColor(color.r, color.g, color.b, color.a * 0.78F);
+    const Color minuteTickColor(color.r, color.g, color.b, color.a * 0.30F);
     for (std::size_t minute = 0; minute < ticksRoot.children().size(); ++minute) {
       const bool hourMark = (minute % 5) == 0;
       const float width = hourMark ? metrics.hourWidth : metrics.minuteWidth;
@@ -178,18 +280,34 @@ namespace {
       mark->setSize(width, length);
       mark->setPosition(-width * 0.5F, -metrics.dialRadius);
       RoundedRectStyle style = mark->style();
-      style.fill = color;
+      style.fill = hourMark ? hourTickColor : minuteTickColor;
       style.radius = width * 0.5F;
       mark->setStyle(style);
     }
   }
 
-  void layoutAnalogFace(RectNode& face, const AnalogDialMetrics& metrics, const Color& borderColor) {
+  void layoutAnalogGlowRing(RectNode& glowRing, const AnalogDialMetrics& metrics, const Color& accentColor) {
+    const float glowExpand = std::max(2.0F, 2.5F * metrics.scale);
+    const float glowRadius = metrics.dialRadius + glowExpand;
+    const float glowSize = glowRadius * 2.0F;
+    glowRing.setSize(glowSize, glowSize);
+    glowRing.setPosition(metrics.center - glowRadius, metrics.center - glowRadius);
+    RoundedRectStyle glowStyle = glowRing.style();
+    glowStyle.fill = withAlpha(accentColor, 0.05F);
+    glowStyle.border = withAlpha(accentColor, 0.26F);
+    glowStyle.borderWidth = std::max(1.5F, 2.0F * metrics.scale);
+    glowStyle.softness = std::max(2.5F, 3.5F * metrics.scale);
+    glowStyle.radius = glowRadius;
+    glowRing.setStyle(glowStyle);
+  }
+
+  void layoutAnalogFace(RectNode& face, const AnalogDialMetrics& metrics) {
     face.setSize(metrics.faceSize, metrics.faceSize);
     face.setPosition(metrics.faceOffset, metrics.faceOffset);
     RoundedRectStyle faceStyle = face.style();
-    faceStyle.border = borderColor;
-    faceStyle.borderWidth = metrics.borderWidth;
+    faceStyle.fill = resolveColorSpec(shell::panel_surface::specularRimColor(0.06F));
+    faceStyle.border = resolveColorSpec(shell::panel_surface::specularRimColor(0.24F));
+    faceStyle.borderWidth = std::max(1.0F, metrics.borderWidth);
     faceStyle.radius = metrics.dialRadius;
     face.setStyle(faceStyle);
   }
@@ -206,8 +324,15 @@ DesktopClockWidget::Style DesktopClockWidget::styleFromSetting(std::string_view 
 DesktopClockWidget::DesktopClockWidget(Options options)
     : m_style(options.style), m_format(std::move(options.format)), m_color(options.color), m_shadow(options.shadow),
       m_showCircle(options.showCircle), m_showSeconds(options.showSeconds), m_timezone(std::move(options.timezone)),
-      m_centerText(options.centerText),
-      m_showsSeconds((m_style == Style::Analog && m_showSeconds) || formatShowsSeconds(m_format)) {}
+      m_centerText(options.centerText), m_showsSeconds(m_showSeconds || formatShowsSeconds(m_format)) {}
+
+bool DesktopClockWidget::shouldShowSecondsPill() const noexcept {
+  return m_style == Style::Digital && m_showSeconds && !formatShowsSeconds(m_format);
+}
+
+bool DesktopClockWidget::shouldShowDateLine() const noexcept {
+  return m_style == Style::Digital && !formatIncludesDate(m_format);
+}
 
 void DesktopClockWidget::create() {
   auto rootNode = ui::node({});
@@ -217,11 +342,43 @@ void DesktopClockWidget::create() {
   auto label = ui::label({
       .out = &m_label,
       .fontSize = clockFontSize(contentScale()),
-      .fontWeight = FontWeight::Bold,
+      .fontWeight = kClockFontWeight,
       .fontFeatures = "tnum",
       .color = m_color,
   });
   m_digitalRoot->addChild(std::move(label));
+
+  auto secondsPill = ui::box({
+      .out = &m_secondsPill,
+      .fill = scaleAlpha(colorSpecFromRole(ColorRole::OnSurface), 0.08F),
+      .border = shell::panel_surface::specularRimColor(0.18F),
+      .borderWidth = 1.0F,
+      .visible = shouldShowSecondsPill(),
+  });
+  m_digitalRoot->addChild(std::move(secondsPill));
+
+  auto secondsLabel = ui::label({
+      .out = &m_secondsLabel,
+      .fontSize = secondsFontSize(contentScale()),
+      .fontWeight = FontWeight::SemiBold,
+      .fontFeatures = "tnum",
+      .color = scaleAlpha(m_color, kSecondsTextAlpha),
+      .maxLines = 1,
+      .textAlign = TextAlign::Center,
+      .visible = shouldShowSecondsPill(),
+  });
+  m_digitalRoot->addChild(std::move(secondsLabel));
+
+  auto dateLabel = ui::label({
+      .out = &m_dateLabel,
+      .fontSize = dateFontSize(contentScale()),
+      .fontWeight = FontWeight::Medium,
+      .color = scaleAlpha(m_color, kDateTextAlpha),
+      .maxLines = 1,
+      .visible = shouldShowDateLine(),
+  });
+  m_dateLabel->setUseMarkup(true);
+  m_digitalRoot->addChild(std::move(dateLabel));
   rootNode->addChild(std::move(digitalRoot));
 
   auto analogRoot = ui::node({});
@@ -233,15 +390,18 @@ void DesktopClockWidget::create() {
   m_analogRoot->setSize(size, size);
 
   const Color handColor = resolvedColor(m_color);
-  const Color secondColor = Color(handColor.r, handColor.g, handColor.b, handColor.a * 0.72F);
+  const Color accentColor = colorForRole(ColorRole::Primary);
+  const Color secondColor = withAlpha(accentColor, 0.92F);
   const AnalogDialMetrics metrics = analogDialMetrics(size, scale);
+
+  auto glowRing = std::make_unique<RectNode>();
+  m_glowRing = glowRing.get();
+  layoutAnalogGlowRing(*m_glowRing, metrics, accentColor);
+  m_analogRoot->addChild(std::move(glowRing));
 
   auto face = std::make_unique<RectNode>();
   m_face = face.get();
-  RoundedRectStyle faceStyle;
-  faceStyle.fill = Color(0.0F, 0.0F, 0.0F, 0.0F);
-  faceStyle.border = handColor;
-  m_face->setStyle(faceStyle);
+  layoutAnalogFace(*m_face, metrics);
   m_analogRoot->addChild(std::move(face));
 
   auto ticksRoot = ui::node({});
@@ -261,11 +421,11 @@ void DesktopClockWidget::create() {
 
   auto hub = std::make_unique<RectNode>();
   m_hub = hub.get();
-  const float hubSize = std::max(4.0F, 5.0F * scale);
+  const float hubSize = std::max(4.5F, 5.5F * scale);
   hub->setSize(hubSize, hubSize);
   hub->setPosition(metrics.center - hubSize * 0.5F, metrics.center - hubSize * 0.5F);
   RoundedRectStyle hubStyle;
-  hubStyle.fill = handColor;
+  hubStyle.fill = secondColor;
   hubStyle.radius = hubSize * 0.5F;
   hub->setStyle(hubStyle);
   m_analogRoot->addChild(std::move(hub));
@@ -280,6 +440,9 @@ void DesktopClockWidget::create() {
   syncAnalogColors();
   m_paletteConn = paletteChanged().connect([this] {
     syncAnalogColors();
+    if (m_secondsPill != nullptr) {
+      m_secondsPill->setBorder(shell::panel_surface::specularRimColor(0.18F), 1.0F);
+    }
     requestRedraw();
   });
   updateAnalogHands();
@@ -294,6 +457,12 @@ std::string DesktopClockWidget::formatText() const {
   return formatLocalTime(m_format.c_str());
 }
 
+std::string DesktopClockWidget::formatDateText() const {
+  const std::string raw =
+      !m_timezone.empty() ? formatTimezoneTime("%a · %b %d", m_timezone) : formatLocalTime("%a · %b %d");
+  return toUpperAscii(raw);
+}
+
 void DesktopClockWidget::syncStyleVisibility() {
   if (m_digitalRoot != nullptr) {
     m_digitalRoot->setVisible(m_style == Style::Digital);
@@ -304,6 +473,9 @@ void DesktopClockWidget::syncStyleVisibility() {
 }
 
 void DesktopClockWidget::syncCircleVisibility() {
+  if (m_glowRing != nullptr) {
+    m_glowRing->setVisible(m_showCircle);
+  }
   if (m_face != nullptr) {
     m_face->setVisible(m_showCircle);
   }
@@ -316,13 +488,22 @@ void DesktopClockWidget::syncSecondHandVisibility() {
   if (m_secondPivot != nullptr) {
     m_secondPivot->setVisible(m_showSeconds);
   }
+  const bool showPill = shouldShowSecondsPill();
+  if (m_secondsPill != nullptr) {
+    m_secondsPill->setVisible(showPill);
+  }
+  if (m_secondsLabel != nullptr) {
+    m_secondsLabel->setVisible(showPill);
+  }
 }
 
 void DesktopClockWidget::syncDigitalTextAlign() {
-  if (m_label == nullptr) {
-    return;
+  if (m_label != nullptr) {
+    m_label->setTextAlign(m_centerText ? TextAlign::Center : TextAlign::Start);
   }
-  m_label->setTextAlign(m_centerText ? TextAlign::Center : TextAlign::Start);
+  if (m_dateLabel != nullptr) {
+    m_dateLabel->setTextAlign(m_centerText ? TextAlign::Center : TextAlign::Start);
+  }
 }
 
 void DesktopClockWidget::syncAnalogColors() {
@@ -331,14 +512,15 @@ void DesktopClockWidget::syncAnalogColors() {
   }
 
   const Color handColor = resolvedColor(m_color);
-  const Color secondColor = Color(handColor.r, handColor.g, handColor.b, handColor.a * 0.72F);
+  const Color accentColor = colorForRole(ColorRole::Primary);
+  const Color secondColor = withAlpha(accentColor, 0.92F);
   const float scale = contentScale();
   const AnalogDialMetrics metrics = analogDialMetrics(m_analogRoot->width(), scale);
 
-  RoundedRectStyle faceStyle = m_face->style();
-  faceStyle.border = handColor;
-  m_face->setStyle(faceStyle);
-  layoutAnalogFace(*m_face, metrics, handColor);
+  if (m_glowRing != nullptr) {
+    layoutAnalogGlowRing(*m_glowRing, metrics, accentColor);
+  }
+  layoutAnalogFace(*m_face, metrics);
 
   const auto applyHandColor = [](Node* pivot, const Color& color) {
     if (pivot == nullptr || pivot->children().empty()) {
@@ -355,7 +537,7 @@ void DesktopClockWidget::syncAnalogColors() {
 
   if (m_hub != nullptr) {
     RoundedRectStyle hubStyle = m_hub->style();
-    hubStyle.fill = handColor;
+    hubStyle.fill = secondColor;
     m_hub->setStyle(hubStyle);
   }
 
@@ -374,8 +556,13 @@ void DesktopClockWidget::layoutAnalog(Renderer& /*renderer*/, float size) {
   const float scale = contentScale();
   const AnalogDialMetrics metrics = analogDialMetrics(size, scale);
   const Color handColor = resolvedColor(m_color);
+  const Color accentColor = colorForRole(ColorRole::Primary);
+  const Color secondColor = withAlpha(accentColor, 0.92F);
 
-  layoutAnalogFace(*m_face, metrics, handColor);
+  if (m_glowRing != nullptr) {
+    layoutAnalogGlowRing(*m_glowRing, metrics, accentColor);
+  }
+  layoutAnalogFace(*m_face, metrics);
 
   if (m_hourPivot != nullptr) {
     m_hourPivot->setPosition(metrics.center, metrics.center);
@@ -406,11 +593,11 @@ void DesktopClockWidget::layoutAnalog(Renderer& /*renderer*/, float size) {
   resizeHand(m_secondPivot, secondWidth, metrics.dialRadius * kSecondHandReach);
 
   if (m_hub != nullptr) {
-    const float hubSize = std::max(4.0F, 5.0F * scale);
+    const float hubSize = std::max(4.5F, 5.5F * scale);
     m_hub->setSize(hubSize, hubSize);
     m_hub->setPosition(metrics.center - hubSize * 0.5F, metrics.center - hubSize * 0.5F);
     RoundedRectStyle hubStyle = m_hub->style();
-    hubStyle.fill = handColor;
+    hubStyle.fill = secondColor;
     hubStyle.radius = hubSize * 0.5F;
     m_hub->setStyle(hubStyle);
   }
@@ -425,19 +612,88 @@ void DesktopClockWidget::layoutDigital(Renderer& renderer) {
     return;
   }
 
-  m_label->setFontSize(clockFontSize(contentScale()));
+  const float scale = contentScale();
+  m_label->setFontSize(clockFontSize(scale));
+  if (m_secondsLabel != nullptr) {
+    m_secondsLabel->setFontSize(secondsFontSize(scale));
+  }
+  if (m_dateLabel != nullptr) {
+    m_dateLabel->setFontSize(dateFontSize(scale));
+  }
   applyShadow();
   update(renderer);
   m_label->measure(renderer);
-  // Both alignments use the same stable-width label. The desktop host centers the content root in
-  // its tile; TextAlign then controls the text's position within that stable box.
-  m_label->setPosition(0.0F, 0.0F);
+
+  const bool showPill = shouldShowSecondsPill() && m_secondsPill != nullptr && m_secondsLabel != nullptr;
+  const bool showDate = shouldShowDateLine() && m_dateLabel != nullptr && !m_lastDateText.empty();
+
+  float timeRowW = m_label->width();
+  float timeRowH = m_label->height();
+  float pillW = 0.0F;
+  float pillH = 0.0F;
+  const float pillGap = kSecondsPillGap * scale;
+
+  if (showPill) {
+    m_secondsLabel->measure(renderer);
+    const float padH = std::round(kSecondsPillPadH * scale);
+    const float padV = std::round(kSecondsPillPadV * scale);
+    pillW = std::round(std::max(m_stableSecondsWidth, m_secondsLabel->width()) + 2.0F * padH);
+    pillH = std::round(m_secondsLabel->height() + 2.0F * padV);
+    m_secondsPill->setVisible(true);
+    m_secondsLabel->setVisible(true);
+    m_secondsPill->setSize(pillW, pillH);
+    m_secondsPill->setRadius(pillH * 0.5F);
+    m_secondsPill->setBorder(shell::panel_surface::specularRimColor(0.18F), 1.0F);
+    timeRowW += pillGap + pillW;
+    timeRowH = std::max(timeRowH, pillH);
+  } else {
+    if (m_secondsPill != nullptr) {
+      m_secondsPill->setVisible(false);
+    }
+    if (m_secondsLabel != nullptr) {
+      m_secondsLabel->setVisible(false);
+    }
+  }
+
+  float dateW = 0.0F;
+  float dateH = 0.0F;
+  if (showDate) {
+    m_dateLabel->setVisible(true);
+    m_dateLabel->measure(renderer);
+    dateW = m_dateLabel->width();
+    dateH = m_dateLabel->height();
+  } else if (m_dateLabel != nullptr) {
+    m_dateLabel->setVisible(false);
+  }
+
+  const float totalW = std::max(timeRowW, dateW);
+  const float timeRowX = m_centerText ? std::round((totalW - timeRowW) * 0.5F) : 0.0F;
+  m_label->setPosition(timeRowX, 0.0F);
+
+  if (showPill) {
+    const float pillX = std::round(timeRowX + m_label->width() + pillGap);
+    const float pillY = std::round((m_label->height() - pillH) * 0.62F);
+    m_secondsPill->setPosition(pillX, pillY);
+    m_secondsLabel->setPosition(
+        std::round(pillX + (pillW - m_secondsLabel->width()) * 0.5F),
+        std::round(pillY + (pillH - m_secondsLabel->height()) * 0.5F)
+    );
+  }
+
+  float totalH = timeRowH;
+  if (showDate) {
+    const float dateY = std::round(timeRowH + kDateLineGap * scale);
+    const float dateX = m_centerText ? std::round((totalW - dateW) * 0.5F) : 0.0F;
+    m_dateLabel->setPosition(dateX, dateY);
+    totalH = dateY + dateH;
+  }
+
   if (m_digitalRoot != nullptr) {
-    m_digitalRoot->setSize(m_label->width(), m_label->height());
+    m_digitalRoot->setSize(totalW, totalH);
   }
   if (root() != nullptr && m_digitalRoot != nullptr) {
     // Include the shadow offset so a tight widget box fits the shadow instead of clipping it.
-    const float shadowPad = m_shadow ? kShadowOffset * contentScale() : 0.0F;
+    const float shadowPad = m_shadow ? kShadowOffset * scale : 0.0F;
     root()->setSize(m_digitalRoot->width() + shadowPad, m_digitalRoot->height() + shadowPad);
   }
 }
@@ -481,7 +737,7 @@ bool DesktopClockWidget::applySetting(
   if (key == "clock_style") {
     if (const auto* v = std::get_if<std::string>(&value)) {
       m_style = styleFromSetting(*v);
-      m_showsSeconds = (m_style == Style::Analog && m_showSeconds) || formatShowsSeconds(m_format);
+      m_showsSeconds = m_showSeconds || formatShowsSeconds(m_format);
       syncStyleVisibility();
       syncCircleVisibility();
       syncSecondHandVisibility();
@@ -497,6 +753,8 @@ bool DesktopClockWidget::applySetting(
     if (const auto* v = std::get_if<std::string>(&value)) {
       m_timezone = *v;
       m_lastText.clear();
+      m_lastSecondsText.clear();
+      m_lastDateText.clear();
       m_lastHour = m_lastMinute = m_lastSecond = -1;
       requestUpdate();
       return true;
@@ -506,9 +764,11 @@ bool DesktopClockWidget::applySetting(
   if (key == "format") {
     if (const auto* v = std::get_if<std::string>(&value)) {
       m_format = *v;
-      m_showsSeconds = (m_style == Style::Analog && m_showSeconds) || formatShowsSeconds(m_format);
+      m_showsSeconds = m_showSeconds || formatShowsSeconds(m_format);
       m_lastText.clear();
-      requestUpdate();
+      m_lastDateText.clear();
+      syncSecondHandVisibility();
+      requestLayout();
       return true;
     }
     return false;
@@ -518,6 +778,12 @@ bool DesktopClockWidget::applySetting(
       m_color = colorSpecFromConfigString(*v, key);
       if (m_label != nullptr) {
         m_label->setColor(m_color);
+      }
+      if (m_secondsLabel != nullptr) {
+        m_secondsLabel->setColor(scaleAlpha(m_color, kSecondsTextAlpha));
+      }
+      if (m_dateLabel != nullptr) {
+        m_dateLabel->setColor(scaleAlpha(m_color, kDateTextAlpha));
       }
       syncAnalogColors();
       requestRedraw();
@@ -548,10 +814,11 @@ bool DesktopClockWidget::applySetting(
   if (key == "show_seconds") {
     if (const auto* v = std::get_if<bool>(&value)) {
       m_showSeconds = *v;
-      m_showsSeconds = (m_style == Style::Analog && m_showSeconds) || formatShowsSeconds(m_format);
+      m_showsSeconds = m_showSeconds || formatShowsSeconds(m_format);
       m_lastHour = m_lastMinute = m_lastSecond = -1;
+      m_lastSecondsText.clear();
       syncSecondHandVisibility();
-      requestUpdate();
+      requestLayout();
       return true;
     }
     return false;
@@ -572,6 +839,12 @@ bool DesktopClockWidget::applySetting(
 void DesktopClockWidget::onFontFamilyChanged(const std::string& family, Renderer& /*renderer*/) {
   if (m_label != nullptr) {
     m_label->setFontFamily(family);
+  }
+  if (m_secondsLabel != nullptr) {
+    m_secondsLabel->setFontFamily(family);
+  }
+  if (m_dateLabel != nullptr) {
+    m_dateLabel->setFontFamily(family);
   }
 }
 
@@ -597,6 +870,7 @@ void DesktopClockWidget::updateStableDigitalWidth(Renderer& renderer, const std:
   }
 
   const float fontSize = clockFontSize(contentScale());
+  const float secFontSize = secondsFontSize(contentScale());
 
   // Re-pick the widest digit only when the font identity (size or family) changes.
   if (fontSize != m_metricsFontSize || m_fontFamily != m_metricsFontFamily) {
@@ -605,11 +879,18 @@ void DesktopClockWidget::updateStableDigitalWidth(Renderer& renderer, const std:
     float widest = -1.0F;
     for (char digit = '0'; digit <= '9'; ++digit) {
       const std::string glyph(1, digit);
-      const float advance = renderer.measureText(glyph, fontSize, {FontWeight::Bold, m_fontFamily, "tnum"}).width;
+      const float advance = renderer.measureText(glyph, fontSize, {kClockFontWeight, m_fontFamily, "tnum"}).width;
       if (advance > widest) {
         widest = advance;
         m_widestDigit = digit;
       }
+    }
+    const std::string secSample(2, m_widestDigit);
+    m_stableSecondsWidth =
+        renderer.measureText(secSample, secFontSize, {FontWeight::SemiBold, m_fontFamily, "tnum"}).width;
+    if (m_secondsLabel != nullptr) {
+      m_secondsLabel->setMinWidth(m_stableSecondsWidth);
+      m_secondsLabel->setMaxWidth(m_stableSecondsWidth);
     }
     m_stableSample.clear(); // force a width recompute below
   }
@@ -627,7 +908,7 @@ void DesktopClockWidget::updateStableDigitalWidth(Renderer& renderer, const std:
   }
   m_stableSample = sample;
 
-  const float width = renderer.measureText(sample, fontSize, {FontWeight::Bold, m_fontFamily, "tnum"}).width;
+  const float width = renderer.measureText(sample, fontSize, {kClockFontWeight, m_fontFamily, "tnum"}).width;
   if (std::abs(width - m_stableWidth) > 0.5F) {
     m_stableWidth = width;
     m_label->setMinWidth(m_stableWidth);
@@ -653,26 +934,55 @@ void DesktopClockWidget::doUpdate(Renderer& renderer) {
     return;
   }
 
-  m_label->setFontSize(clockFontSize(contentScale()));
+  const float scale = contentScale();
+  m_label->setFontSize(clockFontSize(scale));
   const std::string text = formatText();
   updateStableDigitalWidth(renderer, text);
-  if (text == m_lastText) {
-    return;
+  if (text != m_lastText) {
+    m_lastText = text;
+    m_label->setText(m_lastText);
+    m_label->measure(renderer);
   }
 
-  m_lastText = text;
-  m_label->setText(m_lastText);
-  m_label->measure(renderer);
+  if (shouldShowSecondsPill() && m_secondsLabel != nullptr) {
+    m_secondsLabel->setFontSize(secondsFontSize(scale));
+    const LocalTimeParts time = currentLocalTimeParts(m_timezone);
+    const std::string secText = std::format("{:02d}", time.second);
+    if (secText != m_lastSecondsText) {
+      m_lastSecondsText = secText;
+      m_secondsLabel->setText(m_lastSecondsText);
+      m_secondsLabel->measure(renderer);
+    }
+  }
+
+  if (shouldShowDateLine() && m_dateLabel != nullptr) {
+    m_dateLabel->setFontSize(dateFontSize(scale));
+    const std::string dateText = formatDateText();
+    if (dateText != m_lastDateText) {
+      m_lastDateText = dateText;
+      m_dateLabel->setText(trackedMarkup(m_lastDateText, 1600));
+      m_dateLabel->measure(renderer);
+      if (!isLayingOut()) {
+        requestLayout();
+      }
+    }
+  }
 }
 
 void DesktopClockWidget::applyShadow() {
-  if (m_label == nullptr) {
-    return;
-  }
-  if (m_shadow) {
-    const float offset = kShadowOffset * contentScale();
-    m_label->setShadow(colorSpecFromRole(ColorRole::Shadow, kShadowAlpha), offset, offset);
-  } else {
-    m_label->clearShadow();
-  }
+  const ColorSpec shadow = colorSpecFromRole(ColorRole::Shadow, kShadowAlpha);
+  const float offset = kShadowOffset * contentScale();
+  const auto applyToLabel = [this, shadow, offset](Label* label) {
+    if (label == nullptr) {
+      return;
+    }
+    if (m_shadow) {
+      label->setShadow(shadow, offset, offset);
+    } else {
+      label->clearShadow();
+    }
+  };
+  applyToLabel(m_label);
+  applyToLabel(m_secondsLabel);
+  applyToLabel(m_dateLabel);
 }

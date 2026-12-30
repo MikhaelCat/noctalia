@@ -5,7 +5,9 @@
 #include "core/input/keybind_matcher.h"
 #include "core/log.h"
 #include "i18n/i18n.h"
+#include "render/core/glass_settings.h"
 #include "shell/panel/panel_manager.h"
+#include "shell/panel/panel_surface_style.h"
 #include "shell/session/countdown_ring.h"
 #include "shell/session/session_action_meta.h"
 #include "shell/session/session_action_runner.h"
@@ -46,6 +48,120 @@ namespace {
       return ButtonVariant::Ghost;
     }
     return ButtonVariant::Default;
+  }
+
+  Button::ButtonPalette makeGlassSessionButtonPalette(
+      SessionActionButtonVariant variant, float scale, float fillOpacity, const ConfigService* config
+  ) {
+    const auto& gs = glassSettings();
+    const float rimWidth = shell::panel_surface::cardBorderWidth(config, scale);
+    const bool showRim = rimWidth > 0.0F && gs.panelBorderOpacity > 0.0F;
+    const ColorSpec neutralBorder = showRim ? shell::panel_surface::cardBorderColor(config) : clearColorSpec();
+    const ColorSpec hoverBorder = showRim ? shell::panel_surface::hoverBorderColor(config) : clearColorSpec();
+    const ColorSpec selectedBorder = showRim ? shell::panel_surface::selectedBorderColor(config) : clearColorSpec();
+
+    const auto tintedPalette = [&](ColorRole role, ColorRole pressedTextRole) {
+      const float baseFillAlpha = std::clamp(fillOpacity * 0.42F, 0.08F, 0.28F);
+      const float hoverFillAlpha = std::clamp(fillOpacity * 0.65F + 0.08F, 0.16F, 0.42F);
+      const float baseBorderAlpha = std::clamp(gs.panelBorderOpacity + 0.12F, 0.20F, 0.55F);
+      const float hoverBorderAlpha = std::clamp(gs.panelBorderOpacity + 0.28F, 0.34F, 0.72F);
+      return Button::ButtonPalette{
+          .borderWidth = rimWidth,
+          .normal =
+              {
+                  .bg = colorSpecFromRole(role, baseFillAlpha),
+                  .border = showRim ? colorSpecFromRole(role, baseBorderAlpha) : clearColorSpec(),
+                  .label = colorSpecFromRole(ColorRole::OnSurface),
+              },
+          .hover =
+              {
+                  .bg = colorSpecFromRole(role, hoverFillAlpha),
+                  .border = showRim ? colorSpecFromRole(role, hoverBorderAlpha) : clearColorSpec(),
+                  .label = colorSpecFromRole(ColorRole::OnSurface),
+              },
+          .pressed =
+              {
+                  .bg = colorSpecFromRole(role, 0.62F),
+                  .border = showRim ? colorSpecFromRole(role, 0.88F) : clearColorSpec(),
+                  .label = colorSpecFromRole(pressedTextRole),
+              },
+          .disabled =
+              {
+                  .bg = colorSpecFromRole(role, baseFillAlpha * 0.5F),
+                  .border = clearColorSpec(),
+                  .label = scaleAlpha(colorSpecFromRole(ColorRole::OnSurfaceVariant), 0.55F),
+              },
+          .selected =
+              Button::ButtonStateColors{
+                  .bg = colorSpecFromRole(role, 0.32F),
+                  .border = showRim ? colorSpecFromRole(role, 0.68F) : clearColorSpec(),
+                  .label = colorSpecFromRole(ColorRole::OnSurface),
+              },
+      };
+    };
+
+    switch (variant) {
+    case SessionActionButtonVariant::Destructive:
+      return tintedPalette(ColorRole::Error, ColorRole::OnError);
+    case SessionActionButtonVariant::Primary:
+      return tintedPalette(ColorRole::Primary, ColorRole::OnPrimary);
+    case SessionActionButtonVariant::Secondary:
+      return tintedPalette(ColorRole::Secondary, ColorRole::OnSecondary);
+    case SessionActionButtonVariant::Default:
+    case SessionActionButtonVariant::Outline:
+    case SessionActionButtonVariant::Ghost:
+      break;
+    }
+
+    return Button::ButtonPalette{
+        .borderWidth = rimWidth,
+        .normal =
+            {
+                .bg = shell::panel_surface::glassCardFill(fillOpacity),
+                .border = neutralBorder,
+                .label = colorSpecFromRole(ColorRole::OnSurface),
+            },
+        .hover =
+            {
+                .bg = shell::panel_surface::glassHoverFill(fillOpacity),
+                .border = hoverBorder,
+                .label = colorSpecFromRole(ColorRole::OnSurface),
+            },
+        .pressed =
+            {
+                .bg = colorSpecFromRole(ColorRole::Primary, 0.34F),
+                .border = selectedBorder,
+                .label = colorSpecFromRole(ColorRole::OnSurface),
+            },
+        .disabled =
+            {
+                .bg = shell::panel_surface::glassSubtleFill(fillOpacity * 0.6F),
+                .border = clearColorSpec(),
+                .label = scaleAlpha(colorSpecFromRole(ColorRole::OnSurfaceVariant), 0.55F),
+            },
+        .selected =
+            Button::ButtonStateColors{
+                .bg = colorSpecFromRole(ColorRole::Primary, 0.24F),
+                .border = showRim ? colorSpecFromRole(ColorRole::Primary, 0.62F) : clearColorSpec(),
+                .label = colorSpecFromRole(ColorRole::OnSurface),
+            },
+    };
+  }
+
+  void applySessionButtonGlassStyle(
+      Button& button, SessionActionButtonVariant variant, float scale, float fillOpacity, const ConfigService* config
+  ) {
+    if (shell::panel_surface::isGlassMode(config)) {
+      button.setRadius(shell::panel_surface::cardCornerRadius(config, scale));
+      button.setSurfaceOpacity(1.0F);
+      button.setCustomPalette(makeGlassSessionButtonPalette(variant, scale, fillOpacity, config));
+      return;
+    }
+    const ButtonVariant mapped = buttonVariantFor(variant);
+    button.setStyleRadius(Style::radiusLg, scale);
+    button.setVariant(mapped);
+    button.setCustomPalette(Button::defaultPalette(mapped));
+    button.setSurfaceOpacity(fillOpacity);
   }
 
 } // namespace
@@ -203,12 +319,13 @@ Button* SessionPanel::createActionButton(const SessionPanelActionConfig& cfg, st
       .flexGrow = 1.0F,
       .onClick = [this, index] { armEntry(index); },
       .configure =
-          [](Button& control) {
+          [this, variant = cfg.variant, scale, opacity = panelCardOpacity()](Button& control) {
             control.setDirection(FlexDirection::Vertical);
             control.setAlign(FlexAlign::Center);
             control.setJustify(FlexJustify::Center);
             control.setFillHeight(true);
             control.setTabStop(false);
+            applySessionButtonGlassStyle(control, variant, scale, opacity, m_config);
           },
   });
   return button.release();
@@ -231,7 +348,12 @@ void SessionPanel::attachCountdownOverlay(Button& button, ActionCountdownOverlay
       .styleRadius = Style::radiusLg,
       .styleRadiusScale = scale,
       .participatesInLayout = false,
-      .configure = [](Box& box) { box.setZIndex(0); },
+      .configure = [this, scale](Box& box) {
+        box.setZIndex(0);
+        if (shell::panel_surface::isGlassMode(m_config)) {
+          box.setRadius(shell::panel_surface::cardCornerRadius(m_config, scale));
+        }
+      },
   });
   overlayRoot->addChild(std::move(scrim));
 
@@ -268,9 +390,19 @@ void SessionPanel::syncCountdownOverlayColors(std::size_t index) {
 }
 
 void SessionPanel::onPanelCardOpacityChanged(float opacity) {
-  for (Button* button : m_visibleButtons) {
-    if (button != nullptr) {
-      button->setSurfaceOpacity(opacity);
+  const float scale = contentScale();
+  const bool glass = shell::panel_surface::isGlassMode(m_config);
+  for (std::size_t i = 0; i < m_visibleButtons.size(); ++i) {
+    Button* button = m_visibleButtons[i];
+    if (button != nullptr && i < m_visibleEntries.size()) {
+      applySessionButtonGlassStyle(*button, m_visibleEntries[i].variant, scale, opacity, m_config);
+    }
+    if (i < m_countdownOverlays.size() && m_countdownOverlays[i].scrim != nullptr) {
+      if (glass) {
+        m_countdownOverlays[i].scrim->setRadius(shell::panel_surface::cardCornerRadius(m_config, scale));
+      } else {
+        m_countdownOverlays[i].scrim->setStyleRadius(Style::radiusLg, scale);
+      }
     }
   }
 }

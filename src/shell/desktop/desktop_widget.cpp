@@ -2,6 +2,8 @@
 
 #include "config/config_types.h"
 #include "core/ui_phase.h"
+#include "render/core/glass_settings.h"
+#include "shell/panel/panel_surface_style.h"
 #include "ui/builders.h"
 #include "ui/controls/box.h"
 
@@ -215,10 +217,10 @@ bool DesktopWidget::applySetting(
   };
 
   ColorSpec bgColor = getColorSpec("background_color", colorSpecFromRole(ColorRole::Surface));
-  bgColor.alpha *= std::clamp(getFloat("background_opacity", 0.8F), 0.0F, 1.0F);
+  bgColor.alpha *= std::clamp(getFloat("background_opacity", 0.42F), 0.0F, 1.0F);
   m_bgColor = bgColor;
-  m_bgRadius = getFloat("background_radius", 12.0F);
-  m_bgPadding = getFloat("background_padding", 10.0F);
+  m_bgRadius = getFloat("background_radius", 20.0F);
+  m_bgPadding = getFloat("background_padding", 16.0F);
 
   layout(renderer);
   return true;
@@ -243,12 +245,16 @@ void DesktopWidget::applyBackground() {
   if (m_bgEnabled && m_bgBox != nullptr) {
     m_bgBox->setPosition(0.0F, 0.0F);
     m_bgBox->setSize(boxW, boxH);
-    // Same recipe as the bar islands: a light translucent fill over the compositor
-    // blur and a thin white rim, which the glass shader turns into the lit edge.
+    const auto& gs = glassSettings();
     ColorSpec glassFill = m_bgColor;
-    glassFill.alpha = std::min(glassFill.alpha, glassTintOpacity() * 0.7F);
+    if (gs.glassModeActive) {
+      const float glassCap = std::clamp(std::max(gs.panelCardOpacity, glassTintOpacity() * 0.85F), 0.18F, 0.45F);
+      glassFill.alpha = std::min(glassFill.alpha, glassCap);
+    }
+    const float borderAlpha = std::max(gs.panelBorderOpacity, 0.14F);
+    const float borderWidth = std::max(1.0F, std::round(std::clamp(gs.panelBorderWidth, 1.0F, 2.0F) * m_baseScale));
     m_bgBox->setFill(glassFill);
-    m_bgBox->setBorder(Color{1.0F, 1.0F, 1.0F, 0x2e / 255.0F}, std::max(1.0F, std::round(m_baseScale)));
+    m_bgBox->setBorder(shell::panel_surface::specularRimColor(borderAlpha), borderWidth);
     m_bgBox->setRadius(std::round(m_bgRadius * m_baseScale));
   }
 

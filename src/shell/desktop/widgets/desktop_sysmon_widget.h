@@ -13,11 +13,12 @@
 #include <utility>
 
 struct SystemStats;
+class Box;
 class ConfigService;
 class Glyph;
 class Graph;
 class Label;
-class ProgressBar;
+class Ring;
 class SystemMonitorService;
 
 enum class DesktopSysmonStat : std::uint8_t {
@@ -85,6 +86,10 @@ private:
   float scrollProgressForSample(std::chrono::steady_clock::time_point sampledAt) const;
   double currentNormalized() const;
   Color currentValueColor(ColorSpec baseColor) const;
+  Color resolveGaugeAccentColor() const;
+  ColorSpec effectiveGraphColor1() const;
+  ColorSpec effectiveGraphColor2() const;
+  bool isNetworkGraph() const noexcept;
   double currentGradientValue() const;
   std::pair<double, double> currentThresholds() const;
   static double normalizedFromStats(
@@ -92,6 +97,7 @@ private:
       std::string_view networkInterface
   );
   static const char* glyphName(DesktopSysmonStat stat);
+  static const char* statSubLabel(DesktopSysmonStat stat);
 
   SystemMonitorService* m_monitor;
   ConfigService* m_config = nullptr;
@@ -110,12 +116,17 @@ private:
   float m_labelMinWidth;
   bool m_shadow;
 
+  Box* m_pill1 = nullptr;
+  Box* m_pill2 = nullptr;
+  Box* m_gaugeDisc = nullptr;
   Glyph* m_glyph = nullptr;
   Glyph* m_glyph2 = nullptr;
   Label* m_label = nullptr;
   Label* m_label2 = nullptr;
+  Label* m_subLabel = nullptr;
+  Label* m_netSepLabel = nullptr;
   Graph* m_graph = nullptr;
-  ProgressBar* m_gauge = nullptr;
+  Ring* m_gaugeRing = nullptr;
 
   bool m_graphInitialized = false;
   float m_scrollProgress = 1.0F;

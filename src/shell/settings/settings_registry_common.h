@@ -98,29 +98,20 @@ namespace settings::registry {
   // by first appearance, so the order here is the order users see.
   void addAppearanceSettings(std::vector<SettingEntry>& entries, const Config& cfg, const RegistryEnvironment& env);
   void addWallpaperSettings(std::vector<SettingEntry>& entries, const Config& cfg, const RegistryEnvironment& env);
-  void addTemplateSettings(std::vector<SettingEntry>& entries, const Config& cfg);
-  void addDockSettings(std::vector<SettingEntry>& entries, const Config& cfg, const RegistryEnvironment& env);
   void addPanelSettings(std::vector<SettingEntry>& entries, const Config& cfg);
   void addLauncherSettings(std::vector<SettingEntry>& entries, const Config& cfg);
   void addClipboardAndWallpaperPanelSettings(std::vector<SettingEntry>& entries, const Config& cfg);
   void addControlCenterSettings(std::vector<SettingEntry>& entries, const Config& cfg);
   void addDesktopSettings(std::vector<SettingEntry>& entries, const Config& cfg);
-  void addSecuritySettings(std::vector<SettingEntry>& entries, const Config& cfg);
   void addLockScreenSettings(std::vector<SettingEntry>& entries, const Config& cfg, const RegistryEnvironment& env);
   void addShellSettings(std::vector<SettingEntry>& entries, const Config& cfg, const RegistryEnvironment& env);
   void addScreenshotSettings(std::vector<SettingEntry>& entries, const Config& cfg);
   void addWindowSwitcherSettings(std::vector<SettingEntry>& entries, const Config& cfg);
   void addOsdSettings(std::vector<SettingEntry>& entries, const Config& cfg, const RegistryEnvironment& env);
-  void addKeybindSettings(std::vector<SettingEntry>& entries, const Config& cfg);
-  void addNiriSettings(std::vector<SettingEntry>& entries, const Config& cfg, const RegistryEnvironment& env);
-  void addUmbrielSettings(std::vector<SettingEntry>& entries, const Config& cfg, const RegistryEnvironment& env);
   void addSystemSettings(std::vector<SettingEntry>& entries, const Config& cfg, const RegistryEnvironment& env);
   void addLocationSettings(std::vector<SettingEntry>& entries, const Config& cfg, const RegistryEnvironment& env);
   void addCalendarSettings(std::vector<SettingEntry>& entries, const Config& cfg);
   void addServiceSettings(std::vector<SettingEntry>& entries, const Config& cfg, const RegistryEnvironment& env);
-  void addPowerSettings(std::vector<SettingEntry>& entries, const Config& cfg);
-  void addIdleSettings(std::vector<SettingEntry>& entries, const Config& cfg);
-  void addHookSettings(std::vector<SettingEntry>& entries, const Config& cfg);
   void addNotificationSettings(std::vector<SettingEntry>& entries, const Config& cfg, const RegistryEnvironment& env);
   void addBarSettings(std::vector<SettingEntry>& entries, const Config& cfg, const RegistryEnvironment& env);
   void

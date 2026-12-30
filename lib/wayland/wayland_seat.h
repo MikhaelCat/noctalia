@@ -169,6 +169,7 @@ public:
 
 private:
   void bumpUserActivity() noexcept;
+  void flushIfLegacyPointer(wl_pointer* pointer);
 
   using SteadyClock = std::chrono::steady_clock;
 
@@ -179,6 +180,7 @@ private:
   PointerEventCallback m_pointerEventCallback;
   std::vector<PointerEvent> m_pendingPointerEvents;
   std::uint32_t m_pendingAxisSource = 0;
+  bool m_hasPendingAxisSource = false;
   // Detent info for an axis, received ahead of the axis event it belongs to.
   struct AxisDetent {
     bool valid = false;

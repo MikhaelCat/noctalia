@@ -248,6 +248,10 @@ void SysmonWidget::create() {
   markCustomLabelHandled();
 
   auto container = ui::inputArea({});
+  container->setOnClick([this](const InputArea::PointerData&) {
+    m_expandedTelemetry = !m_expandedTelemetry;
+    requestUpdate();
+  });
 
   std::unique_ptr<Node> iconNode;
   if (m_showGlyph && m_customImage.enabled()) {

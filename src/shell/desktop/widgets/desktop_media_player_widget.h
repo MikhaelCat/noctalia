@@ -8,6 +8,7 @@
 #include <string>
 #include <unordered_set>
 
+class Box;
 class Button;
 class AudioVisualizer;
 class Flex;
@@ -53,6 +54,7 @@ private:
   void layoutButtons(Renderer& renderer, float scale, bool vertical);
   void layoutDecorations();
   void refreshArtworkTextures(Renderer& renderer);
+  void updateProgressFillGeometry();
   void sync(Renderer& renderer);
   void syncSpectrum();
   void updateSpectrumSubscription();
@@ -80,13 +82,18 @@ private:
   Image* m_artwork = nullptr;
   Image* m_backgroundArtwork = nullptr;
   AudioVisualizer* m_audioVisualizer = nullptr;
+  Box* m_sourceBadgeBg = nullptr;
+  Label* m_sourceBadgeLabel = nullptr;
   Label* m_title = nullptr;
   Label* m_artist = nullptr;
+  Box* m_progressTrack = nullptr;
+  Box* m_progressFill = nullptr;
   Flex* m_controls = nullptr;
   Button* m_prev = nullptr;
   Button* m_playPause = nullptr;
   Button* m_next = nullptr;
 
+  std::string m_lastSourceName;
   std::string m_lastTitle;
   std::string m_lastArtist;
   std::string m_lastArtUrl;
@@ -94,6 +101,8 @@ private:
   std::string m_lastPlaybackStatus;
   bool m_lastCanGoPrevious = false;
   bool m_lastCanGoNext = false;
+  float m_progress = 0.0F;
+  bool m_hasProgress = false;
   std::uint64_t m_spectrumListenerId = 0;
   bool m_pendingSpectrumUpdate = false;
   float m_visualizerX = 0.0F;

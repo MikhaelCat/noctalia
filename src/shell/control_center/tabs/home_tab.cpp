@@ -18,6 +18,7 @@
 #include "shell/dialogs/file_dialog.h"
 #include "shell/panel/panel_button_style.h"
 #include "shell/panel/panel_manager.h"
+#include "shell/panel/panel_surface_style.h"
 #include "shell/profile/avatar_path.h"
 #include "shell/wallpaper/wallpaper.h"
 #include "system/directory_scanner.h"
@@ -128,14 +129,100 @@ namespace {
     return versionLine.has_value() && !versionLine->empty() ? *versionLine : compositorLabel();
   }
 
-  void applyHomeCardStyle(Flex& card, float scale, float fillOpacity) {
+  void applyHomeCardStyle(Flex& card, float scale, float fillOpacity, const ConfigService* config) {
     applySectionCardStyle(card, scale, fillOpacity);
+    shell::panel_surface::applyGlassCardChrome(card, config, scale, fillOpacity);
     card.setGap(Style::spaceSm * scale);
   }
 
-  void applyShortcutButtonStyle(Button& button, bool enabled, bool active, float fillOpacity) {
+  Button::ButtonPalette makeGlassShortcutPalette(bool active, float fillOpacity, float scale, const ConfigService* config) {
+    const float rimWidth = shell::panel_surface::cardBorderWidth(config, scale);
+    const ColorSpec restBorder =
+        rimWidth > 0.0F && glassSettings().panelBorderOpacity > 0.0F ? shell::panel_surface::cardBorderColor(config)
+                                                                     : clearColorSpec();
+    const ColorSpec hoverBorder =
+        rimWidth > 0.0F && glassSettings().panelBorderOpacity > 0.0F ? shell::panel_surface::hoverBorderColor(config)
+                                                                     : clearColorSpec();
+    const ColorSpec activeBorder =
+        rimWidth > 0.0F && glassSettings().panelBorderOpacity > 0.0F ? shell::panel_surface::selectedBorderColor(config)
+                                                                     : clearColorSpec();
+
+    if (active) {
+      return Button::ButtonPalette{
+          .borderWidth = rimWidth,
+          .normal =
+              {
+                  .bg = colorSpecFromRole(ColorRole::Primary, 0.86F),
+                  .border = activeBorder,
+                  .label = colorSpecFromRole(ColorRole::OnPrimary),
+              },
+          .hover =
+              {
+                  .bg = colorSpecFromRole(ColorRole::Primary, 0.94F),
+                  .border = activeBorder,
+                  .label = colorSpecFromRole(ColorRole::OnPrimary),
+              },
+          .pressed =
+              {
+                  .bg = colorSpecFromRole(ColorRole::Primary, 0.98F),
+                  .border = activeBorder,
+                  .label = colorSpecFromRole(ColorRole::OnPrimary),
+              },
+          .disabled =
+              {
+                  .bg = colorSpecFromRole(ColorRole::Primary, 0.35F),
+                  .border = restBorder,
+                  .label = colorSpecFromRole(ColorRole::OnPrimary, 0.55F),
+              },
+          .selected = std::nullopt,
+      };
+    }
+
+    return Button::ButtonPalette{
+        .borderWidth = rimWidth,
+        .normal =
+            {
+                .bg = shell::panel_surface::glassCardFill(fillOpacity),
+                .border = restBorder,
+                .label = colorSpecFromRole(ColorRole::OnSurface),
+            },
+        .hover =
+            {
+                .bg = shell::panel_surface::glassHoverFill(fillOpacity),
+                .border = hoverBorder,
+                .label = colorSpecFromRole(ColorRole::OnSurface),
+            },
+        .pressed =
+            {
+                .bg = colorSpecFromRole(ColorRole::Primary, 0.28F),
+                .border = activeBorder,
+                .label = colorSpecFromRole(ColorRole::OnSurface),
+            },
+        .disabled =
+            {
+                .bg = shell::panel_surface::glassSubtleFill(fillOpacity * 0.6F),
+                .border = clearColorSpec(),
+                .label = scaleAlpha(colorSpecFromRole(ColorRole::OnSurfaceVariant), 0.55F),
+            },
+        .selected = std::nullopt,
+    };
+  }
+
+  void applyShortcutButtonStyle(
+      Button& button, bool enabled, bool active, float fillOpacity, float scale, const ConfigService* config
+  ) {
     const bool on = enabled && active;
-    button.setVariant(on ? ButtonVariant::Primary : ButtonVariant::Default);
+    if (shell::panel_surface::isGlassMode(config)) {
+      button.setRadius(shell::panel_surface::cardCornerRadius(config, scale));
+      button.setSurfaceOpacity(1.0F);
+      button.setCustomPalette(makeGlassShortcutPalette(on, fillOpacity, scale, config));
+      button.setEnabled(enabled);
+      return;
+    }
+    const ButtonVariant variant = on ? ButtonVariant::Primary : ButtonVariant::Default;
+    button.setStyleRadius(Style::radiusXl, scale);
+    button.setVariant(variant);
+    button.setCustomPalette(Button::defaultPalette(variant));
     button.setSurfaceOpacity(on ? 1.0F : fillOpacity);
     button.setEnabled(enabled);
   }
@@ -143,7 +230,20 @@ namespace {
   // The whole home cards are clickable; on hover swap the card outline to the hover colour. No fill
   // change: the user card's fill sits behind the wallpaper, so a thin hover border is the one hover
   // signal that reads consistently across all three cards.
-  void applyHomeCardHover(Flex& card, bool hovered) {
+  void applyHomeCardHover(Flex& card, bool hovered, float scale, const ConfigService* config) {
+    if (shell::panel_surface::isGlassMode(config)) {
+      const float rimWidth = shell::panel_surface::cardBorderWidth(config, scale);
+      if (rimWidth <= 0.0F || glassSettings().panelBorderOpacity <= 0.0F) {
+        card.clearBorder();
+        return;
+      }
+      if (hovered) {
+        card.setBorder(shell::panel_surface::hoverBorderColor(config), rimWidth);
+      } else {
+        card.setBorder(shell::panel_surface::cardBorderColor(config), rimWidth);
+      }
+      return;
+    }
     if (hovered) {
       card.setBorder(colorSpecFromRole(ColorRole::Hover), Style::borderWidth);
     } else if (Style::cardBordersEnabled()) {
@@ -225,11 +325,14 @@ std::unique_ptr<Flex> HomeTab::create() {
       .justify = FlexJustify::Center,
       .fillHeight = true,
       .flexGrow = 1.0F,
-      .configure = [scale, opacity = panelCardOpacity()](Flex& card) { applyHomeCardStyle(card, scale, opacity); },
+      .configure = [this, scale, opacity = panelCardOpacity()](Flex& card) {
+        applyHomeCardStyle(card, scale, opacity, m_config);
+      },
   });
 
   {
-    const float wallpaperRadius = std::max(0.0F, Style::scaledRadiusXl(scale) - Style::borderWidth);
+    const float bw = shell::panel_surface::cardBorderWidth(m_config, scale);
+    const float wallpaperRadius = std::max(0.0F, shell::panel_surface::cardCornerRadius(m_config, scale) - bw);
     userCard->addChild(
         ui::image({
             .out = &m_wallpaperPlaceholder,
@@ -258,7 +361,9 @@ std::unique_ptr<Flex> HomeTab::create() {
     if (m_wallpaperBg == nullptr) {
       return;
     }
-    const float radius = std::max(0.0F, Style::scaledRadiusXl(contentScale()) - Style::borderWidth);
+    const float s = contentScale();
+    const float bw = shell::panel_surface::cardBorderWidth(m_config, s);
+    const float radius = std::max(0.0F, shell::panel_surface::cardCornerRadius(m_config, s) - bw);
     for (Image* layer : {m_wallpaperPlaceholder, m_wallpaperBg}) {
       if (layer != nullptr) {
         layer->setRadius(radius);
@@ -418,7 +523,9 @@ std::unique_ptr<Flex> HomeTab::create() {
       .fillWidth = true,
       .fillHeight = true,
       .flexGrow = kHomeMediaCardFlexGrow,
-      .configure = [scale, opacity = panelCardOpacity()](Flex& card) { applyHomeCardStyle(card, scale, opacity); },
+      .configure = [this, scale, opacity = panelCardOpacity()](Flex& card) {
+        applyHomeCardStyle(card, scale, opacity, m_config);
+      },
   });
 
   const float artSize = Style::controlHeightLg * 1.22F * scale;
@@ -503,8 +610,8 @@ std::unique_ptr<Flex> HomeTab::create() {
        .fillHeight = true,
        .flexGrow = kHomeDateTimeCardFlexGrow,
        .configure =
-           [scale, opacity = panelCardOpacity()](Flex& card) {
-             applyHomeCardStyle(card, scale, opacity);
+           [this, scale, opacity = panelCardOpacity()](Flex& card) {
+             applyHomeCardStyle(card, scale, opacity, m_config);
              card.setDirection(FlexDirection::Horizontal);
              card.setAlign(FlexAlign::Center);
              card.setJustify(FlexJustify::Center);
@@ -645,7 +752,7 @@ std::unique_ptr<Flex> HomeTab::create() {
               }
             },
         .configure =
-            [enabled, isActive, showLabels, fillOpacity = panelCardOpacity(), scale](Button& button) {
+            [this, enabled, isActive, showLabels, fillOpacity = panelCardOpacity(), scale](Button& button) {
               button.setDirection(FlexDirection::Vertical);
               button.setJustify(FlexJustify::Center);
               if (showLabels) {
@@ -660,7 +767,7 @@ std::unique_ptr<Flex> HomeTab::create() {
               } else {
                 button.setAlign(FlexAlign::Center);
               }
-              applyShortcutButtonStyle(button, enabled, isActive, fillOpacity);
+              applyShortcutButtonStyle(button, enabled, isActive, fillOpacity, scale, m_config);
             },
     });
 
@@ -992,8 +1099,8 @@ InputArea* HomeTab::addCardOverlay(Flex& card, std::function<void()> onActivate,
   InputArea* areaPtr = area.get();
   std::function<void()> activate = std::move(onActivate);
 
-  const auto setHovered = [cardPtr](bool hovered) {
-    applyHomeCardHover(*cardPtr, hovered);
+  const auto setHovered = [this, cardPtr](bool hovered) {
+    applyHomeCardHover(*cardPtr, hovered, contentScale(), m_config);
     PanelManager::instance().requestRedraw();
   };
 
@@ -1083,10 +1190,11 @@ void HomeTab::layoutWallpaperBackground(Renderer& renderer) {
 
   // The wallpaper sits one border width inside the card so a hover or focus stroke has a gap of
   // its own to fill; the card fill is cleared behind it, so that gap reads as panel background.
-  const float bw = Style::borderWidth;
+  const float scale = contentScale();
+  const float bw = shell::panel_surface::cardBorderWidth(m_config, scale);
   const float cw = std::max(0.0F, m_userCard->width() - bw * 2.0F);
   const float ch = std::max(0.0F, m_userCard->height() - bw * 2.0F);
-  const float radius = std::max(0.0F, Style::scaledRadiusXl(contentScale()) - bw);
+  const float radius = std::max(0.0F, shell::panel_surface::cardCornerRadius(m_config, scale) - bw);
 
   const Color surface = colorForRole(ColorRole::Surface);
   const Color translucentSurface = rgba(surface.r, surface.g, surface.b, surface.a * 0.9F);
@@ -1123,7 +1231,7 @@ void HomeTab::syncUserCardFill() {
     m_userCard->clearFill();
     return;
   }
-  m_userCard->setFill(colorSpecFromRole(ColorRole::SurfaceContainer, panelCardOpacity()));
+  m_userCard->setFill(shell::panel_surface::cardFillColor(m_config, panelCardOpacity()));
 }
 
 void HomeTab::syncWallpaperLayerVisibility() {
@@ -1418,7 +1526,21 @@ void HomeTab::onClose() {
 }
 
 void HomeTab::onPanelCardOpacityChanged(float opacity) {
-  (void)opacity;
+  const float scale = contentScale();
+  if (m_userCard != nullptr) {
+    applyHomeCardStyle(*m_userCard, scale, opacity, m_config);
+    syncUserCardFill();
+  }
+  if (m_mediaCard != nullptr) {
+    applyHomeCardStyle(*m_mediaCard, scale, opacity, m_config);
+  }
+  if (m_dateTimeCard != nullptr) {
+    applyHomeCardStyle(*m_dateTimeCard, scale, opacity, m_config);
+    m_dateTimeCard->setDirection(FlexDirection::Horizontal);
+    m_dateTimeCard->setAlign(FlexAlign::Center);
+    m_dateTimeCard->setJustify(FlexJustify::Center);
+    m_dateTimeCard->setGap(Style::spaceLg * scale);
+  }
   syncShortcuts();
 }
 
@@ -1721,7 +1843,7 @@ void HomeTab::syncShortcuts() {
     const bool on = sc.isToggle() && sc.active();
 
     if (pad.button != nullptr) {
-      applyShortcutButtonStyle(*pad.button, enabled, on, panelCardOpacity());
+      applyShortcutButtonStyle(*pad.button, enabled, on, panelCardOpacity(), contentScale(), m_config);
     }
     if (pad.glyph != nullptr) {
       pad.glyph->setGlyph(sc.displayIcon());

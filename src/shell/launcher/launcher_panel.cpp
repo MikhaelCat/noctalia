@@ -12,12 +12,14 @@
 #include "launcher/fuzzy_match.h"
 #include "render/animation/animation_manager.h"
 #include "render/core/async_texture_cache.h"
+#include "render/core/glass_settings.h"
 #include "render/core/renderer.h"
 #include "render/scene/input_area.h"
 #include "render/scene/node.h"
 #include "shell/app_icon_colorization_settings.h"
 #include "shell/dock/pinned_apps.h"
 #include "shell/panel/panel_manager.h"
+#include "shell/panel/panel_surface_style.h"
 #include "shell/profile/avatar_path.h"
 #include "system/desktop_entry.h"
 #include "system/distro_info.h"
@@ -61,8 +63,9 @@ namespace {
   constexpr std::string_view kProviderOverviewProviderId = "__launcher_provider_overview__";
   constexpr std::string_view kProviderOverviewResultPrefix = "provider:";
 
-  void applyLauncherToolbarStyle(Flex& toolbar, float scale, float opacity) {
+  void applyLauncherToolbarStyle(Flex& toolbar, float scale, float opacity, const ConfigService* config) {
     toolbar.setCardStyle(scale, opacity);
+    shell::panel_surface::applyGlassCardChrome(toolbar, config, scale, opacity);
     toolbar.setPadding(std::round(Style::cardPadding * scale));
   }
 
@@ -207,7 +210,7 @@ namespace {
       style.compact = launcher.compact;
       style.appIconColorizeTint = effectiveShellAppIconColorizationTint(config->config().shell, launcher.colorizeIcons);
       if (config->config().shell.panel.listItemBackground) {
-        style.listItemBackground = colorSpecFromRole(ColorRole::SurfaceContainer, cardOpacity);
+        style.listItemBackground = shell::panel_surface::subtleItemFillColor(config, cardOpacity);
       }
     }
     return style;
@@ -442,21 +445,48 @@ namespace {
 
   private:
     void applyVisualState() {
-      if (m_selected) {
-        m_row->setFill(colorSpecFromRole(ColorRole::Primary));
-      } else if (m_hovered) {
-        m_row->setFill(colorSpecFromRole(ColorRole::Hover));
+      const auto& gs = glassSettings();
+      const bool glassHover = gs.glassModeActive && m_hovered && !m_selected;
+      if (gs.glassModeActive) {
+        m_row->setRadius(shell::panel_surface::itemCornerRadius(nullptr, m_style.scale));
+        const float rimWidth = shell::panel_surface::cardBorderWidth(nullptr, m_style.scale);
+        const bool showRim = rimWidth > 0.0F && gs.panelBorderOpacity > 0.0F;
+        if (m_selected) {
+          m_row->setFill(colorSpecFromRole(ColorRole::Primary, 0.86F));
+        } else if (m_hovered) {
+          m_row->setFill(shell::panel_surface::glassHoverFill(gs.panelCardOpacity));
+        } else {
+          m_row->setFill(m_style.listItemBackground.value_or(clearColorSpec()));
+        }
+        if (m_reorderTarget) {
+          m_row->setBorder(colorSpecFromRole(ColorRole::Primary), Style::focusRingWidth);
+        } else if (m_selected && showRim) {
+          m_row->setBorder(shell::panel_surface::selectedBorderColor(), rimWidth);
+        } else if (m_hovered && showRim) {
+          m_row->setBorder(shell::panel_surface::hoverBorderColor(), rimWidth);
+        } else if (m_style.listItemBackground.has_value() && showRim) {
+          m_row->setBorder(shell::panel_surface::cardBorderColor(), rimWidth);
+        } else {
+          m_row->clearBorder();
+        }
       } else {
-        m_row->setFill(m_style.listItemBackground.value_or(clearColorSpec()));
-      }
-      if (m_reorderTarget) {
-        m_row->setBorder(colorSpecFromRole(ColorRole::Primary), Style::focusRingWidth);
-      } else {
-        m_row->clearBorder();
+        m_row->setStyleRadius(Style::radiusMd, m_style.scale);
+        if (m_selected) {
+          m_row->setFill(colorSpecFromRole(ColorRole::Primary));
+        } else if (m_hovered) {
+          m_row->setFill(colorSpecFromRole(ColorRole::Hover));
+        } else {
+          m_row->setFill(m_style.listItemBackground.value_or(clearColorSpec()));
+        }
+        if (m_reorderTarget) {
+          m_row->setBorder(colorSpecFromRole(ColorRole::Primary), Style::focusRingWidth);
+        } else {
+          m_row->clearBorder();
+        }
       }
 
       const auto activeRole = m_selected ? ColorRole::OnPrimary : ColorRole::OnHover;
-      const bool active = m_selected || m_hovered;
+      const bool active = m_selected || (m_hovered && !glassHover);
       const ColorSpec foreground = colorSpecFromRole(active ? activeRole : ColorRole::OnSurface);
       const ColorSpec mutedForeground =
           active ? colorSpecFromRole(activeRole, 0.7F) : colorSpecFromRole(ColorRole::OnSurfaceVariant);
@@ -695,21 +725,48 @@ namespace {
 
   private:
     void applyVisualState() {
-      if (m_selected) {
-        m_col->setFill(colorSpecFromRole(ColorRole::Primary));
-      } else if (m_hovered) {
-        m_col->setFill(colorSpecFromRole(ColorRole::Hover));
+      const auto& gs = glassSettings();
+      const bool glassHover = gs.glassModeActive && m_hovered && !m_selected;
+      if (gs.glassModeActive) {
+        m_col->setRadius(shell::panel_surface::itemCornerRadius(nullptr, m_style.scale));
+        const float rimWidth = shell::panel_surface::cardBorderWidth(nullptr, m_style.scale);
+        const bool showRim = rimWidth > 0.0F && gs.panelBorderOpacity > 0.0F;
+        if (m_selected) {
+          m_col->setFill(colorSpecFromRole(ColorRole::Primary, 0.86F));
+        } else if (m_hovered) {
+          m_col->setFill(shell::panel_surface::glassHoverFill(gs.panelCardOpacity));
+        } else {
+          m_col->setFill(m_style.listItemBackground.value_or(clearColorSpec()));
+        }
+        if (m_reorderTarget) {
+          m_col->setBorder(colorSpecFromRole(ColorRole::Primary), Style::focusRingWidth);
+        } else if (m_selected && showRim) {
+          m_col->setBorder(shell::panel_surface::selectedBorderColor(), rimWidth);
+        } else if (m_hovered && showRim) {
+          m_col->setBorder(shell::panel_surface::hoverBorderColor(), rimWidth);
+        } else if (m_style.listItemBackground.has_value() && showRim) {
+          m_col->setBorder(shell::panel_surface::cardBorderColor(), rimWidth);
+        } else {
+          m_col->clearBorder();
+        }
       } else {
-        m_col->setFill(m_style.listItemBackground.value_or(clearColorSpec()));
-      }
-      if (m_reorderTarget) {
-        m_col->setBorder(colorSpecFromRole(ColorRole::Primary), Style::focusRingWidth);
-      } else {
-        m_col->clearBorder();
+        m_col->setStyleRadius(Style::radiusMd, m_style.scale);
+        if (m_selected) {
+          m_col->setFill(colorSpecFromRole(ColorRole::Primary));
+        } else if (m_hovered) {
+          m_col->setFill(colorSpecFromRole(ColorRole::Hover));
+        } else {
+          m_col->setFill(m_style.listItemBackground.value_or(clearColorSpec()));
+        }
+        if (m_reorderTarget) {
+          m_col->setBorder(colorSpecFromRole(ColorRole::Primary), Style::focusRingWidth);
+        } else {
+          m_col->clearBorder();
+        }
       }
 
       const auto activeRole = m_selected ? ColorRole::OnPrimary : ColorRole::OnHover;
-      const bool active = m_selected || m_hovered;
+      const bool active = m_selected || (m_hovered && !glassHover);
       const ColorSpec foreground = colorSpecFromRole(active ? activeRole : ColorRole::OnSurface);
       m_badgeLabel->setColor(foreground);
       m_glyph->setColor(foreground);
@@ -1789,8 +1846,9 @@ void LauncherPanel::create() {
       .flexGrow = 1.0F,
       .visible = false,
       .participatesInLayout = false,
-      .configure = [scale, opacity = panelCardOpacity()](ScrollView& scrollView) {
+      .configure = [this, scale, opacity = panelCardOpacity()](ScrollView& scrollView) {
         scrollView.setCardStyle(scale, opacity);
+        shell::panel_surface::applyGlassCardChrome(scrollView, m_config, scale, opacity);
       },
   });
   auto* detailContent = detailScroll->content();
@@ -1845,8 +1903,8 @@ void LauncherPanel::create() {
         .align = FlexAlign::Center,
         .gap = std::round(Style::spaceSm * scale),
         .fillWidth = true,
-        .configure = [scale, opacity = panelCardOpacity()](Flex& flex) {
-          applyLauncherToolbarStyle(flex, scale, opacity);
+        .configure = [this, scale, opacity = panelCardOpacity()](Flex& flex) {
+          applyLauncherToolbarStyle(flex, scale, opacity, m_config);
         },
     });
     const float toolbarSideWidth = std::round(kLauncherAvatarSize * scale);
@@ -2203,7 +2261,7 @@ void LauncherPanel::onPanelCardOpacityChanged(float opacity) {
     m_launcherNavigation->setSurfaceOpacity(opacity);
   }
   if (m_launcherToolbar != nullptr) {
-    applyLauncherToolbarStyle(*m_launcherToolbar, contentScale(), opacity);
+    applyLauncherToolbarStyle(*m_launcherToolbar, contentScale(), opacity, m_config);
   }
   if (m_launcherSections != nullptr) {
     m_launcherSections->notifyDataChanged();
@@ -2220,6 +2278,7 @@ void LauncherPanel::onPanelCardOpacityChanged(float opacity) {
   }
   if (m_detailScroll != nullptr) {
     m_detailScroll->setCardStyle(contentScale(), opacity);
+    shell::panel_surface::applyGlassCardChrome(*m_detailScroll, m_config, contentScale(), opacity);
   }
 }
 

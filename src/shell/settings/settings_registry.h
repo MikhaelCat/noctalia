@@ -27,10 +27,7 @@ namespace settings {
   enum class SettingsSection : std::uint8_t {
     Appearance,
     Wallpaper,
-    Templates,
-    Desktop,
     LockScreen,
-    Dock,
     Panels,
     Launcher,
     ControlCenter,
@@ -38,16 +35,10 @@ namespace settings {
     Osd,
     Screenshot,
     Shell,
-    Keybinds,
-    Security,
     System,
     Services,
     Location,
     Calendar,
-    Power,
-    Hooks,
-    Niri,
-    Umbriel,
     Bar,
     Plugins,
   };
@@ -355,7 +346,6 @@ namespace settings {
   bool settingEntryMatchesBarNavigation(
       const SettingEntry& entry, std::string_view selectedBarName, std::string_view selectedMonitorOverride
   );
-  bool settingEntryMatchesDockNavigation(const SettingEntry& entry, std::string_view selectedMonitorOverride);
   std::string barSettingContentSectionKey(const SettingEntry& entry);
   std::span<const SettingsSectionDescriptor> settingsSectionDescriptors();
   std::string_view settingsSectionId(SettingsSection section);

@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <string>
 
+class Box;
 class Label;
 class Node;
 class RectNode;
@@ -39,6 +40,9 @@ public:
 
 private:
   std::string formatText() const;
+  std::string formatDateText() const;
+  bool shouldShowSecondsPill() const noexcept;
+  bool shouldShowDateLine() const noexcept;
   void doLayout(Renderer& renderer) override;
   void doUpdate(Renderer& renderer) override;
   void onFontFamilyChanged(const std::string& family, Renderer& renderer) override;
@@ -68,15 +72,21 @@ private:
   bool m_centerText = true;
   bool m_showsSeconds = false;
   Label* m_label = nullptr;
+  Box* m_secondsPill = nullptr;
+  Label* m_secondsLabel = nullptr;
+  Label* m_dateLabel = nullptr;
   Node* m_digitalRoot = nullptr;
   Node* m_analogRoot = nullptr;
   Node* m_ticksRoot = nullptr;
   Node* m_hourPivot = nullptr;
   Node* m_minutePivot = nullptr;
   Node* m_secondPivot = nullptr;
+  RectNode* m_glowRing = nullptr;
   RectNode* m_face = nullptr;
   RectNode* m_hub = nullptr;
   std::string m_lastText;
+  std::string m_lastSecondsText;
+  std::string m_lastDateText;
   int m_lastHour = -1;
   int m_lastMinute = -1;
   int m_lastSecond = -1;
@@ -85,6 +95,7 @@ private:
   // with every digit replaced by the widest digit glyph; its measured width is
   // constant across seconds, so we only re-measure when it actually changes.
   float m_stableWidth = 0.0F;
+  float m_stableSecondsWidth = 0.0F;
   std::string m_stableSample;
   char m_widestDigit = '0';
   float m_metricsFontSize = -1.0F;

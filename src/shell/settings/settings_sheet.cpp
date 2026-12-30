@@ -3,9 +3,11 @@
 #include "core/deferred_call.h"
 #include "render/core/renderer.h"
 #include "render/scene/node.h"
+#include "shell/panel/panel_surface_style.h"
 #include "shell/settings/settings_content_common.h"
 #include "ui/builders.h"
 #include "ui/controls/label.h"
+#include "ui/controls/separator.h"
 #include "ui/style.h"
 
 #include <algorithm>
@@ -13,6 +15,69 @@
 
 namespace settings {
   namespace {
+
+    Button::ButtonPalette makeSheetActionPalette(float scale, bool destructive) {
+      const auto& gs = glassSettings();
+      const float rimAlpha = std::clamp(gs.panelBorderOpacity, 0.12F, 0.34F);
+      if (destructive) {
+        return Button::ButtonPalette{
+            .borderWidth = 1.0F * scale,
+            .normal =
+                {
+                    .bg = colorSpecFromRole(ColorRole::Error, 0.18F),
+                    .border = colorSpecFromRole(ColorRole::Error, 0.44F),
+                    .label = colorSpecFromRole(ColorRole::OnSurface),
+                },
+            .hover =
+                {
+                    .bg = colorSpecFromRole(ColorRole::Error, 0.28F),
+                    .border = colorSpecFromRole(ColorRole::Error, 0.62F),
+                    .label = colorSpecFromRole(ColorRole::OnSurface),
+                },
+            .pressed =
+                {
+                    .bg = colorSpecFromRole(ColorRole::Error, 0.36F),
+                    .border = colorSpecFromRole(ColorRole::Error, 0.74F),
+                    .label = colorSpecFromRole(ColorRole::OnSurface),
+                },
+            .disabled =
+                {
+                    .bg = clearColorSpec(),
+                    .border = clearColorSpec(),
+                    .label = scaleAlpha(colorSpecFromRole(ColorRole::OnSurfaceVariant), 0.5F),
+                },
+            .selected = std::nullopt,
+        };
+      }
+      return Button::ButtonPalette{
+          .borderWidth = 1.0F * scale,
+          .normal =
+              {
+                  .bg = shell::panel_surface::glassSubtleFill(gs.panelCardOpacity),
+                  .border = shell::panel_surface::specularRimColor(rimAlpha),
+                  .label = colorSpecFromRole(ColorRole::OnSurface),
+              },
+          .hover =
+              {
+                  .bg = shell::panel_surface::glassHoverFill(gs.panelCardOpacity),
+                  .border = shell::panel_surface::specularRimColor(std::min(1.0F, rimAlpha + 0.14F)),
+                  .label = colorSpecFromRole(ColorRole::OnSurface),
+              },
+          .pressed =
+              {
+                  .bg = colorSpecFromRole(ColorRole::Primary, 0.24F),
+                  .border = shell::panel_surface::specularRimColor(std::min(1.0F, rimAlpha + 0.20F)),
+                  .label = colorSpecFromRole(ColorRole::OnSurface),
+              },
+          .disabled =
+              {
+                  .bg = clearColorSpec(),
+                  .border = clearColorSpec(),
+                  .label = scaleAlpha(colorSpecFromRole(ColorRole::OnSurfaceVariant), 0.5F),
+              },
+          .selected = std::nullopt,
+      };
+    }
 
     void performCloseRequest(const std::function<bool()>& onCloseRequested, const std::function<void()>& closeAction) {
       if (onCloseRequested && onCloseRequested()) {
@@ -49,8 +114,9 @@ namespace settings {
     m_closeAction = std::move(closeAction);
     m_dismissSelectDropdown = std::move(dismissSelectDropdown);
 
-    const float padding = Style::spaceSm * m_scale;
-    const float gap = Style::spaceSm * m_scale;
+    const float padding = Style::spaceMd * m_scale;
+    const float gap = Style::spaceMd * m_scale;
+    const bool glassMode = shell::panel_surface::isGlassMode();
     auto root = ui::column({
         .out = &m_root,
         .align = FlexAlign::Stretch,
@@ -72,8 +138,8 @@ namespace settings {
         ui::label({
             .out = &m_titleLabel,
             .text = m_title,
-            .fontSize = Style::fontSizeBody * m_scale,
-            .fontWeight = FontWeight::Bold,
+            .fontSize = Style::fontSizeTitle * m_scale,
+            .fontWeight = FontWeight::SemiBold,
             .color = colorSpecFromRole(ColorRole::OnSurface),
         })
     );
@@ -90,11 +156,12 @@ namespace settings {
               .glyph = "trash",
               .glyphSize = Style::fontSizeBody * m_scale,
               .variant = ButtonVariant::Destructive,
+              .customPalette = glassMode ? std::optional<Button::ButtonPalette>{makeSheetActionPalette(m_scale, true)}
+                                         : std::nullopt,
               .minWidth = Style::controlHeightSm * m_scale,
               .minHeight = Style::controlHeightSm * m_scale,
               .padding = Style::spaceXs * m_scale,
-              .styleRadius = Style::radiusMd,
-              .styleRadiusScale = m_scale,
+              .radius = Style::controlHeightSm * 0.5F * m_scale,
               .onClick = [removeAction = m_removeAction] {
                 if (removeAction) {
                   DeferredCall::callLater(removeAction);
@@ -109,11 +176,12 @@ namespace settings {
               .glyph = "close",
               .glyphSize = Style::fontSizeBody * m_scale,
               .variant = ButtonVariant::Default,
+              .customPalette = glassMode ? std::optional<Button::ButtonPalette>{makeSheetActionPalette(m_scale, false)}
+                                         : std::nullopt,
               .minWidth = Style::controlHeightSm * m_scale,
               .minHeight = Style::controlHeightSm * m_scale,
               .padding = Style::spaceXs * m_scale,
-              .styleRadius = Style::radiusMd,
-              .styleRadiusScale = m_scale,
+              .radius = Style::controlHeightSm * 0.5F * m_scale,
               .onClick = [onCloseRequested = m_onCloseRequested, closeAction = m_closeAction] {
                 // Snapshot the callbacks so the deferred close never depends on
                 // the SettingsSheet still being alive.
@@ -125,6 +193,14 @@ namespace settings {
       );
     }
     root->addChild(std::move(header));
+    root->addChild(
+        ui::separator({
+            .color = glassMode ? shell::panel_surface::specularRimColor(0.10F)
+                               : colorSpecFromRole(ColorRole::OutlineVariant, 0.50F),
+            .thickness = 1.0F * m_scale,
+            .gradientEdges = false,
+        })
+    );
     root->addChild(makeSettingsStatusBanner({
         .message = m_statusMessage,
         .error = m_statusIsError,
@@ -231,18 +307,19 @@ namespace settings {
     if (m_header == nullptr || m_body == nullptr) {
       return 1.0F;
     }
-    const float padding = Style::spaceSm * m_scale;
-    const float gap = Style::spaceSm * m_scale;
+    const float padding = Style::spaceMd * m_scale;
+    const float gap = Style::spaceMd * m_scale;
     const float innerWidth = std::max(1.0F, width - 2.0F * padding);
     LayoutConstraints constraints;
     constraints.setExactWidth(innerWidth);
     const float headerHeight = m_header->measure(renderer, constraints).height;
+    const float dividerHeight = 1.0F * m_scale + gap;
     float statusHeight = 0.0F;
     if (m_statusBanner != nullptr && m_statusBanner->visible()) {
       statusHeight = m_statusBanner->measure(renderer, constraints).height + gap;
     }
     const float contentHeight = m_body->measure(renderer, constraints).height;
-    return 2.0F * padding + headerHeight + gap + statusHeight + contentHeight;
+    return 2.0F * padding + headerHeight + gap + dividerHeight + statusHeight + contentHeight;
   }
 
   void SettingsSheet::arrange(Renderer& renderer, float width, float height) {

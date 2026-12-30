@@ -114,8 +114,8 @@ namespace {
     return colorSpecFromConfigString(*value, key);
   }
 
-  constexpr float kDefaultBgRadius = 12.0F;
-  constexpr float kDefaultBgPadding = 10.0F;
+  constexpr float kDefaultBgRadius = 20.0F;
+  constexpr float kDefaultBgPadding = 16.0F;
 
   std::optional<FancyAudioVisualizerMode>
   getFancyAudioVisualizerMode(const std::unordered_map<std::string, WidgetSettingValue>& settings) {
@@ -176,7 +176,7 @@ namespace {
   ) {
     if (getBoolSetting(settings, "background", defaultBackground)) {
       ColorSpec bgColor = getColorSpecSetting(settings, "background_color", colorSpecFromRole(ColorRole::Surface));
-      bgColor.alpha *= std::clamp(getFloatSetting(settings, "background_opacity", 0.8F), 0.0F, 1.0F);
+      bgColor.alpha *= std::clamp(getFloatSetting(settings, "background_opacity", 0.42F), 0.0F, 1.0F);
       const float radius = getFloatSetting(settings, "background_radius", kDefaultBgRadius);
       const float padding = getFloatSetting(settings, "background_padding", kDefaultBgPadding);
       widget.setBackgroundStyle(bgColor, radius, padding);

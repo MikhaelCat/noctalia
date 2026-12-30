@@ -4,6 +4,7 @@
 #include "core/ui_phase.h"
 #include "render/scene/input_area.h"
 #include "render/scene/node.h"
+#include "shell/panel/panel_surface_style.h"
 #include "system/process.h"
 #include "ui/builders.h"
 #include "ui/palette.h"
@@ -211,7 +212,7 @@ void DesktopButtonWidget::doLayout(Renderer& renderer) {
   m_button->setFontSize(Style::fontSizeBody * scale);
   m_button->setGlyphSize(Style::baseGlyphSize * scale);
   m_button->setPadding(Style::spaceSm * scale, Style::spaceMd * scale);
-  m_button->setStyleRadius(Style::radiusMd, scale);
+  m_button->setStyleRadius(Style::radiusLg, scale);
 
   if (fillBox) {
     m_button->setMinWidth(innerW);
@@ -272,30 +273,102 @@ void DesktopButtonWidget::syncButtonStyle() {
 
   m_button->setVariant(m_variant);
   Button::ButtonPalette buttonPalette = Button::defaultPalette(m_variant);
-  if (m_labelColor.has_value()) {
-    buttonPalette.normal.label = *m_labelColor;
-    buttonPalette.pressed.label = *m_labelColor;
-    buttonPalette.disabled.label = *m_labelColor;
-    if (buttonPalette.selected.has_value()) {
-      buttonPalette.selected->label = *m_labelColor;
-    }
-  }
-  buttonPalette.hover.bg = m_hoverBackground;
+  const ColorSpec baseLabel = m_labelColor.value_or(buttonPalette.normal.label);
+  const bool customHoverBg = !(m_hoverBackground == colorSpecFromRole(ColorRole::Hover));
+
+  const ColorSpec darkGlassBg = scaleAlpha(colorSpecFromRole(ColorRole::SurfaceContainer), 0.56F);
+  const ColorSpec hoverGlassBg = customHoverBg ? m_hoverBackground
+                                               : scaleAlpha(colorSpecFromRole(ColorRole::SurfaceContainerHigh), 0.72F);
+  const ColorSpec pressedGlassBg = scaleAlpha(colorSpecFromRole(ColorRole::SurfaceContainerHighest), 0.82F);
+  const ColorSpec disabledGlassBg = scaleAlpha(colorSpecFromRole(ColorRole::SurfaceContainer), 0.28F);
+
+  const ColorSpec normalRim = shell::panel_surface::specularRimColor(0.18F);
+  const ColorSpec hoverRim = shell::panel_surface::specularRimColor(0.38F);
+  const ColorSpec pressedRim = shell::panel_surface::specularRimColor(0.46F);
+  const ColorSpec disabledRim = shell::panel_surface::specularRimColor(0.08F);
+
+  buttonPalette.borderWidth = 1.0F;
 
   if (!m_showBackground) {
-    const auto stripChrome = [](const Button::ButtonStateColors& state) {
-      return Button::ButtonStateColors{
-          .bg = clearColorSpec(),
-          .border = clearColorSpec(),
-          .label = state.label,
-      };
+    buttonPalette.normal = {
+        .bg = clearColorSpec(),
+        .border = clearColorSpec(),
+        .label = baseLabel,
     };
-    buttonPalette.borderWidth = 0.0F;
-    buttonPalette.normal = stripChrome(buttonPalette.normal);
-    buttonPalette.pressed = stripChrome(buttonPalette.pressed);
-    buttonPalette.disabled = stripChrome(buttonPalette.disabled);
+    buttonPalette.hover = {
+        .bg = customHoverBg ? m_hoverBackground : shell::panel_surface::specularRimColor(0.12F),
+        .border = shell::panel_surface::specularRimColor(0.24F),
+        .label = baseLabel,
+    };
+    buttonPalette.pressed = {
+        .bg = shell::panel_surface::specularRimColor(0.20F),
+        .border = shell::panel_surface::specularRimColor(0.32F),
+        .label = baseLabel,
+    };
+    buttonPalette.disabled = {
+        .bg = clearColorSpec(),
+        .border = clearColorSpec(),
+        .label = scaleAlpha(baseLabel, Style::disabledAlpha),
+    };
     if (buttonPalette.selected.has_value()) {
-      buttonPalette.selected = stripChrome(*buttonPalette.selected);
+      buttonPalette.selected = Button::ButtonStateColors{
+          .bg = shell::panel_surface::specularRimColor(0.16F),
+          .border = shell::panel_surface::specularRimColor(0.28F),
+          .label = baseLabel,
+      };
+    }
+  } else if (m_variant == ButtonVariant::Primary || m_variant == ButtonVariant::Destructive) {
+    // Accent Liquid Glass button: tinted translucent fill with crisp specular rim.
+    const ColorSpec accentRole =
+        colorSpecFromRole(m_variant == ButtonVariant::Primary ? ColorRole::Primary : ColorRole::Error);
+    buttonPalette.normal = {
+        .bg = scaleAlpha(accentRole, 0.84F),
+        .border = shell::panel_surface::specularRimColor(0.24F),
+        .label = baseLabel,
+    };
+    buttonPalette.hover = {
+        .bg = customHoverBg ? m_hoverBackground : scaleAlpha(accentRole, 0.94F),
+        .border = hoverRim,
+        .label = m_labelColor.value_or(buttonPalette.hover.label),
+    };
+    buttonPalette.pressed = {
+        .bg = accentRole,
+        .border = pressedRim,
+        .label = baseLabel,
+    };
+    buttonPalette.disabled = {
+        .bg = scaleAlpha(accentRole, 0.36F),
+        .border = disabledRim,
+        .label = scaleAlpha(baseLabel, Style::disabledAlpha),
+    };
+  } else {
+    // Ano Shell Liquid Glass GlassButton: dark translucent fill + crisp 1px specular rim + brighter hover rim.
+    buttonPalette.normal = {
+        .bg = darkGlassBg,
+        .border = normalRim,
+        .label = baseLabel,
+    };
+    buttonPalette.hover = {
+        .bg = hoverGlassBg,
+        .border = hoverRim,
+        .label = baseLabel,
+    };
+    buttonPalette.pressed = {
+        .bg = pressedGlassBg,
+        .border = pressedRim,
+        .label = baseLabel,
+    };
+    buttonPalette.disabled = {
+        .bg = disabledGlassBg,
+        .border = disabledRim,
+        .label = scaleAlpha(baseLabel, Style::disabledAlpha),
+    };
+    if (buttonPalette.selected.has_value()) {
+      buttonPalette.selected = Button::ButtonStateColors{
+          .bg = hoverGlassBg,
+          .border = hoverRim,
+          .label = baseLabel,
+      };
     }
   }
 

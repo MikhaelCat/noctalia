@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <string>
 
+class Box;
 class ConfigService;
 class Glyph;
 class InputArea;
@@ -46,6 +47,7 @@ private:
   void applyColors();
   void applyShadow();
   void updateFillClip();
+  void setVolumeFromLocalX(float localX);
   const AudioNode* currentNode() const noexcept;
   std::string resolveGlyphName(float volume, bool muted) const;
   float maxVolume() const;
@@ -59,16 +61,20 @@ private:
   bool m_showDevice = true;
   bool m_shadow = true;
   float m_scrollStep = 0.05F;
-  float m_glyphBox = 0.0F;
+  float m_sliderWidth = 0.0F;
+  float m_sliderHeight = 0.0F;
+  bool m_dragging = false;
 
   InputArea* m_area = nullptr;
+  InputArea* m_sliderHit = nullptr;
   InputArea* m_glyphHit = nullptr;
+  Box* m_devicePill = nullptr;
+  Box* m_sliderTrack = nullptr;
+  Box* m_sliderFill = nullptr;
   Label* m_percentLabel = nullptr;
   Label* m_statusLabel = nullptr;
   Label* m_deviceLabel = nullptr;
-  Glyph* m_trackGlyph = nullptr;
-  Node* m_fillClip = nullptr;
-  Glyph* m_fillGlyph = nullptr;
+  Glyph* m_sliderGlyph = nullptr;
 
   float m_fillProgress = 0.0F;
   std::string m_lastGlyphName;

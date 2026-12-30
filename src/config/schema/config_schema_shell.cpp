@@ -66,6 +66,10 @@ namespace noctalia::config::schema {
           field(&ShellConfig::GlassConfig::islandBorderOpacity, "island_border_opacity", kUnitRange),
           field(&ShellConfig::GlassConfig::islandBorderWidth, "island_border_width", Range<float>{0.0F, 6.0F, 0.05F}),
           field(&ShellConfig::GlassConfig::islandRadius, "island_radius", Range<float>{0.0F, 36.0F, 1.0F}),
+          field(&ShellConfig::GlassConfig::panelCardOpacity, "panel_card_opacity", kUnitRange),
+          field(&ShellConfig::GlassConfig::panelBorderOpacity, "panel_border_opacity", kUnitRange),
+          field(&ShellConfig::GlassConfig::panelBorderWidth, "panel_border_width", Range<float>{0.0F, 4.0F, 0.1F}),
+          field(&ShellConfig::GlassConfig::panelRadius, "panel_radius", Range<float>{0.0F, 36.0F, 1.0F}),
       };
       return s;
     }

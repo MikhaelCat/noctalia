@@ -891,6 +891,7 @@
           "clipboard": "Clipboard",
           "control-center": "Control Center",
           "launcher": "Launcher",
+          "performance": "Performance HUD",
           "polkit": "Authentication Prompt",
           "session": "Session",
           "setup-wizard": "Setup Wizard",

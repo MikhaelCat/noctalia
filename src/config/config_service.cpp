@@ -1,5 +1,7 @@
 #include "config/config_service.h"
 #include "render/core/glass_settings.h"
+#include "ui/palette.h"
+#include "ui/style.h"
 
 #include "app/build_info.h"
 #include "compositors/compositor_detect.h"
@@ -56,20 +58,39 @@ namespace {
 
   void applyGlassSettings(const Config& cfg) {
     auto& gs = glassSettings();
-    gs.strength = cfg.shell.glass.strength;
+    const GlassSettings previous = gs;
+    const bool glassModeActive = (cfg.shell.panel.transparencyMode == PanelTransparencyMode::Glass);
+    gs.glassModeActive = glassModeActive;
+    // Gate shader optical uniforms when panel transparency mode is not Glass so switching to
+    // Solid/Soft immediately disables the Liquid Glass shader on all surfaces.
+    gs.strength = glassModeActive ? cfg.shell.glass.strength : 0.0F;
     gs.tint = cfg.shell.glass.tint;
-    gs.refraction = cfg.shell.glass.refraction;
+    gs.refraction = glassModeActive ? cfg.shell.glass.refraction : 0.0F;
     gs.bevel = cfg.shell.glass.bevel;
     gs.dispersion = cfg.shell.glass.dispersion;
     gs.specular = cfg.shell.glass.specular;
     gs.adaptiveContrast = cfg.shell.glass.adaptiveContrast;
-    gs.glassModeActive = (cfg.shell.panel.transparencyMode == PanelTransparencyMode::Glass);
+    gs.dock = cfg.shell.glass.dock;
+    gs.notifications = cfg.shell.glass.notifications;
+    gs.osd = cfg.shell.glass.osd;
     gs.popups = cfg.shell.glass.popups;
     gs.settingsWindow = cfg.shell.glass.settingsWindow;
     gs.islandOpacity = cfg.shell.glass.islandOpacity;
     gs.islandBorderOpacity = cfg.shell.glass.islandBorderOpacity;
     gs.islandBorderWidth = cfg.shell.glass.islandBorderWidth;
     gs.islandRadius = cfg.shell.glass.islandRadius;
+    gs.panelCardOpacity = cfg.shell.glass.panelCardOpacity;
+    gs.panelBorderOpacity = cfg.shell.glass.panelBorderOpacity;
+    gs.panelBorderWidth = cfg.shell.glass.panelBorderWidth;
+    gs.panelRadius = cfg.shell.glass.panelRadius;
+
+    if (gs != previous) {
+      notifyGlassSettingsChanged();
+      DeferredCall::callLater([] {
+        paletteChanged().emit();
+        Style::cornerRadiusChanged().emit();
+      });
+    }
   }
 
 

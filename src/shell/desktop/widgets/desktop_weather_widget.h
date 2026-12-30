@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <string>
 
+class Box;
 class Glyph;
 class Label;
 class Renderer;
@@ -60,9 +61,14 @@ private:
   Glyph* m_glyph = nullptr;
   Label* m_temperature = nullptr;
   Label* m_condition = nullptr;
+  Label* m_location = nullptr;
+  Box* m_metricsPill = nullptr;
+  Label* m_summaryLabel = nullptr;
   std::array<ForecastRow, kMaxForecastRows> m_forecastRows{};
 
   std::string m_lastGlyph;
   std::string m_lastTemperature;
   std::string m_lastCondition;
+  std::string m_lastLocation;
+  std::string m_lastSummary;
 };

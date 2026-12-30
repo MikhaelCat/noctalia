@@ -1409,6 +1409,10 @@ struct ShellConfig {
     float islandBorderOpacity = 0.09F;  // floating bar glass island border alpha (0.0 .. 1.0)
     float islandBorderWidth = 0.85F;    // floating bar glass island border width in px
     float islandRadius = 15.0F;         // floating bar glass island corner radius in px
+    float panelCardOpacity = 0.24F;     // translucency of cards, inputs & rows inside glass panels (0.0 .. 1.0)
+    float panelBorderOpacity = 0.14F;   // crisp 1px specular border highlight alpha on glass panels/cards (0.0 .. 1.0)
+    float panelBorderWidth = 1.0F;      // glass panel border stroke width in px (0.0 .. 4.0)
+    float panelRadius = 18.0F;          // floating glass panel corner radius in px (0.0 .. 36.0)
     bool operator==(const GlassConfig&) const = default;
   };
   GlassConfig glass;

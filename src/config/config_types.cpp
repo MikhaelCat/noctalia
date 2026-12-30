@@ -208,7 +208,7 @@ float panelCardOpacityForTransparencyMode(PanelTransparencyMode mode, float pane
   case PanelTransparencyMode::Soft:
     return std::clamp(backgroundOpacity + 0.08F, 0.82F, 0.92F);
   case PanelTransparencyMode::Glass:
-    return std::clamp(backgroundOpacity * 0.0F + glassTintOpacity() + 0.05F, 0.0F, 1.0F);
+    return std::clamp(glassSettings().panelCardOpacity, 0.0F, 1.0F);
   }
   return 1.0F;
 }

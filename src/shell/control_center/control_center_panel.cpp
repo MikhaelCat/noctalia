@@ -13,6 +13,7 @@
 #include "shell/control_center/tabs/screen_time_tab.h"
 #include "shell/panel/panel_button_style.h"
 #include "shell/panel/panel_manager.h"
+#include "shell/panel/panel_surface_style.h"
 #include "system/dependency_service.h"
 #include "system/easyeffects_service.h"
 #include "system/screen_time_service.h"
@@ -128,11 +129,7 @@ void ControlCenterPanel::create() {
         .fillWidth = false,
         .fillHeight = true,
         .configure = [this, scale](Flex& column) {
-          column.setFill(colorSpecFromRole(ColorRole::SurfaceContainer, panelCardOpacity()));
-          column.setStyleRadius(Style::radiusXl, scale);
-          if (Style::cardBordersEnabled()) {
-            column.setBorder(colorSpecFromRole(ColorRole::OutlineVariant), Style::borderWidth);
-          }
+          shell::panel_surface::applyGlassCardChrome(column, m_config, scale, panelCardOpacity());
         },
     });
 
@@ -326,11 +323,13 @@ void ControlCenterPanel::create() {
 void ControlCenterPanel::onPanelCardOpacityChanged(float opacity) {
   for (auto& tab : m_tabs) {
     if (tab != nullptr) {
+      // Nudge opacity so tabs always re-sync glass borders/radii/fills when live sliders change.
+      tab->setPanelCardOpacity(opacity > 0.5F ? opacity - 0.001F : opacity + 0.001F);
       tab->setPanelCardOpacity(opacity);
     }
   }
   if (m_sidebar != nullptr) {
-    m_sidebar->setFill(colorSpecFromRole(ColorRole::SurfaceContainer, opacity));
+    shell::panel_surface::applyGlassCardChrome(*m_sidebar, m_config, contentScale(), opacity);
   }
 }
 

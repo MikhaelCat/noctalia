@@ -1,8 +1,11 @@
 #include "shell/control_center/tab.h"
 
+#include "render/core/glass_settings.h"
+#include "shell/panel/panel_surface_style.h"
 #include "ui/builders.h"
 #include "ui/controls/collapsible.h"
 
+#include <algorithm>
 #include <memory>
 #include <utility>
 
@@ -10,6 +13,9 @@ namespace control_center {
 
   void applySectionCardStyle(Flex& card, float scale, float fillOpacity) {
     card.setCardStyle(scale, fillOpacity);
+    if (shell::panel_surface::isGlassMode()) {
+      shell::panel_surface::applyGlassCardChrome(card, nullptr, scale, fillOpacity);
+    }
     card.setDirection(FlexDirection::Vertical);
     card.setAlign(FlexAlign::Stretch);
     card.setGap(Style::spaceSm * scale);
@@ -44,6 +50,18 @@ namespace control_center {
 
   void applyExpandableRowStyle(Collapsible& row, float scale) {
     row.setScale(scale);
+    if (shell::panel_surface::isGlassMode()) {
+      const auto& gs = glassSettings();
+      row.setRadius(shell::panel_surface::itemCornerRadius(nullptr, scale));
+      row.setFill(shell::panel_surface::glassSubtleFill(gs.panelCardOpacity));
+      const float rimWidth = shell::panel_surface::cardBorderWidth(nullptr, scale);
+      if (rimWidth > 0.0F && gs.panelBorderOpacity > 0.0F) {
+        row.setBorder(shell::panel_surface::cardBorderColor(), rimWidth);
+      } else {
+        row.clearBorder();
+      }
+      return;
+    }
     row.setStyleRadius(Style::radiusMd, scale);
     row.setFill(colorSpecFromRole(ColorRole::Surface));
     row.clearBorder();

@@ -8,30 +8,44 @@
 #include "pipewire/pipewire_spectrum.h"
 #include "render/core/renderer.h"
 #include "render/scene/node.h"
+#include "shell/panel/panel_surface_style.h"
 #include "shell/visuals/audio_visualizer.h"
 #include "ui/builders.h"
+#include "ui/controls/box.h"
+#include "ui/controls/button.h"
 #include "ui/controls/image.h"
 #include "ui/palette.h"
 #include "ui/style.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <format>
+#include <string_view>
 
 using namespace mpris;
 
 namespace {
 
-  constexpr float kArtSize = 120.0F;
-  constexpr float kControlSize = 32.0F;
+  constexpr float kArtSize = 112.0F;
+  constexpr float kArtRadius = 12.0F;
+  constexpr float kControlSize = 34.0F;
   constexpr float kPlayPauseSize = 40.0F;
-  constexpr float kSpacing = 6.0F;
+  constexpr float kSpacing = 10.0F;
+  constexpr float kBadgePadH = 7.0F;
+  constexpr float kBadgePadV = 2.0F;
+  constexpr float kBadgeGap = 4.0F;
+  constexpr float kBadgeTextAlpha = 0.78F;
+  constexpr float kArtistAlpha = 0.70F;
+  constexpr float kProgressHeight = 4.5F;
+  constexpr float kProgressGap = 7.0F;
   constexpr float kBoxedHorizontalBreakpoint = 1.15F;
   constexpr int kMaxBackgroundBlurRadius = 96;
   constexpr int kMinBackgroundArtDecodeSize = 384;
   constexpr int kMaxArtworkDecodeSize = 1536;
   constexpr int kMaxBackgroundArtDecodeSize = 768;
   constexpr int kVisualizerBands = 16;
-  constexpr float kVisualizerHeight = 26.0F;
+  constexpr float kVisualizerHeight = 24.0F;
   constexpr float kVisualizerAlpha = 0.5F;
 
   int quantizeDecodeSize(float size, int minimum, int maximum) {
@@ -40,12 +54,107 @@ namespace {
     return std::clamp(rounded, minimum, maximum);
   }
 
+  std::string toUpperAscii(std::string_view text) {
+    std::string out;
+    out.reserve(text.size());
+    for (char ch : text) {
+      out.push_back(static_cast<char>(std::toupper(static_cast<unsigned char>(ch))));
+    }
+    return out;
+  }
+
+  std::string escapePangoMarkup(std::string_view text) {
+    std::string out;
+    out.reserve(text.size());
+    for (char ch : text) {
+      switch (ch) {
+        case '&':
+          out += "&amp;";
+          break;
+        case '<':
+          out += "&lt;";
+          break;
+        case '>':
+          out += "&gt;";
+          break;
+        default:
+          out.push_back(ch);
+          break;
+      }
+    }
+    return out;
+  }
+
+  std::string badgeMarkup(std::string_view text) {
+    return std::format("<span letter_spacing=\"1200\">{}</span>", escapePangoMarkup(toUpperAscii(text)));
+  }
+
 } // namespace
 
 namespace {
 
-  constexpr float kShadowAlpha = 0.6F;
-  constexpr float kShadowOffset = 1.5F;
+  constexpr float kShadowAlpha = 0.30F;
+  constexpr float kShadowOffset = 1.0F;
+
+  Button::ButtonPalette glassPillControlPalette(const ColorSpec& labelColor) {
+    return Button::ButtonPalette{
+        .borderWidth = 1.0F,
+        .normal =
+            {
+                .bg = shell::panel_surface::specularRimColor(0.08F),
+                .border = shell::panel_surface::specularRimColor(0.16F),
+                .label = labelColor,
+            },
+        .hover =
+            {
+                .bg = shell::panel_surface::specularRimColor(0.18F),
+                .border = shell::panel_surface::specularRimColor(0.34F),
+                .label = labelColor,
+            },
+        .pressed =
+            {
+                .bg = shell::panel_surface::specularRimColor(0.24F),
+                .border = shell::panel_surface::specularRimColor(0.40F),
+                .label = labelColor,
+            },
+        .disabled =
+            {
+                .bg = shell::panel_surface::specularRimColor(0.04F),
+                .border = shell::panel_surface::specularRimColor(0.08F),
+                .label = scaleAlpha(labelColor, Style::disabledAlpha),
+            },
+    };
+  }
+
+  Button::ButtonPalette glassPlayPausePalette(const ColorSpec& labelColor) {
+    return Button::ButtonPalette{
+        .borderWidth = 1.0F,
+        .normal =
+            {
+                .bg = shell::panel_surface::specularRimColor(0.16F),
+                .border = shell::panel_surface::specularRimColor(0.26F),
+                .label = labelColor,
+            },
+        .hover =
+            {
+                .bg = shell::panel_surface::specularRimColor(0.28F),
+                .border = shell::panel_surface::specularRimColor(0.46F),
+                .label = labelColor,
+            },
+        .pressed =
+            {
+                .bg = shell::panel_surface::specularRimColor(0.34F),
+                .border = shell::panel_surface::specularRimColor(0.52F),
+                .label = labelColor,
+            },
+        .disabled =
+            {
+                .bg = shell::panel_surface::specularRimColor(0.06F),
+                .border = shell::panel_surface::specularRimColor(0.10F),
+                .label = scaleAlpha(labelColor, Style::disabledAlpha),
+            },
+    };
+  }
 
 } // namespace
 
@@ -72,14 +181,33 @@ void DesktopMediaPlayerWidget::create() {
   auto artwork = ui::image({
       .out = &m_artwork,
       .fit = ImageFit::Cover,
-      .styleRadius = Style::radiusMd,
-      .styleRadiusScale = contentScale(),
+      .radius = kArtRadius * contentScale(),
+      .configure = [](Image& image) { image.setBorder(shell::panel_surface::specularRimColor(0.22F), 1.0F); },
   });
   rootNode->addChild(std::move(artwork));
 
+  auto sourceBadgeBg = ui::box({
+      .out = &m_sourceBadgeBg,
+      .fill = scaleAlpha(colorSpecFromRole(ColorRole::OnSurface), 0.08F),
+      .border = shell::panel_surface::specularRimColor(0.16F),
+      .borderWidth = 1.0F,
+      .visible = false,
+  });
+  rootNode->addChild(std::move(sourceBadgeBg));
+
+  auto sourceBadgeLabel = ui::label({
+      .out = &m_sourceBadgeLabel,
+      .fontWeight = FontWeight::SemiBold,
+      .color = scaleAlpha(m_color, kBadgeTextAlpha),
+      .maxLines = 1,
+      .visible = false,
+  });
+  m_sourceBadgeLabel->setUseMarkup(true);
+  rootNode->addChild(std::move(sourceBadgeLabel));
+
   auto title = ui::label({
       .out = &m_title,
-      .fontWeight = FontWeight::Bold,
+      .fontWeight = FontWeight::SemiBold,
       .color = m_color,
       .maxLines = 1,
   });
@@ -87,10 +215,27 @@ void DesktopMediaPlayerWidget::create() {
 
   auto artist = ui::label({
       .out = &m_artist,
-      .color = m_color,
+      .fontWeight = FontWeight::Normal,
+      .color = scaleAlpha(m_color, kArtistAlpha),
       .maxLines = 1,
   });
   rootNode->addChild(std::move(artist));
+
+  auto progressTrack = ui::box({
+      .out = &m_progressTrack,
+      .fill = scaleAlpha(colorSpecFromRole(ColorRole::OnSurface), 0.10F),
+      .border = shell::panel_surface::specularRimColor(0.16F),
+      .borderWidth = 1.0F,
+      .visible = false,
+  });
+  rootNode->addChild(std::move(progressTrack));
+
+  auto progressFill = ui::box({
+      .out = &m_progressFill,
+      .fill = scaleAlpha(m_color, 0.90F),
+      .visible = false,
+  });
+  rootNode->addChild(std::move(progressFill));
 
   auto controls = ui::row(
       {
@@ -113,7 +258,7 @@ void DesktopMediaPlayerWidget::create() {
       ui::button({
           .out = &m_playPause,
           .glyph = "media-play",
-          .variant = ButtonVariant::Primary,
+          .variant = ButtonVariant::Ghost,
           .onClick =
               [this] {
                 if (m_mpris != nullptr) {
@@ -198,11 +343,27 @@ bool DesktopMediaPlayerWidget::applySetting(
   if (key == "color") {
     if (const auto* v = std::get_if<std::string>(&value)) {
       m_color = colorSpecFromConfigString(*v, key);
+      if (m_sourceBadgeLabel != nullptr) {
+        m_sourceBadgeLabel->setColor(scaleAlpha(m_color, kBadgeTextAlpha));
+      }
       if (m_title != nullptr) {
         m_title->setColor(m_color);
       }
       if (m_artist != nullptr) {
-        m_artist->setColor(m_color);
+        m_artist->setColor(scaleAlpha(m_color, kArtistAlpha));
+      }
+      if (m_progressFill != nullptr) {
+        m_progressFill->setFill(scaleAlpha(m_color, 0.90F));
+      }
+      const auto controlPalette = glassPillControlPalette(m_color);
+      if (m_prev != nullptr) {
+        m_prev->setCustomPalette(controlPalette);
+      }
+      if (m_playPause != nullptr) {
+        m_playPause->setCustomPalette(glassPlayPausePalette(m_color));
+      }
+      if (m_next != nullptr) {
+        m_next->setCustomPalette(controlPalette);
       }
       updateVisualizerColor();
       return true;
@@ -266,6 +427,9 @@ bool DesktopMediaPlayerWidget::applySetting(
 }
 
 void DesktopMediaPlayerWidget::onFontFamilyChanged(const std::string& family, Renderer& /*renderer*/) {
+  if (m_sourceBadgeLabel != nullptr) {
+    m_sourceBadgeLabel->setFontFamily(family);
+  }
   if (m_title != nullptr) {
     m_title->setFontFamily(family);
   }
@@ -373,30 +537,98 @@ void DesktopMediaPlayerWidget::refreshArtworkTextures(Renderer& renderer) {
   );
 }
 
+void DesktopMediaPlayerWidget::updateProgressFillGeometry() {
+  if (m_progressTrack == nullptr || m_progressFill == nullptr) {
+    return;
+  }
+  const bool visible = m_hasProgress && m_progressTrack->width() > 0.0F;
+  m_progressTrack->setVisible(visible);
+  if (!visible) {
+    m_progressFill->setVisible(false);
+    return;
+  }
+
+  const float trackH = m_progressTrack->height();
+  const float fillW = std::round(m_progressTrack->width() * std::clamp(m_progress, 0.0F, 1.0F));
+  m_progressFill->setVisible(fillW >= 1.0F);
+  m_progressFill->setPosition(m_progressTrack->x(), m_progressTrack->y());
+  m_progressFill->setSize(std::max(trackH * 0.5F, fillW), trackH);
+  m_progressFill->setRadius(trackH * 0.5F);
+}
+
 void DesktopMediaPlayerWidget::layoutVertical(Renderer& renderer, float scale) {
   const float artW = kArtSize * scale;
   const float spacing = kSpacing * scale;
   const float fontSize = Style::fontSizeBody * scale;
 
+  const float artRadius = backgroundRadius() > 0.0F
+      ? std::clamp(backgroundRadius() - std::round(m_bgPadding * m_baseScale * 0.5F), 8.0F * scale, artW * 0.22F)
+      : std::round(kArtRadius * scale);
   m_artwork->setSize(artW, artW);
-  m_artwork->setStyleRadius(Style::radiusMd, scale);
+  m_artwork->setRadius(std::round(artRadius));
+  m_artwork->setBorder(shell::panel_surface::specularRimColor(0.22F), 1.0F);
   m_artwork->setPosition(0.0F, 0.0F);
 
-  m_title->setFontSize(fontSize);
+  float cursorY = artW + spacing;
+  const bool showBadge = m_sourceBadgeBg != nullptr && m_sourceBadgeLabel != nullptr && !m_lastSourceName.empty();
+  if (showBadge) {
+    const float padH = std::round(kBadgePadH * scale);
+    const float padV = std::round(kBadgePadV * scale);
+    m_sourceBadgeLabel->setFontSize(Style::fontSizeCaption * 0.78F * scale);
+    m_sourceBadgeLabel->setMaxWidth(std::max(1.0F, artW - 2.0F * padH));
+    m_sourceBadgeLabel->measure(renderer);
+    const float badgeW = std::min(artW, std::round(m_sourceBadgeLabel->width() + 2.0F * padH));
+    const float badgeH = std::round(m_sourceBadgeLabel->height() + 2.0F * padV);
+    m_sourceBadgeBg->setVisible(true);
+    m_sourceBadgeLabel->setVisible(true);
+    m_sourceBadgeBg->setPosition(0.0F, cursorY);
+    m_sourceBadgeBg->setSize(badgeW, badgeH);
+    m_sourceBadgeBg->setRadius(badgeH * 0.5F);
+    m_sourceBadgeBg->setBorder(shell::panel_surface::specularRimColor(0.16F), 1.0F);
+    m_sourceBadgeLabel->setPosition(
+        std::round(padH), std::round(cursorY + (badgeH - m_sourceBadgeLabel->height()) * 0.5F)
+    );
+    cursorY += badgeH + kBadgeGap * scale;
+  } else {
+    if (m_sourceBadgeBg != nullptr) {
+      m_sourceBadgeBg->setVisible(false);
+    }
+    if (m_sourceBadgeLabel != nullptr) {
+      m_sourceBadgeLabel->setVisible(false);
+    }
+  }
+
+  m_title->setFontSize(fontSize * 1.05F);
   m_title->setMaxWidth(artW);
   m_title->measure(renderer);
-  m_title->setPosition(0.0F, artW + spacing);
+  m_title->setPosition(0.0F, cursorY);
+  cursorY += m_title->height();
 
-  m_artist->setFontSize(fontSize * 0.9F);
+  m_artist->setFontSize(Style::fontSizeCaption * scale);
   m_artist->setMaxWidth(artW);
   m_artist->measure(renderer);
-  const float artistY = m_title->y() + m_title->height() + spacing * 0.5F;
-  m_artist->setPosition(0.0F, artistY);
+  if (m_artist->visible()) {
+    cursorY += spacing * 0.4F;
+    m_artist->setPosition(0.0F, cursorY);
+    cursorY += m_artist->height();
+  }
+
+  if (m_progressTrack != nullptr && m_progressFill != nullptr) {
+    if (m_hasProgress) {
+      cursorY += kProgressGap * scale;
+      const float trackH = std::max(3.0F, std::round(kProgressHeight * scale));
+      m_progressTrack->setPosition(0.0F, std::round(cursorY));
+      m_progressTrack->setSize(artW, trackH);
+      m_progressTrack->setRadius(trackH * 0.5F);
+      m_progressTrack->setBorder(shell::panel_surface::specularRimColor(0.16F), 1.0F);
+      cursorY += trackH;
+    }
+    updateProgressFillGeometry();
+  }
 
   layoutButtons(renderer, scale, true);
 
-  const float controlsY =
-      (m_artist->visible() ? m_artist->y() + m_artist->height() : m_title->y() + m_title->height()) + spacing;
+  const float controlsY = cursorY + spacing;
   m_visualizerX = 0.0F;
   m_visualizerY = controlsY;
   m_visualizerWidth = artW;
@@ -413,32 +645,73 @@ void DesktopMediaPlayerWidget::layoutHorizontal(Renderer& renderer, float scale)
   const float artH = kArtSize * scale;
   const float spacing = kSpacing * scale;
   const float fontSize = Style::fontSizeBody * scale;
-  const float textWidth = artH * 1.5F;
+  const float textWidth = artH * 1.55F;
 
+  const float artRadius = backgroundRadius() > 0.0F
+      ? std::clamp(backgroundRadius() - std::round(m_bgPadding * m_baseScale * 0.5F), 8.0F * scale, artH * 0.22F)
+      : std::round(kArtRadius * scale);
   m_artwork->setSize(artH, artH);
-  m_artwork->setStyleRadius(Style::radiusMd, scale);
+  m_artwork->setRadius(std::round(artRadius));
+  m_artwork->setBorder(shell::panel_surface::specularRimColor(0.22F), 1.0F);
   m_artwork->setPosition(0.0F, 0.0F);
 
   const float textX = artH + spacing;
   const float totalWidth = textX + textWidth;
 
-  m_title->setFontSize(fontSize);
+  const bool showBadge = m_sourceBadgeBg != nullptr && m_sourceBadgeLabel != nullptr && !m_lastSourceName.empty();
+  float badgeW = 0.0F;
+  float badgeH = 0.0F;
+  const float padH = std::round(kBadgePadH * scale);
+  const float padV = std::round(kBadgePadV * scale);
+  if (showBadge) {
+    m_sourceBadgeLabel->setFontSize(Style::fontSizeCaption * 0.78F * scale);
+    m_sourceBadgeLabel->setMaxWidth(std::max(1.0F, textWidth - 2.0F * padH));
+    m_sourceBadgeLabel->measure(renderer);
+    badgeW = std::min(textWidth, std::round(m_sourceBadgeLabel->width() + 2.0F * padH));
+    badgeH = std::round(m_sourceBadgeLabel->height() + 2.0F * padV);
+  }
+
+  m_title->setFontSize(fontSize * 1.05F);
   m_title->setMaxWidth(textWidth);
   m_title->measure(renderer);
 
-  m_artist->setFontSize(fontSize * 0.9F);
+  m_artist->setFontSize(Style::fontSizeCaption * scale);
   m_artist->setMaxWidth(textWidth);
   m_artist->measure(renderer);
 
   layoutButtons(renderer, scale, false);
 
+  const float trackH = m_hasProgress ? std::max(3.0F, std::round(kProgressHeight * scale)) : 0.0F;
+  const float progressBlockH = m_hasProgress ? (trackH + kProgressGap * scale) : 0.0F;
+
+  const float badgeBlockH = showBadge ? (badgeH + kBadgeGap * scale) : 0.0F;
   const float titleH = m_title->height();
-  const float artistGap = m_artist->visible() ? spacing * 0.5F : 0.0F;
+  const float artistGap = m_artist->visible() ? spacing * 0.35F : 0.0F;
   const float artistH = m_artist->visible() ? m_artist->height() : 0.0F;
   const float controlsH = m_controls->height();
-  const float textAreaH = std::max(0.0F, artH - controlsH - spacing);
-  const float textBlockH = titleH + artistGap + artistH;
-  const float textY = std::round(std::max(0.0F, (textAreaH - textBlockH) * 0.5F));
+  const float textAreaH = std::max(0.0F, artH - controlsH - progressBlockH - spacing * 0.6F);
+  const float textBlockH = badgeBlockH + titleH + artistGap + artistH;
+  float textY = std::round(std::max(0.0F, (textAreaH - textBlockH) * 0.5F));
+
+  if (showBadge) {
+    m_sourceBadgeBg->setVisible(true);
+    m_sourceBadgeLabel->setVisible(true);
+    m_sourceBadgeBg->setPosition(textX, textY);
+    m_sourceBadgeBg->setSize(badgeW, badgeH);
+    m_sourceBadgeBg->setRadius(badgeH * 0.5F);
+    m_sourceBadgeBg->setBorder(shell::panel_surface::specularRimColor(0.16F), 1.0F);
+    m_sourceBadgeLabel->setPosition(
+        std::round(textX + padH), std::round(textY + (badgeH - m_sourceBadgeLabel->height()) * 0.5F)
+    );
+    textY += badgeBlockH;
+  } else {
+    if (m_sourceBadgeBg != nullptr) {
+      m_sourceBadgeBg->setVisible(false);
+    }
+    if (m_sourceBadgeLabel != nullptr) {
+      m_sourceBadgeLabel->setVisible(false);
+    }
+  }
 
   m_title->setPosition(textX, textY);
   m_artist->setPosition(textX, textY + titleH + artistGap);
@@ -446,6 +719,17 @@ void DesktopMediaPlayerWidget::layoutHorizontal(Renderer& renderer, float scale)
   const float controlsY = artH - controlsH;
   const float controlsX = totalWidth - m_controls->width();
   m_controls->setPosition(controlsX, controlsY);
+
+  if (m_progressTrack != nullptr && m_progressFill != nullptr) {
+    if (m_hasProgress) {
+      const float trackY = std::round(controlsY - kProgressGap * scale - trackH);
+      m_progressTrack->setPosition(textX, trackY);
+      m_progressTrack->setSize(textWidth, trackH);
+      m_progressTrack->setRadius(trackH * 0.5F);
+      m_progressTrack->setBorder(shell::panel_surface::specularRimColor(0.16F), 1.0F);
+    }
+    updateProgressFillGeometry();
+  }
 
   m_visualizerX = textX;
   m_visualizerHeight = std::min(kVisualizerHeight * scale, controlsH);
@@ -484,8 +768,12 @@ void DesktopMediaPlayerWidget::layoutBoxed(Renderer& renderer, float width, floa
     }
   };
   offsetNode(m_artwork);
+  offsetNode(m_sourceBadgeBg);
+  offsetNode(m_sourceBadgeLabel);
   offsetNode(m_title);
   offsetNode(m_artist);
+  offsetNode(m_progressTrack);
+  offsetNode(m_progressFill);
   offsetNode(m_controls);
   m_visualizerX += offsetX;
   m_visualizerY += offsetY;
@@ -496,28 +784,33 @@ void DesktopMediaPlayerWidget::layoutButtons(Renderer& renderer, float scale, bo
   const float controlBtnSize = kControlSize * scale;
   const float playPauseBtnSize = kPlayPauseSize * scale;
   const float glyphSize = Style::fontSizeBody * scale;
-  const float playPauseGlyphSize = Style::fontSizeBody * 1.2F * scale;
+  const float playPauseGlyphSize = Style::fontSizeBody * 1.15F * scale;
+  const auto controlPalette = glassPillControlPalette(m_color);
+  const auto playPausePalette = glassPlayPausePalette(m_color);
 
-  m_controls->setGap(Style::spaceXs * scale);
+  m_controls->setGap(Style::spaceSm * scale);
   m_controls->setJustify(vertical ? FlexJustify::Center : FlexJustify::End);
 
+  m_prev->setCustomPalette(controlPalette);
   m_prev->setMinWidth(controlBtnSize);
   m_prev->setMinHeight(controlBtnSize);
   m_prev->setGlyphSize(glyphSize);
   m_prev->setPadding(Style::spaceXs * scale, Style::spaceXs * scale);
-  m_prev->setStyleRadius(Style::radiusMd, scale);
+  m_prev->setRadius(controlBtnSize * 0.5F);
 
+  m_playPause->setCustomPalette(playPausePalette);
   m_playPause->setMinWidth(playPauseBtnSize);
   m_playPause->setMinHeight(playPauseBtnSize);
   m_playPause->setGlyphSize(playPauseGlyphSize);
   m_playPause->setPadding(Style::spaceSm * scale, Style::spaceSm * scale);
-  m_playPause->setStyleRadius(Style::radiusLg, scale);
+  m_playPause->setRadius(playPauseBtnSize * 0.5F);
 
+  m_next->setCustomPalette(controlPalette);
   m_next->setMinWidth(controlBtnSize);
   m_next->setMinHeight(controlBtnSize);
   m_next->setGlyphSize(glyphSize);
   m_next->setPadding(Style::spaceXs * scale, Style::spaceXs * scale);
-  m_next->setStyleRadius(Style::radiusMd, scale);
+  m_next->setRadius(controlBtnSize * 0.5F);
 
   m_controls->layout(renderer);
   m_prev->updateInputArea();
@@ -600,46 +893,65 @@ void DesktopMediaPlayerWidget::sync(Renderer& renderer) {
 
   const auto active = m_mpris != nullptr ? m_mpris->activePlayer() : std::nullopt;
 
+  std::string sourceName;
   std::string title;
   std::string artist;
   std::string artUrl;
   std::string playbackStatus;
   bool canGoPrevious = false;
   bool canGoNext = false;
+  bool hasProgress = false;
+  float progress = 0.0F;
 
   if (active.has_value()) {
+    sourceName = !active->identity.empty() ? active->identity : active->desktopEntry;
     title = active->title;
     artist = joinArtists(active->artists);
     artUrl = effectiveArtUrl(*active);
     playbackStatus = active->playbackStatus;
     canGoPrevious = active->canGoPrevious;
     canGoNext = active->canGoNext;
+    if (active->lengthUs > 0) {
+      hasProgress = true;
+      progress = static_cast<float>(
+          std::clamp(static_cast<double>(active->positionUs) / static_cast<double>(active->lengthUs), 0.0, 1.0)
+      );
+    }
   }
 
+  const bool sourceChanged = sourceName != m_lastSourceName;
   const bool titleChanged = title != m_lastTitle;
   const bool artistChanged = artist != m_lastArtist;
   const bool artChanged = artUrl != m_lastArtUrl;
   const bool statusChanged = playbackStatus != m_lastPlaybackStatus;
   const bool canGoPreviousChanged = canGoPrevious != m_lastCanGoPrevious;
   const bool canGoNextChanged = canGoNext != m_lastCanGoNext;
+  const bool hasProgressChanged = hasProgress != m_hasProgress;
+  const bool progressChanged = hasProgress && std::abs(progress - m_progress) > 0.002F;
   // A remote art URL without a local path yet keeps syncing until its download lands in the artwork cache.
   const bool artworkPending = m_artPath.empty() && !artUrl.empty();
-  if (!titleChanged
+  if (!sourceChanged
+      && !titleChanged
       && !artistChanged
       && !artChanged
       && !statusChanged
       && !canGoPreviousChanged
       && !canGoNextChanged
+      && !hasProgressChanged
+      && !progressChanged
       && !artworkPending) {
     return;
   }
 
+  m_lastSourceName = sourceName;
   m_lastTitle = title;
   m_lastArtist = artist;
   m_lastArtUrl = artUrl;
   m_lastPlaybackStatus = playbackStatus;
   m_lastCanGoPrevious = canGoPrevious;
   m_lastCanGoNext = canGoNext;
+  m_hasProgress = hasProgress;
+  m_progress = progress;
 
   bool artPathChanged = false;
   if (artChanged) {
@@ -653,6 +965,14 @@ void DesktopMediaPlayerWidget::sync(Renderer& renderer) {
     if (!artPath.empty()) {
       m_artPath = artPath;
       artPathChanged = true;
+    }
+  }
+
+  if (m_sourceBadgeLabel != nullptr && sourceChanged) {
+    if (!m_lastSourceName.empty()) {
+      m_sourceBadgeLabel->setText(badgeMarkup(m_lastSourceName));
+    } else {
+      m_sourceBadgeLabel->setText("");
     }
   }
 
@@ -677,7 +997,17 @@ void DesktopMediaPlayerWidget::sync(Renderer& renderer) {
     }
   }
 
-  if (titleChanged || artistChanged || canGoPreviousChanged || canGoNextChanged || artPathChanged) {
+  if (progressChanged && !hasProgressChanged && !isLayingOut()) {
+    updateProgressFillGeometry();
+  }
+
+  if (sourceChanged
+      || titleChanged
+      || artistChanged
+      || canGoPreviousChanged
+      || canGoNextChanged
+      || hasProgressChanged
+      || artPathChanged) {
     requestLayout();
   } else {
     requestRedraw();
@@ -693,9 +1023,15 @@ void DesktopMediaPlayerWidget::applyShadow() {
     const ColorSpec shadow = colorSpecFromRole(ColorRole::Shadow, kShadowAlpha);
     m_title->setShadow(shadow, offset, offset);
     m_artist->setShadow(shadow, offset, offset);
+    if (m_sourceBadgeLabel != nullptr) {
+      m_sourceBadgeLabel->setShadow(shadow, offset, offset);
+    }
   } else {
     m_title->clearShadow();
     m_artist->clearShadow();
+    if (m_sourceBadgeLabel != nullptr) {
+      m_sourceBadgeLabel->clearShadow();
+    }
   }
 }
 

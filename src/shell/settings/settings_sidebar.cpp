@@ -2,6 +2,7 @@
 
 #include "i18n/i18n.h"
 #include "render/core/renderer.h"
+#include "shell/panel/panel_surface_style.h"
 #include "shell/settings/settings_registry.h"
 #include "ui/builders.h"
 #include "ui/controls/roving_list_nav.h"
@@ -20,12 +21,16 @@
 namespace settings {
   namespace {
 
-    constexpr float kSidebarWidth = 200.0F;
-    constexpr float kSidebarPadding = 6.0F;
-    constexpr float kSidebarGap = 2.0F;
-    constexpr float kPrimaryNavGlyphSize = 18.0F;
-    constexpr float kPrimaryNavGap = 6.0F;
-    constexpr float kPrimaryNavPaddingH = 10.0F;
+    constexpr float kSidebarWidth = 220.0F;
+    constexpr float kSidebarPadding = 10.0F;
+    constexpr float kSidebarGap = 4.0F;
+    constexpr float kPrimaryNavGlyphSize = 16.0F;
+    constexpr float kPrimaryNavGap = 10.0F;
+    constexpr float kPrimaryNavPaddingH = 12.0F;
+    constexpr float kPrimaryNavPaddingV = 7.0F;
+    constexpr float kPrimaryNavMinHeight = 36.0F;
+    constexpr float kSecondaryNavMinHeight = 32.0F;
+    constexpr float kPrimaryNavFontSize = 13.5F;
 
     void addNavButton(RovingListNavHost& nav, std::unique_ptr<Button> button, std::function<void()> onClick) {
       Button* raw = button.get();
@@ -56,32 +61,131 @@ namespace settings {
       }
     }
 
-    void makeButtonLabelBold(Button& button) {
+    void setButtonLabelWeight(Button& button, FontWeight weight) {
       if (button.label() != nullptr) {
-        button.label()->setFontWeight(FontWeight::Bold);
+        button.label()->setFontWeight(weight);
       }
     }
 
-    // Primary sidebar nav style: top-level section rows with a bolder label.
+    Button::ButtonPalette makeGlassNavPalette(bool selected, float scale) {
+      const auto& gs = glassSettings();
+      const float baseBorderAlpha = std::clamp(gs.panelBorderOpacity, 0.12F, 0.36F);
+      if (selected) {
+        return Button::ButtonPalette{
+            .borderWidth = 1.0F * scale,
+            .normal =
+                {
+                    .bg = colorSpecFromRole(ColorRole::Primary, 0.22F),
+                    .border = shell::panel_surface::specularRimColor(std::min(1.0F, baseBorderAlpha + 0.08F)),
+                    .label = colorSpecFromRole(ColorRole::OnSurface),
+                },
+            .hover =
+                {
+                    .bg = colorSpecFromRole(ColorRole::Primary, 0.28F),
+                    .border = shell::panel_surface::specularRimColor(std::min(1.0F, baseBorderAlpha + 0.16F)),
+                    .label = colorSpecFromRole(ColorRole::OnSurface),
+                },
+            .pressed =
+                {
+                    .bg = colorSpecFromRole(ColorRole::Primary, 0.34F),
+                    .border = shell::panel_surface::specularRimColor(std::min(1.0F, baseBorderAlpha + 0.20F)),
+                    .label = colorSpecFromRole(ColorRole::OnSurface),
+                },
+            .disabled =
+                {
+                    .bg = colorSpecFromRole(ColorRole::Primary, 0.10F),
+                    .border = clearColorSpec(),
+                    .label = scaleAlpha(colorSpecFromRole(ColorRole::OnSurfaceVariant), 0.5F),
+                },
+            .selected = std::nullopt,
+        };
+      }
+      return Button::ButtonPalette{
+          .borderWidth = 1.0F * scale,
+          .normal =
+              {
+                  .bg = clearColorSpec(),
+                  .border = clearColorSpec(),
+                  .label = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+              },
+          .hover =
+              {
+                  .bg = shell::panel_surface::glassHoverFill(gs.panelCardOpacity * 0.65F),
+                  .border = shell::panel_surface::specularRimColor(std::clamp(baseBorderAlpha * 0.65F, 0.08F, 0.22F)),
+                  .label = colorSpecFromRole(ColorRole::OnSurface),
+              },
+          .pressed =
+              {
+                  .bg = shell::panel_surface::glassHoverFill(gs.panelCardOpacity * 0.90F),
+                  .border = shell::panel_surface::specularRimColor(baseBorderAlpha),
+                  .label = colorSpecFromRole(ColorRole::OnSurface),
+              },
+          .disabled =
+              {
+                  .bg = clearColorSpec(),
+                  .border = clearColorSpec(),
+                  .label = scaleAlpha(colorSpecFromRole(ColorRole::OnSurfaceVariant), 0.5F),
+              },
+          .selected = std::nullopt,
+      };
+    }
+
+    Button::ButtonPalette makeGlassActionButtonPalette(float scale) {
+      const auto& gs = glassSettings();
+      const float baseBorderAlpha = std::clamp(gs.panelBorderOpacity, 0.12F, 0.36F);
+      return Button::ButtonPalette{
+          .borderWidth = 1.0F * scale,
+          .normal =
+              {
+                  .bg = shell::panel_surface::glassSubtleFill(gs.panelCardOpacity),
+                  .border = shell::panel_surface::specularRimColor(baseBorderAlpha),
+                  .label = colorSpecFromRole(ColorRole::OnSurface),
+              },
+          .hover =
+              {
+                  .bg = shell::panel_surface::glassHoverFill(gs.panelCardOpacity),
+                  .border = shell::panel_surface::specularRimColor(std::min(1.0F, baseBorderAlpha + 0.14F)),
+                  .label = colorSpecFromRole(ColorRole::OnSurface),
+              },
+          .pressed =
+              {
+                  .bg = colorSpecFromRole(ColorRole::Primary, 0.24F),
+                  .border = shell::panel_surface::specularRimColor(std::min(1.0F, baseBorderAlpha + 0.20F)),
+                  .label = colorSpecFromRole(ColorRole::OnSurface),
+              },
+          .disabled =
+              {
+                  .bg = clearColorSpec(),
+                  .border = clearColorSpec(),
+                  .label = scaleAlpha(colorSpecFromRole(ColorRole::OnSurfaceVariant), 0.5F),
+              },
+          .selected = std::nullopt,
+      };
+    }
+
+    // Primary sidebar nav style: top-level section rows with medium/semibold label typography.
     std::unique_ptr<Button> makePrimaryNavButton(
-        std::string_view glyph, std::string text, float scale, bool selected, std::function<void()> onClick
+        std::string_view glyph, std::string text, float scale, bool selected, bool glassMode,
+        std::function<void()> onClick
     ) {
       return ui::button({
           .text = std::move(text),
           .glyph = std::string(glyph),
-          .fontSize = Style::fontSizeCaption * scale,
+          .fontSize = kPrimaryNavFontSize * scale,
           .glyphSize = kPrimaryNavGlyphSize * scale,
           .contentAlign = ButtonContentAlign::Start,
           .variant = selected ? ButtonVariant::TabActive : ButtonVariant::Tab,
-          .minHeight = Style::controlHeightSm * scale,
-          .paddingV = Style::spaceXs * scale,
+          .customPalette = glassMode ? std::optional<Button::ButtonPalette>{makeGlassNavPalette(selected, scale)}
+                                     : std::nullopt,
+          .minHeight = kPrimaryNavMinHeight * scale,
+          .paddingV = kPrimaryNavPaddingV * scale,
           .paddingH = kPrimaryNavPaddingH * scale,
           .gap = kPrimaryNavGap * scale,
-          .styleRadius = Style::radiusMd,
+          .styleRadius = Style::radiusXl,
           .styleRadiusScale = scale,
           .onClick = std::move(onClick),
-          .configure = [](Button& button) {
-            makeButtonLabelBold(button);
+          .configure = [selected](Button& button) {
+            setButtonLabelWeight(button, selected ? FontWeight::SemiBold : FontWeight::Medium);
             button.setTabStop(false);
           },
       });
@@ -89,7 +193,8 @@ namespace settings {
 
     // Secondary sidebar nav style: indented compact rows for bars and monitors.
     std::unique_ptr<Button> makeSecondaryNavButton(
-        std::string_view glyph, std::string text, float scale, bool selected, std::function<void()> onClick
+        std::string_view glyph, std::string text, float scale, bool selected, bool glassMode,
+        std::function<void()> onClick
     ) {
       return ui::button({
           .text = std::move(text),
@@ -98,42 +203,52 @@ namespace settings {
           .glyphSize = Style::fontSizeCaption * scale,
           .contentAlign = ButtonContentAlign::Start,
           .variant = selected ? ButtonVariant::TabActive : ButtonVariant::Tab,
-          .minHeight = Style::controlHeightSm * scale,
+          .customPalette = glassMode ? std::optional<Button::ButtonPalette>{makeGlassNavPalette(selected, scale)}
+                                     : std::nullopt,
+          .minHeight = kSecondaryNavMinHeight * scale,
           .paddingTop = Style::spaceXs * scale,
           .paddingRight = Style::spaceMd * scale,
           .paddingBottom = Style::spaceXs * scale,
-          .paddingLeft = Style::spaceLg * scale,
-          .gap = Style::spaceXs * scale,
-          .styleRadius = Style::radiusMd,
+          .paddingLeft = (Style::spaceLg + Style::spaceSm) * scale,
+          .gap = Style::spaceSm * scale,
+          .styleRadius = Style::radiusXl,
           .styleRadiusScale = scale,
           .onClick = std::move(onClick),
-          .configure = [](Button& button) { button.setTabStop(false); },
+          .configure = [selected](Button& button) {
+            setButtonLabelWeight(button, selected ? FontWeight::SemiBold : FontWeight::Medium);
+            button.setTabStop(false);
+          },
       });
     }
 
-    std::unique_ptr<Button> makeCreateButton(std::string text, float scale, std::function<void()> onClick) {
+    std::unique_ptr<Button>
+    makeCreateButton(std::string text, float scale, bool glassMode, std::function<void()> onClick) {
       return ui::button({
           .text = std::move(text),
           .fontSize = Style::fontSizeCaption * scale,
           .variant = ButtonVariant::Default,
+          .customPalette =
+              glassMode ? std::optional<Button::ButtonPalette>{makeGlassActionButtonPalette(scale)} : std::nullopt,
           .minHeight = Style::controlHeightSm * scale,
           .paddingV = Style::spaceXs * scale,
-          .paddingH = Style::spaceSm * scale,
-          .styleRadius = Style::radiusSm,
+          .paddingH = Style::spaceMd * scale,
+          .styleRadius = Style::radiusXl,
           .styleRadiusScale = scale,
           .onClick = std::move(onClick),
       });
     }
 
-    std::unique_ptr<Button> makeCreateCancelButton(float scale, std::function<void()> onClick) {
+    std::unique_ptr<Button> makeCreateCancelButton(float scale, bool glassMode, std::function<void()> onClick) {
       return ui::button({
           .glyph = "close",
           .glyphSize = Style::fontSizeCaption * scale,
           .variant = ButtonVariant::Ghost,
+          .customPalette =
+              glassMode ? std::optional<Button::ButtonPalette>{makeGlassNavPalette(false, scale)} : std::nullopt,
           .minWidth = Style::controlHeightSm * scale,
           .minHeight = Style::controlHeightSm * scale,
           .padding = Style::spaceXs * scale,
-          .styleRadius = Style::radiusSm,
+          .styleRadius = Style::radiusXl,
           .styleRadiusScale = scale,
           .onClick = std::move(onClick),
       });
@@ -157,10 +272,11 @@ namespace settings {
     const auto requestRebuild = std::move(ctx.requestRebuild);
     const auto createBar = std::move(ctx.createBar);
     const auto openMonitorOverrideCreate = std::move(ctx.openMonitorOverrideCreate);
-    const auto openDockMonitorOverrideCreate = std::move(ctx.openDockMonitorOverrideCreate);
     const float scale = ctx.scale;
     const bool searchActive = ctx.globalSearchActive;
     const bool showActiveTab = !searchActive;
+    const bool glassMode =
+        cfg.shell.panel.transparencyMode == PanelTransparencyMode::Glass && cfg.shell.glass.settingsWindow;
 
     auto sidebarScroll = ui::scrollView({
         .state = &ctx.sidebarScrollState,
@@ -168,14 +284,28 @@ namespace settings {
         .scrollbarVisible = true,
         .viewportPaddingH = 0.0F,
         .viewportPaddingV = 0.0F,
-        .fill = ctx.config.shell.settingsWindowTranslucent ? clearColorSpec() : colorSpecFromRole(ColorRole::Surface),
+        .fill = glassMode
+            ? shell::panel_surface::glassSubtleFill(glassSettings().panelCardOpacity * 0.85F)
+            : (ctx.config.shell.settingsWindowTranslucent ? clearColorSpec() : colorSpecFromRole(ColorRole::Surface)),
         .styleRadius = Style::radiusXl,
         .styleRadiusScale = scale,
         .minWidth = kSidebarWidth * scale,
         .fillHeight = true,
         .width = kSidebarWidth * scale,
         .height = 0.0F,
-        .configure = [](ScrollView& scrollView) { scrollView.clearBorder(); },
+        .configure = [glassMode, scale](ScrollView& scrollView) {
+          if (glassMode) {
+            scrollView.setRadius(shell::panel_surface::cardCornerRadius(nullptr, scale));
+            const float rimWidth = shell::panel_surface::cardBorderWidth(nullptr, scale);
+            if (rimWidth > 0.0F && glassSettings().panelBorderOpacity > 0.0F) {
+              scrollView.setBorder(shell::panel_surface::cardBorderColor(), rimWidth);
+            } else {
+              scrollView.clearBorder();
+            }
+          } else {
+            scrollView.clearBorder();
+          }
+        },
     });
 
     auto sidebarNav = std::make_unique<RovingListNavHost>(RovingListNavController::Options{
@@ -192,9 +322,7 @@ namespace settings {
 
     for (const auto& section : ctx.sections) {
       const std::string sectionId(settingsSectionId(section));
-      const bool selected = showActiveTab
-          && sectionId == *selectedSection
-          && (section != SettingsSection::Dock || selectedMonitorOverride->empty());
+      const bool selected = showActiveTab && sectionId == *selectedSection;
       const auto onClick = [selectedSection, scroll, sectionId, searchActive, clearTransientState, clearSearchQuery,
                             requestRebuild, selectedMonitorOverride] {
         if (searchActive || *selectedSection != sectionId) {
@@ -209,69 +337,10 @@ namespace settings {
       addNavButton(
           *nav,
           makePrimaryNavButton(
-              sectionGlyph(section), i18n::tr(settingsSectionLabelKey(section)), scale, selected, onClick
+              sectionGlyph(section), i18n::tr(settingsSectionLabelKey(section)), scale, selected, glassMode, onClick
           ),
           onClick
       );
-
-      if (section != SettingsSection::Dock) {
-        continue;
-      }
-      for (const auto& override : cfg.dock.monitorOverrides) {
-        const bool overrideSelected =
-            showActiveTab && *selectedSection == "dock" && *selectedMonitorOverride == override.tableName;
-        const std::string tableName = override.tableName;
-        const std::string label = override.match;
-        const auto onMonitorClick = [selectedSection, selectedMonitorOverride, scroll, tableName, searchActive,
-                                     clearTransientState, clearSearchQuery, requestRebuild] {
-          if (searchActive || *selectedSection != "dock" || *selectedMonitorOverride != tableName) {
-            scroll->offset = 0.0F;
-          }
-          *selectedSection = "dock";
-          *selectedMonitorOverride = tableName;
-          clearSearchQuery();
-          clearTransientState();
-          requestRebuild();
-        };
-        addNavButton(
-            *nav,
-            makeSecondaryNavButton(
-                "device-desktop", i18n::tr("settings.entities.monitor-override.label", "name", label), scale,
-                overrideSelected, onMonitorClick
-            ),
-            onMonitorClick
-        );
-      }
-      if (*selectedSection == "dock") {
-        const auto onNewDockMonitorClick = [openDockMonitorOverrideCreate, clearTransientState] {
-          clearTransientState();
-          if (openDockMonitorOverrideCreate) {
-            openDockMonitorOverrideCreate();
-          }
-        };
-        addNavButton(
-            *nav,
-            ui::button({
-                .text = i18n::tr("settings.entities.monitor-override.new"),
-                .glyph = "add",
-                .fontSize = Style::fontSizeCaption * scale,
-                .glyphSize = Style::fontSizeCaption * scale,
-                .contentAlign = ButtonContentAlign::Start,
-                .variant = ButtonVariant::Ghost,
-                .minHeight = Style::controlHeightSm * scale,
-                .paddingTop = Style::spaceXs * scale,
-                .paddingRight = Style::spaceMd * scale,
-                .paddingBottom = Style::spaceXs * scale,
-                .paddingLeft = Style::spaceLg * scale,
-                .gap = Style::spaceXs * scale,
-                .styleRadius = Style::radiusMd,
-                .styleRadiusScale = scale,
-                .onClick = onNewDockMonitorClick,
-                .configure = [](Button& button) { button.setTabStop(false); },
-            }),
-            onNewDockMonitorClick
-        );
-      }
     }
 
     for (const auto& barName : ctx.availableBars) {
@@ -296,7 +365,7 @@ namespace settings {
           *nav,
           makePrimaryNavButton(
               sectionGlyph(SettingsSection::Bar), i18n::tr("settings.entities.bar.label", "name", barName), scale,
-              barSelected, onBarClick
+              barSelected, glassMode, onBarClick
           ),
           onBarClick
       );
@@ -331,7 +400,7 @@ namespace settings {
             *nav,
             makeSecondaryNavButton(
                 "device-desktop", i18n::tr("settings.entities.monitor-override.label", "name", ovr.match), scale,
-                ovrSelected, onMonitorClick
+                ovrSelected, glassMode, onMonitorClick
             ),
             onMonitorClick
         );
@@ -358,16 +427,22 @@ namespace settings {
               .glyphSize = Style::fontSizeCaption * scale,
               .contentAlign = ButtonContentAlign::Start,
               .variant = ButtonVariant::Ghost,
-              .minHeight = Style::controlHeightSm * scale,
+              .customPalette =
+                  glassMode ? std::optional<Button::ButtonPalette>{makeGlassNavPalette(false, scale)} : std::nullopt,
+              .minHeight = kSecondaryNavMinHeight * scale,
               .paddingTop = Style::spaceXs * scale,
               .paddingRight = Style::spaceMd * scale,
               .paddingBottom = Style::spaceXs * scale,
-              .paddingLeft = Style::spaceLg * scale,
-              .gap = Style::spaceXs * scale,
-              .styleRadius = Style::radiusMd,
+              .paddingLeft = (Style::spaceLg + Style::spaceSm) * scale,
+              .gap = Style::spaceSm * scale,
+              .styleRadius = Style::radiusXl,
               .styleRadiusScale = scale,
               .onClick = onNewMonitorClick,
-              .configure = [](Button& button) { button.setTabStop(false); },
+              .configure =
+                  [](Button& button) {
+                    setButtonLabelWeight(button, FontWeight::Medium);
+                    button.setTabStop(false);
+                  },
           }),
           onNewMonitorClick
       );
@@ -384,20 +459,22 @@ namespace settings {
         ui::button({
             .text = i18n::tr("settings.entities.bar.new"),
             .glyph = "add",
-            .fontSize = Style::fontSizeCaption * scale,
+            .fontSize = kPrimaryNavFontSize * scale,
             .glyphSize = kPrimaryNavGlyphSize * scale,
             .contentAlign = ButtonContentAlign::Start,
             .variant = ButtonVariant::Ghost,
-            .minHeight = Style::controlHeightSm * scale,
-            .paddingV = Style::spaceXs * scale,
+            .customPalette =
+                glassMode ? std::optional<Button::ButtonPalette>{makeGlassNavPalette(false, scale)} : std::nullopt,
+            .minHeight = kPrimaryNavMinHeight * scale,
+            .paddingV = kPrimaryNavPaddingV * scale,
             .paddingH = kPrimaryNavPaddingH * scale,
             .gap = kPrimaryNavGap * scale,
-            .styleRadius = Style::radiusMd,
+            .styleRadius = Style::radiusXl,
             .styleRadiusScale = scale,
             .onClick = onNewBarClick,
             .configure =
                 [](Button& button) {
-                  makeButtonLabelBold(button);
+                  setButtonLabelWeight(button, FontWeight::Medium);
                   button.setTabStop(false);
                 },
         }),
@@ -408,7 +485,7 @@ namespace settings {
       auto createPanel = ui::column({
           .align = FlexAlign::Stretch,
           .gap = Style::spaceXs * scale,
-          .configure = [scale](Flex& panel) { panel.setPadding(0.0F, Style::spaceXs * scale); },
+          .configure = [scale](Flex& panel) { panel.setPadding(Style::spaceXs * scale, Style::spaceXs * scale); },
       });
 
       Input* inputPtr = nullptr;
@@ -418,9 +495,11 @@ namespace settings {
           .placeholder = i18n::tr("settings.entities.bar.id-placeholder"),
           .fontSize = Style::fontSizeCaption * scale,
           .controlHeight = Style::controlHeightSm * scale,
-          .horizontalPadding = Style::spaceXs * scale,
+          .horizontalPadding = Style::spaceSm * scale,
+          .surfaceOpacity = glassMode ? std::optional<float>{0.55F} : std::nullopt,
           .width = 120.0F * scale,
           .height = Style::controlHeightSm * scale,
+          .configure = [scale](Input& field) { field.setFrameRadius(10.0F * scale); },
       });
 
       auto doCreate = [existingBarNames, createBar, inputPtr](const std::string& rawName) {
@@ -447,10 +526,10 @@ namespace settings {
                   .gap = Style::spaceXs * scale,
               },
               makeCreateButton(
-                  i18n::tr("settings.entities.bar.create"), scale,
+                  i18n::tr("settings.entities.bar.create"), scale, glassMode,
                   [doCreate, inputPtr] mutable { doCreate(inputPtr->value()); }
               ),
-              makeCreateCancelButton(scale, [creatingBarName, requestRebuild] {
+              makeCreateCancelButton(scale, glassMode, [creatingBarName, requestRebuild] {
                 creatingBarName->clear();
                 requestRebuild();
               })

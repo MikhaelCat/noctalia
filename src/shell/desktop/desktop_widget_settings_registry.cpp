@@ -190,13 +190,13 @@ namespace desktop_settings {
     auto bgColor = colorSpec("background_color", "surface");
     bgColor.visibleWhen = backgroundOn;
 
-    auto bgRadius = intSpec("background_radius", 12.0, 0.0, 32.0, 1.0);
+    auto bgRadius = intSpec("background_radius", 20.0, 0.0, 32.0, 1.0);
     bgRadius.visibleWhen = backgroundOn;
 
-    auto bgPadding = intSpec("background_padding", 10.0, 0.0, 32.0, 1.0);
+    auto bgPadding = intSpec("background_padding", 16.0, 0.0, 32.0, 1.0);
     bgPadding.visibleWhen = backgroundOn;
 
-    auto bgOpacity = doubleSpec("background_opacity", 0.8, 0.0, 1.0, 0.01);
+    auto bgOpacity = doubleSpec("background_opacity", 0.42, 0.0, 1.0, 0.01);
     bgOpacity.visibleWhen = backgroundOn;
 
     return {

@@ -61,138 +61,6 @@ namespace settings::registry {
         "floating detached panel layer shell z-order input method popup fullscreen"
     ));
     entries.push_back(makeEntry(
-        SettingsSection::Panels, "effects", tr("settings.schema.panels.transparency-mode.label"),
-        tr("settings.schema.panels.transparency-mode.description"), {"shell", "panel", "transparency_mode"},
-        asSegmented(enumSelect(kPanelTransparencyModes, cfg.shell.panel.transparencyMode)),
-        "glass alpha transparency translucent opacity cards blur"
-    ));
-    {
-      const bool ru = i18n::Service::instance().language() == "ru";
-      const auto loc = [ru](std::string_view ruText, std::string_view enText) {
-        return std::string(ru ? ruText : enText);
-      };
-      constexpr noctalia::config::schema::Range<float> kGlassScaleRange{0.0F, 2.0F, 0.05F};
-      constexpr noctalia::config::schema::Range<float> kGlassBevelRange{0.25F, 2.0F, 0.05F};
-      entries.push_back(makeEntry(
-          SettingsSection::Panels, "effects", loc("Интенсивность Liquid Glass", "Liquid Glass Strength"),
-          loc("Общая сила оптического объёма, эффекта Френеля и глубины стекла",
-              "Overall optical volume, Fresnel reflection and glass depth intensity"),
-          {"shell", "glass", "strength"}, sliderFor(cfg.shell.glass.strength, kGlassScaleRange, false),
-          "liquid glass strength fresnel volume apple ios"
-      ));
-      entries.push_back(makeEntry(
-          SettingsSection::Panels, "effects", loc("Тонировка стекла (Tint)", "Liquid Glass Tint"),
-          loc("Плотность адаптивной подложки под стеклом для читаемости текста",
-              "Adaptive tint density behind clear glass for text legibility"),
-          {"shell", "glass", "tint"}, sliderFor(cfg.shell.glass.tint, noctalia::config::schema::kUnitRange, true),
-          "liquid glass tint opacity dim contrast legibility"
-      ));
-      entries.push_back(makeEntry(
-          SettingsSection::Panels, "effects", loc("Преломление линзы (Refraction)", "Lens Refraction"),
-          loc("Сила краевого преломления и внутренней каустики по периметру стекла",
-              "Edge meniscus refraction and internal caustic concentration strength"),
-          {"shell", "glass", "refraction"}, sliderFor(cfg.shell.glass.refraction, kGlassScaleRange, false),
-          "liquid glass refraction lens meniscus caustic"
-      ));
-      entries.push_back(makeEntry(
-          SettingsSection::Panels, "effects", loc("Толщина фаски (Bevel)", "Lens Bevel Thickness"),
-          loc("Ширина выпуклой оптической фаски по краям стеклянных поверхностей",
-              "Width of the convex optical meniscus bevel along glass edges"),
-          {"shell", "glass", "bevel"}, sliderFor(cfg.shell.glass.bevel, kGlassBevelRange, false),
-          "liquid glass bevel thickness curvature edge"
-      ));
-      entries.push_back(makeEntry(
-          SettingsSection::Panels, "effects", loc("Хроматическая дисперсия", "Chromatic Dispersion"),
-          loc("Спектральное расщепление света (RGB) на скользящих гранях линзы",
-              "Three-wavelength RGB spectral dispersion along grazing lens edges"),
-          {"shell", "glass", "dispersion"}, sliderFor(cfg.shell.glass.dispersion, kGlassScaleRange, false),
-          "liquid glass chromatic aberration dispersion prism rgb"
-      ));
-      entries.push_back(makeEntry(
-          SettingsSection::Panels, "effects", loc("Зеркальные блики (Specular)", "Specular Rim Highlights"),
-          loc("Яркость направленного зеркального блика и контротражения на кромке",
-              "Intensity of directional Blinn-Phong specular rim and counter-reflection"),
-          {"shell", "glass", "specular"}, sliderFor(cfg.shell.glass.specular, kGlassScaleRange, false),
-          "liquid glass specular highlight rim sheen"
-      ));
-      entries.push_back(makeEntry(
-          SettingsSection::Panels, "effects", loc("Адаптивный контраст стекла", "Adaptive Glass Contrast"),
-          loc("Автоматическая подстройка контуров и читаемости под светлую и тёмную тему",
-              "Automatically adapt glass rim polarity and contrast for light and dark themes"),
-          {"shell", "glass", "adaptive_contrast"}, ToggleSetting{cfg.shell.glass.adaptiveContrast},
-          "liquid glass adaptive contrast light dark theme legibility"
-      ));
-      entries.push_back(makeEntry(
-          SettingsSection::Panels, "effects", loc("Жидкое стекло на меню и подсказках", "Liquid Glass on Menus & Tooltips"),
-          loc("Применять преломляющее стекло ко всем контекстным меню, спискам и тултипам",
-              "Apply refractive Liquid Glass to context menus, dropdowns, tray menus and tooltips"),
-          {"shell", "glass", "popups"}, ToggleSetting{cfg.shell.glass.popups},
-          "liquid glass popups context menu dropdown tooltip tray"
-      ));
-      entries.push_back(makeEntry(
-          SettingsSection::Panels, "effects", loc("Жидкое стекло окна Настроек", "Liquid Glass Settings Window"),
-          loc("Применять преломляющее жидкое стекло к окну Настроек",
-              "Apply refractive Liquid Glass to the Settings window"),
-          {"shell", "glass", "settings_window"}, ToggleSetting{cfg.shell.glass.settingsWindow},
-          "liquid glass settings window translucent"
-      ));
-      entries.push_back(makeEntry(
-          SettingsSection::Panels, "effects", loc("Жидкое стекло на доке", "Liquid Glass on Dock"),
-          loc("Применять прозрачное стекло к панели дока в режиме Liquid Glass",
-              "Apply clear Liquid Glass opacity to the dock when Glass mode is active"),
-          {"shell", "glass", "dock"}, ToggleSetting{cfg.shell.glass.dock},
-          "liquid glass dock transparency translucent"
-      ));
-      entries.push_back(makeEntry(
-          SettingsSection::Panels, "effects", loc("Жидкое стекло уведомлений", "Liquid Glass on Notifications"),
-          loc("Применять прозрачное стекло к всплывающим уведомлениям",
-              "Apply clear Liquid Glass opacity to notification toasts"),
-          {"shell", "glass", "notifications"}, ToggleSetting{cfg.shell.glass.notifications},
-          "liquid glass notifications toast transparency translucent"
-      ));
-      entries.push_back(makeEntry(
-          SettingsSection::Panels, "effects", loc("Жидкое стекло OSD", "Liquid Glass on OSD"),
-          loc("Применять прозрачное стекло к индикаторам громкости и яркости (OSD)",
-              "Apply clear Liquid Glass opacity to OSD overlays"),
-          {"shell", "glass", "osd"}, ToggleSetting{cfg.shell.glass.osd},
-          "liquid glass osd volume brightness transparency translucent"
-      ));
-      constexpr noctalia::config::schema::Range<float> kGlassIslandBorderWidthRange{0.0F, 6.0F, 0.05F};
-      constexpr noctalia::config::schema::Range<float> kGlassIslandRadiusRange{0.0F, 36.0F, 1.0F};
-      entries.push_back(makeEntry(
-          SettingsSection::Panels, "effects", loc("Прозрачность островков бара", "Bar Glass Island Opacity"),
-          loc("Плотность заливки плавающих стеклянных островков верхнего/нижнего бара",
-              "Fill opacity of floating glass islands when bar background is transparent"),
-          {"shell", "glass", "island_opacity"},
-          sliderFor(cfg.shell.glass.islandOpacity, noctalia::config::schema::kUnitRange, true),
-          "bar glass island opacity transparency alpha frosted"
-      ));
-      entries.push_back(makeEntry(
-          SettingsSection::Panels, "effects", loc("Яркость рамки островков бара", "Bar Island Border Opacity"),
-          loc("Прозрачность контурной обводки стеклянных островков бара",
-              "Border opacity of floating glass islands on the bar"),
-          {"shell", "glass", "island_border_opacity"},
-          sliderFor(cfg.shell.glass.islandBorderOpacity, noctalia::config::schema::kUnitRange, true),
-          "bar glass island border opacity outline rim"
-      ));
-      entries.push_back(makeEntry(
-          SettingsSection::Panels, "effects", loc("Толщина рамки островков бара", "Bar Island Border Width"),
-          loc("Ширина контурной обводки стеклянных островков бара в пикселях",
-              "Border stroke width of floating glass islands on the bar in pixels"),
-          {"shell", "glass", "island_border_width"},
-          sliderFor(cfg.shell.glass.islandBorderWidth, kGlassIslandBorderWidthRange, false),
-          "bar glass island border width thickness"
-      ));
-      entries.push_back(makeEntry(
-          SettingsSection::Panels, "effects", loc("Скругление островков бара", "Bar Island Corner Radius"),
-          loc("Радиус скругления углов стеклянных островков бара",
-              "Corner radius of floating glass islands on the bar"),
-          {"shell", "glass", "island_radius"},
-          sliderFor(cfg.shell.glass.islandRadius, kGlassIslandRadiusRange, false),
-          "bar glass island corner radius pill round"
-      ));
-    }
-    entries.push_back(makeEntry(
         SettingsSection::Panels, "effects", tr("settings.schema.panels.borders.label"),
         tr("settings.schema.panels.borders.description"), {"shell", "panel", "borders"},
         ToggleSetting{cfg.shell.panel.borders}, "outline border shell edge"
@@ -278,6 +146,52 @@ namespace settings::registry {
         SettingsSection::Panels, "wallpaper", "wallpaper", "settings.schema.panels.open-near-click-wallpaper.label",
         "settings.schema.panels.open-near-click-wallpaper.description", cfg.shell.panel.openNearClickWallpaper,
         &ShellConfig::PanelConfig::wallpaperPlacement, &ShellConfig::PanelConfig::wallpaperPosition
+    ));
+    entries.push_back(makeEntry(
+        SettingsSection::Panels, "session-panel", tr("settings.schema.panels.placement-session.label"),
+        tr("settings.schema.panels.placement-session.description"), {"shell", "panel", "session_placement"},
+        asSegmented(enumSelect(kPanelPlacements, cfg.shell.panel.sessionPlacement)),
+        "attached floating bar panel power menu position"
+    ));
+    entries.push_back(panelPositionEntry(
+        SettingsSection::Panels, "session-panel", "session", "settings.schema.panels.position-session.label",
+        "settings.schema.panels.position-session.description", cfg.shell.panel.sessionPosition
+    ));
+    entries.push_back(panelOpenNearClickEntry(
+        SettingsSection::Panels, "session-panel", "session", "settings.schema.panels.open-near-click-session.label",
+        "settings.schema.panels.open-near-click-session.description", cfg.shell.panel.openNearClickSession,
+        &ShellConfig::PanelConfig::sessionPlacement, &ShellConfig::PanelConfig::sessionPosition
+    ));
+    entries.push_back(makeEntry(
+        SettingsSection::Panels, "session-panel", tr("settings.schema.power.session-grid.label"),
+        tr("settings.schema.power.session-grid.description"), {"shell", "session", "grid"},
+        ToggleSetting{.checked = cfg.shell.session.grid}, "session panel grid layout rows columns"
+    ));
+    {
+      auto e = makeEntry(
+          SettingsSection::Panels, "session-panel", tr("settings.schema.power.session-grid-columns.label"),
+          tr("settings.schema.power.session-grid-columns.description"), {"shell", "session", "grid_columns"},
+          StepperSetting{
+              .value = static_cast<int>(cfg.shell.session.gridColumns),
+              .minValue = static_cast<int>(noctalia::config::schema::kSessionGridColumnsRange.min.value()),
+              .maxValue = static_cast<int>(noctalia::config::schema::kSessionGridColumnsRange.max.value()),
+              .step = static_cast<int>(noctalia::config::schema::kSessionGridColumnsRange.step.value()),
+          },
+          "session panel grid columns per row"
+      );
+      e.visibleWhen = [](const Config& c) { return c.shell.session.grid; };
+      entries.push_back(std::move(e));
+    }
+    entries.push_back(makeEntry(
+        SettingsSection::Panels, "session-panel", tr("settings.schema.power.session-show-shortcuts.label"),
+        tr("settings.schema.power.session-show-shortcuts.description"), {"shell", "session", "show_shortcuts"},
+        ToggleSetting{.checked = cfg.shell.session.showShortcuts}, "session panel show shortcuts"
+    ));
+    entries.push_back(makeEntry(
+        SettingsSection::Panels, "session-panel", tr("settings.schema.power.session-actions.label"),
+        tr("settings.schema.power.session-actions.description"), {"shell", "session", "actions"},
+        SessionPanelActionsSetting{.items = cfg.shell.session.actions},
+        "session panel power menu logout reboot shutdown lock command actions order"
     ));
   }
 

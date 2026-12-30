@@ -352,6 +352,7 @@ void PersistentPanelHost::buildScene(Instance& instance, std::uint32_t width, st
   if (hasDecoration) {
     auto bg = ui::box({});
     bg->setPanelStyle(m_config->config().shell.panel.borders);
+    bg->setRadius(shell::panel_surface::cornerRadius(m_config, instance.panel->contentScale()));
     bg->setFill(colorSpecFromRole(ColorRole::Surface, backgroundOpacity));
     if (m_config->config().shell.panel.borders) {
       bg->setBorder(
@@ -435,7 +436,7 @@ void PersistentPanelHost::layoutScene(Instance& instance, std::uint32_t width, s
     );
     instance.shadowNode->setSize(panelW, panelH);
     if (panelShadow) {
-      const float radius = Style::scaledRadiusXl(instance.panel->contentScale());
+      const float radius = shell::panel_surface::cornerRadius(m_config, instance.panel->contentScale());
       instance.shadowNode->setStyle(
           surface_shadow::style(
               shadowConfig, shell::panel_surface::backgroundOpacity(m_config),
@@ -641,6 +642,7 @@ void PersistentPanelHost::onConfigReloaded() {
     instance->panel->setPanelCardOpacity(shell::panel_surface::cardOpacity(m_config, backgroundOpacity));
     if (instance->bgNode != nullptr) {
       instance->bgNode->setPanelStyle(m_config->config().shell.panel.borders);
+      instance->bgNode->setRadius(shell::panel_surface::cornerRadius(m_config, instance->panel->contentScale()));
       instance->bgNode->setFill(colorSpecFromRole(ColorRole::Surface, backgroundOpacity));
       if (m_config->config().shell.panel.borders) {
         instance->bgNode->setBorder(

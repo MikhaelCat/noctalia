@@ -17,6 +17,7 @@
 #include "idle/idle_manager.h"
 #include "net/url_open.h"
 #include "render/core/async_texture_cache.h"
+#include "render/core/glass_settings.h"
 #include "render/render_context.h"
 #include "render/text/font_weight_catalog.h"
 #include "scripting/plugin_registry.h"
@@ -167,11 +168,25 @@ namespace {
     }
   }
 
+  std::unordered_map<const SettingsWindow*, GlassSettingsListenerId>& glassSettingsListenerIds() {
+    static std::unordered_map<const SettingsWindow*, GlassSettingsListenerId> ids;
+    return ids;
+  }
+
+  void unregisterGlassSettingsListener(const SettingsWindow* window) {
+    auto& ids = glassSettingsListenerIds();
+    if (const auto it = ids.find(window); it != ids.end()) {
+      removeGlassSettingsListener(it->second);
+      ids.erase(it);
+    }
+  }
+
 } // namespace
 
 SettingsWindow::SettingsWindow() = default;
 
 SettingsWindow::~SettingsWindow() {
+  unregisterGlassSettingsListener(this);
   setCalendarService(nullptr);
   destroyWindow();
 }
@@ -213,6 +228,23 @@ void SettingsWindow::initialize(
   m_upower = upower;
   m_accounts = accounts;
   m_showAdvanced = m_config != nullptr ? m_config->config().shell.settingsShowAdvanced : false;
+  unregisterGlassSettingsListener(this);
+  glassSettingsListenerIds()[this] = addGlassSettingsListener([this] {
+    if (!isOpen()) {
+      return;
+    }
+    if (m_panelBackground != nullptr) {
+      const auto& gs = glassSettings();
+      const bool glassSettingsWin = gs.glassModeActive && gs.settingsWindow;
+      const bool translucent = m_config != nullptr && m_config->config().shell.settingsWindowTranslucent;
+      const float bgOpacity = glassSettingsWin
+          ? std::clamp(glassTintOpacity() + 0.12F, 0.22F, 0.62F)
+          : (translucent ? 0.8F : 1.0F);
+      m_panelBackground->setFill(colorSpecFromRole(ColorRole::Surface, bgOpacity));
+      m_panelBackground->setSkipGlass(!glassSettingsWin);
+    }
+    requestRedraw();
+  });
   m_modalHost.initialize(
       m_inputDispatcher,
       [this] {
