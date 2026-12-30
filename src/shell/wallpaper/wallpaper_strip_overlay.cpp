@@ -21,6 +21,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <thread>
 #include <unistd.h>
@@ -81,25 +82,32 @@ namespace {
     return ext == ".mp4" || ext == ".webm" || ext == ".mkv" || ext == ".mov" || ext == ".avi";
   }
 
-  std::string fnv1aThumbFilename(const std::string& path) {
+  std::string fnv1aThumbFilename(const std::string& path, std::uint64_t salt = 0) {
     std::uint64_t h = 0xcbf29ce484222325ULL;
     for (char ch : path) {
       const auto c = static_cast<unsigned char>(ch);
       h ^= static_cast<std::uint64_t>(c);
       h *= 0x100000001b3ULL;
     }
+    h ^= salt;
+    h *= 0x100000001b3ULL;
     std::array<char, 32> buf{};
     std::snprintf(buf.data(), buf.size(), "fnv_%016llx.jpg", static_cast<unsigned long long>(h));
     return std::string(buf.data());
   }
 
-  std::filesystem::path thumbCacheDir() {
+  const std::filesystem::path& thumbCacheDir() {
+    static const std::filesystem::path dir = [] {
     const char* xdgCache = std::getenv("XDG_CACHE_HOME");
     if (xdgCache != nullptr && *xdgCache != '\0') {
       return std::filesystem::path(xdgCache) / "noctalia" / "thumbs";
     }
     const char* home = std::getenv("HOME");
     return std::filesystem::path(home != nullptr ? home : "/tmp") / ".cache" / "noctalia" / "thumbs";
+    }();
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    return dir;
   }
 
   bool runFfmpegThumbnailer(const std::string& videoPath, const std::string& outThumbPath) {
@@ -238,6 +246,8 @@ void WallpaperStripOverlay::thumbWorkerLoop() {
       }
       if (ok) {
         onThumbGenerated(videoPath, thumbPath);
+      } else {
+        m_thumbFailed.insert(videoPath);
       }
     });
   }
@@ -245,12 +255,31 @@ void WallpaperStripOverlay::thumbWorkerLoop() {
 
 std::string WallpaperStripOverlay::resolveOrQueueThumb(const std::string& path, bool& outReady, bool highPriority) {
   std::error_code ec;
-  const std::filesystem::path dir = thumbCacheDir();
-  std::filesystem::create_directories(dir, ec);
-  const std::filesystem::path thumb = dir / fnv1aThumbFilename(path);
-  if (std::filesystem::exists(thumb, ec) && std::filesystem::file_size(thumb, ec) > 0) {
-    outReady = true;
-    return thumb.string();
+  std::string thumbStr;
+  if (const auto it = m_thumbPathCache.find(path); it != m_thumbPathCache.end()) {
+    thumbStr = it->second;
+  } else {
+    struct stat st{};
+    if (::stat(path.c_str(), &st) != 0) {
+      outReady = false;
+      return {};
+    }
+    const std::uint64_t salt = static_cast<std::uint64_t>(st.st_mtim.tv_sec) * 1000003ULL ^
+                               static_cast<std::uint64_t>(st.st_size);
+    thumbStr = (thumbCacheDir() / fnv1aThumbFilename(path, salt)).string();
+    m_thumbPathCache.emplace(path, thumbStr);
+  }
+  {
+    struct stat tst{};
+    if (::stat(thumbStr.c_str(), &tst) == 0 && tst.st_size > 0) {
+      outReady = true;
+      return thumbStr;
+    }
+  }
+  const std::filesystem::path thumb(thumbStr);
+  if (m_thumbFailed.contains(path)) {
+    outReady = !isVideoFile(path);
+    return outReady ? path : std::string{};
   }
 
   // Queue 420px JPEG thumbnail generation for both videos and large images so
@@ -259,7 +288,7 @@ std::string WallpaperStripOverlay::resolveOrQueueThumb(const std::string& path, 
   {
     std::lock_guard<std::mutex> lock(m_thumbMutex);
     if (m_pendingThumbs.insert(path).second) {
-      ThumbJob job{.videoPath = path, .thumbPath = thumb.string()};
+      ThumbJob job{.videoPath = path, .thumbPath = thumb.string(), .background = !highPriority};
       if (highPriority) {
         m_thumbQueue.push_front(std::move(job));
       } else {
@@ -319,6 +348,19 @@ void WallpaperStripOverlay::prewarmLookahead(int centerV) {
     return;
   }
   m_lastPrewarmCenter = centerV;
+  {
+    // Drop queued (not yet running) foreground jobs from the previous position; they get re-queued
+    // below if still near the new center. Background prefill jobs are kept.
+    std::lock_guard<std::mutex> lock(m_thumbMutex);
+    for (auto it = m_thumbQueue.begin(); it != m_thumbQueue.end();) {
+      if (!it->background) {
+        m_pendingThumbs.erase(it->videoPath);
+        it = m_thumbQueue.erase(it);
+      } else {
+        ++it;
+      }
+    }
+  }
   AsyncTextureCache* cache = m_renderer->asyncTextureCache();
   if (cache == nullptr) {
     return;

@@ -18,7 +18,7 @@ namespace settings {
 
     Button::ButtonPalette makeSheetActionPalette(float scale, bool destructive) {
       const auto& gs = glassSettings();
-      const float rimAlpha = std::clamp(gs.panelBorderOpacity, 0.12F, 0.34F);
+      const float rimAlpha = std::clamp(gs.panelBorderOpacity, 0.12F, 0.34F) * 0.9F;
       if (destructive) {
         return Button::ButtonPalette{
             .borderWidth = 1.0F * scale,
@@ -53,13 +53,13 @@ namespace settings {
           .borderWidth = 1.0F * scale,
           .normal =
               {
-                  .bg = shell::panel_surface::glassSubtleFill(gs.panelCardOpacity),
+                  .bg = shell::panel_surface::isLightGlassTheme() ? shell::panel_surface::glassSubtleFill(gs.panelCardOpacity) : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.06F}),
                   .border = shell::panel_surface::specularRimColor(rimAlpha),
                   .label = colorSpecFromRole(ColorRole::OnSurface),
               },
           .hover =
               {
-                  .bg = shell::panel_surface::glassHoverFill(gs.panelCardOpacity),
+                  .bg = shell::panel_surface::isLightGlassTheme() ? shell::panel_surface::glassHoverFill(gs.panelCardOpacity) : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.13F}),
                   .border = shell::panel_surface::specularRimColor(std::min(1.0F, rimAlpha + 0.14F)),
                   .label = colorSpecFromRole(ColorRole::OnSurface),
               },

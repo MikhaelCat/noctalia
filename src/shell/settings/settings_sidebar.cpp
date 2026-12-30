@@ -21,7 +21,7 @@
 namespace settings {
   namespace {
 
-    constexpr float kSidebarWidth = 220.0F;
+    constexpr float kSidebarWidth = 236.0F;
     constexpr float kSidebarPadding = 10.0F;
     constexpr float kSidebarGap = 4.0F;
     constexpr float kPrimaryNavGlyphSize = 16.0F;
@@ -31,6 +31,32 @@ namespace settings {
     constexpr float kPrimaryNavMinHeight = 36.0F;
     constexpr float kSecondaryNavMinHeight = 32.0F;
     constexpr float kPrimaryNavFontSize = 13.5F;
+    constexpr float kNavBadgeSize = 26.0F;
+    constexpr float kNavBadgeRadius = 7.0F;
+
+    Color rgb8(int r, int g, int b) {
+      return Color{static_cast<float>(r) / 255.0F, static_cast<float>(g) / 255.0F, static_cast<float>(b) / 255.0F, 1.0F};
+    }
+
+    Color sectionTint(std::string_view id) {
+      if (id == "appearance") return rgb8(99, 102, 241);
+      if (id == "wallpaper") return rgb8(14, 165, 233);
+      if (id == "lock-screen") return rgb8(245, 158, 11);
+      if (id == "panels") return rgb8(20, 184, 166);
+      if (id == "launcher") return rgb8(6, 182, 212);
+      if (id == "control-center") return rgb8(168, 85, 247);
+      if (id == "notifications") return rgb8(244, 85, 82);
+      if (id == "osd") return rgb8(16, 185, 129);
+      if (id == "screenshot") return rgb8(249, 115, 22);
+      if (id == "shell") return rgb8(59, 130, 246);
+      if (id == "system") return rgb8(71, 105, 128);
+      if (id == "services") return rgb8(34, 197, 94);
+      if (id == "location") return rgb8(37, 140, 235);
+      if (id == "calendar") return rgb8(244, 63, 112);
+      if (id == "plugins") return rgb8(139, 92, 246);
+      if (id == "bar") return rgb8(79, 70, 229);
+      return rgb8(100, 116, 139);
+    }
 
     void addNavButton(RovingListNavHost& nav, std::unique_ptr<Button> button, std::function<void()> onClick) {
       Button* raw = button.get();
@@ -75,13 +101,13 @@ namespace settings {
             .borderWidth = 1.0F * scale,
             .normal =
                 {
-                    .bg = colorSpecFromRole(ColorRole::Primary, 0.22F),
-                    .border = shell::panel_surface::specularRimColor(std::min(1.0F, baseBorderAlpha + 0.08F)),
+                    .bg = fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.12F}),
+                    .border = shell::panel_surface::specularRimColor(std::min(1.0F, baseBorderAlpha + 0.12F)),
                     .label = colorSpecFromRole(ColorRole::OnSurface),
                 },
             .hover =
                 {
-                    .bg = colorSpecFromRole(ColorRole::Primary, 0.28F),
+                    .bg = fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.15F}),
                     .border = shell::panel_surface::specularRimColor(std::min(1.0F, baseBorderAlpha + 0.16F)),
                     .label = colorSpecFromRole(ColorRole::OnSurface),
                 },
@@ -110,8 +136,8 @@ namespace settings {
               },
           .hover =
               {
-                  .bg = shell::panel_surface::glassHoverFill(gs.panelCardOpacity * 0.65F),
-                  .border = shell::panel_surface::specularRimColor(std::clamp(baseBorderAlpha * 0.65F, 0.08F, 0.22F)),
+                  .bg = fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.07F}),
+                  .border = clearColorSpec(),
                   .label = colorSpecFromRole(ColorRole::OnSurface),
               },
           .pressed =
@@ -166,8 +192,10 @@ namespace settings {
     // Primary sidebar nav style: top-level section rows with medium/semibold label typography.
     std::unique_ptr<Button> makePrimaryNavButton(
         std::string_view glyph, std::string text, float scale, bool selected, bool glassMode,
-        std::function<void()> onClick
+        std::function<void()> onClick, std::string_view tintId = {}
     ) {
+      const bool badge = !tintId.empty();
+      const Color tint = sectionTint(tintId);
       return ui::button({
           .text = std::move(text),
           .glyph = std::string(glyph),
@@ -178,15 +206,21 @@ namespace settings {
           .customPalette = glassMode ? std::optional<Button::ButtonPalette>{makeGlassNavPalette(selected, scale)}
                                      : std::nullopt,
           .minHeight = kPrimaryNavMinHeight * scale,
-          .paddingV = kPrimaryNavPaddingV * scale,
-          .paddingH = kPrimaryNavPaddingH * scale,
-          .gap = kPrimaryNavGap * scale,
+          .paddingTop = kPrimaryNavPaddingV * scale,
+          .paddingRight = kPrimaryNavPaddingH * scale,
+          .paddingBottom = kPrimaryNavPaddingV * scale,
+          .paddingLeft = (badge ? kPrimaryNavPaddingH + (kNavBadgeSize - kPrimaryNavGlyphSize) * 0.5F - 2.0F
+                                : kPrimaryNavPaddingH) * scale,
+          .gap = (badge ? kPrimaryNavGap + (kNavBadgeSize - kPrimaryNavGlyphSize) * 0.5F + 2.0F : kPrimaryNavGap) * scale,
           .styleRadius = Style::radiusXl,
           .styleRadiusScale = scale,
           .onClick = std::move(onClick),
-          .configure = [selected](Button& button) {
-            setButtonLabelWeight(button, selected ? FontWeight::SemiBold : FontWeight::Medium);
+          .configure = [selected, badge, tint, scale](Button& button) {
+            setButtonLabelWeight(button, selected ? FontWeight::Bold : FontWeight::Medium);
             button.setTabStop(false);
+            if (badge) {
+              button.setGlyphBadge(tint, Color{1.0F, 1.0F, 1.0F, 1.0F}, kNavBadgeSize * scale, kNavBadgeRadius * scale);
+            }
           },
       });
     }
@@ -285,7 +319,7 @@ namespace settings {
         .viewportPaddingH = 0.0F,
         .viewportPaddingV = 0.0F,
         .fill = glassMode
-            ? shell::panel_surface::glassSubtleFill(glassSettings().panelCardOpacity * 0.85F)
+            ? fixedColorSpec(Color{8.0F / 255.0F, 10.0F / 255.0F, 16.0F / 255.0F, 0.72F})
             : (ctx.config.shell.settingsWindowTranslucent ? clearColorSpec() : colorSpecFromRole(ColorRole::Surface)),
         .styleRadius = Style::radiusXl,
         .styleRadiusScale = scale,
@@ -337,7 +371,7 @@ namespace settings {
       addNavButton(
           *nav,
           makePrimaryNavButton(
-              sectionGlyph(section), i18n::tr(settingsSectionLabelKey(section)), scale, selected, glassMode, onClick
+              sectionGlyph(section), i18n::tr(settingsSectionLabelKey(section)), scale, selected, glassMode, onClick, sectionId
           ),
           onClick
       );
@@ -365,7 +399,7 @@ namespace settings {
           *nav,
           makePrimaryNavButton(
               sectionGlyph(SettingsSection::Bar), i18n::tr("settings.entities.bar.label", "name", barName), scale,
-              barSelected, glassMode, onBarClick
+              barSelected, glassMode, onBarClick, "bar"
           ),
           onBarClick
       );

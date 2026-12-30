@@ -6,6 +6,7 @@
 
 #include <atomic>
 #include <condition_variable>
+#include <limits>
 #include <cstdint>
 #include <deque>
 #include <memory>
@@ -121,6 +122,7 @@ private:
   struct ThumbJob {
     std::string videoPath;
     std::string thumbPath;
+    bool background = false;
   };
 
   std::shared_ptr<std::atomic<bool>> m_aliveToken;
@@ -130,6 +132,9 @@ private:
   std::unordered_set<std::string> m_pendingThumbs;
   std::vector<std::thread> m_thumbWorkers;
   bool m_thumbShutdown = false;
+  // Main-thread only: source path -> resolved cache path (path+mtime+size keyed), and paths whose thumbnailing failed.
+  std::unordered_map<std::string, std::string> m_thumbPathCache;
+  std::unordered_set<std::string> m_thumbFailed;
   int m_lastPrewarmCenter = std::numeric_limits<int>::min();
   AsyncTextureCache* m_prewarmCache = nullptr;
   std::vector<ImageDecodeRequest> m_prewarmRequests;

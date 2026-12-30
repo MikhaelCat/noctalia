@@ -10,6 +10,7 @@
 #include <string_view>
 #include <vector>
 
+class Box;
 class Glyph;
 class InputArea;
 class Label;
@@ -80,6 +81,8 @@ public:
   void setCursorShape(std::uint32_t shape);
   void setBadge(std::string_view text);
   void setBadgeFontSize(float size);
+  // macOS-style squircle badge drawn behind the leading glyph (decorative, does not affect layout).
+  void setGlyphBadge(const Color& fill, const Color& glyphColor, float size, float radius);
   void setTooltip(std::string_view text);
 
   void setTabStop(bool tabStop);
@@ -126,6 +129,9 @@ private:
   void ensureBadge();
 
   Glyph* m_glyph = nullptr;
+  Box* m_glyphBadge = nullptr;
+  float m_glyphBadgeSize = 0.0F;
+  std::optional<Color> m_glyphColorOverride;
   Label* m_label = nullptr;
   Flex* m_badge = nullptr;
   Label* m_badgeLabel = nullptr;

@@ -4,6 +4,7 @@
 #include "render/animation/animation_manager.h"
 #include "render/core/renderer.h"
 #include "render/scene/input_area.h"
+#include "ui/controls/box.h"
 #include "ui/controls/glyph.h"
 #include "ui/controls/label.h"
 #include "ui/palette.h"
@@ -301,6 +302,30 @@ void Button::setText(std::string_view text) {
 void Button::setGlyph(std::string_view name) {
   ensureGlyph();
   m_glyph->setGlyph(name);
+}
+
+void Button::setGlyphBadge(const Color& fill, const Color& glyphColor, float size, float radius) {
+  ensureGlyph();
+  if (m_glyphBadge == nullptr) {
+    const auto& kids = children();
+    std::size_t glyphIndex = 0;
+    for (std::size_t i = 0; i < kids.size(); ++i) {
+      if (kids[i].get() == m_glyph) {
+        glyphIndex = i;
+        break;
+      }
+    }
+    auto box = std::make_unique<Box>();
+    box->setParticipatesInLayout(false);
+    m_glyphBadge = static_cast<Box*>(insertChildAt(glyphIndex, std::move(box)));
+  }
+  m_glyphBadgeSize = size;
+  m_glyphColorOverride = glyphColor;
+  m_glyphBadge->setFill(fill);
+  m_glyphBadge->setBorder(Color{1.0F, 1.0F, 1.0F, 0.20F}, 1.0F);
+  m_glyphBadge->setRadius(radius);
+  m_glyphBadge->setSize(size, size);
+  m_glyph->setColor(glyphColor);
 }
 
 void Button::setFontSize(float size) {
@@ -613,7 +638,7 @@ void Button::applyColors(const Color& bg, const Color& border, const Color& labe
     m_label->setColor(label);
   }
   if (m_glyph != nullptr) {
-    m_glyph->setColor(label);
+    m_glyph->setColor(m_glyphColorOverride.value_or(label));
   }
   for (const auto& child : children()) {
     if (child.get() == m_label || child.get() == m_glyph || child.get() == m_badge) {
@@ -899,6 +924,13 @@ void Button::doLayout(Renderer& renderer) {
   if (m_inputArea != nullptr) {
     m_inputArea->setPosition(0.0F, 0.0F);
     m_inputArea->setSize(width(), height());
+  }
+
+  if (m_glyphBadge != nullptr && m_glyph != nullptr) {
+    m_glyphBadge->setPosition(
+        m_glyph->x() + (m_glyph->width() - m_glyphBadgeSize) * 0.5F,
+        m_glyph->y() + (m_glyph->height() - m_glyphBadgeSize) * 0.5F
+    );
   }
 
   if (m_badge != nullptr && m_badge->visible()) {

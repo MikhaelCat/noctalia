@@ -70,7 +70,7 @@ namespace {
 
   Button::ButtonPalette makeSettingsChromeButtonPalette(float scale, bool destructive = false, bool ghost = false) {
     const auto& gs = glassSettings();
-    const float rimAlpha = std::clamp(gs.panelBorderOpacity, 0.12F, 0.34F);
+    const float rimAlpha = std::clamp(gs.panelBorderOpacity, 0.12F, 0.34F) * 0.9F;
     if (destructive) {
       return Button::ButtonPalette{
           .borderWidth = 1.0F * scale,
@@ -105,13 +105,13 @@ namespace {
         .borderWidth = 1.0F * scale,
         .normal =
             {
-                .bg = ghost ? clearColorSpec() : shell::panel_surface::glassSubtleFill(gs.panelCardOpacity),
+                .bg = ghost ? clearColorSpec() : (shell::panel_surface::isLightGlassTheme() ? shell::panel_surface::glassSubtleFill(gs.panelCardOpacity) : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.06F})),
                 .border = ghost ? clearColorSpec() : shell::panel_surface::specularRimColor(rimAlpha),
                 .label = colorSpecFromRole(ghost ? ColorRole::OnSurfaceVariant : ColorRole::OnSurface),
             },
         .hover =
             {
-                .bg = shell::panel_surface::glassHoverFill(gs.panelCardOpacity),
+                .bg = shell::panel_surface::isLightGlassTheme() ? shell::panel_surface::glassHoverFill(gs.panelCardOpacity) : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.13F}),
                 .border = shell::panel_surface::specularRimColor(std::min(1.0F, rimAlpha + 0.14F)),
                 .label = colorSpecFromRole(ColorRole::OnSurface),
             },

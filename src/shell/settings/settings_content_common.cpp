@@ -25,19 +25,22 @@ namespace settings {
     // opacity, so a full-strength card fill would match them. Mixing the theme's own elevated tone
     // partway toward Surface keeps the palette hue and still reads distinct from those controls.
     constexpr float kCardFillOpacity = 0.4F;
-    constexpr float kGlassCardRadius = 20.0F;
+    constexpr float kGlassCardRadius = 18.0F;
 
     void applySettingsCardChrome(Flex& container, float scale) {
       if (shell::panel_surface::isGlassMode()) {
         const auto& gs = glassSettings();
-        container.setFill(shell::panel_surface::glassCardFill(gs.panelCardOpacity));
-        const float liveRadius = shell::panel_surface::cardCornerRadius(nullptr, scale);
-        container.setRadius(gs.panelRadius > 0.0F ? liveRadius : kGlassCardRadius * scale);
-        const float rimWidth = shell::panel_surface::cardBorderWidth(nullptr, scale);
-        if (rimWidth > 0.0F && gs.panelBorderOpacity > 0.0F) {
-          container.setBorder(shell::panel_surface::cardBorderColor(), rimWidth);
+        const bool light = shell::panel_surface::isLightGlassTheme();
+        // Dark smoked glass: deep tinted fill keeps text razor-sharp on any wallpaper.
+        container.setFill(
+            light ? shell::panel_surface::glassCardFill(gs.panelCardOpacity)
+                  : fixedColorSpec(Color{14.0F / 255.0F, 17.0F / 255.0F, 26.0F / 255.0F, 0.62F})
+        );
+        container.setRadius(kGlassCardRadius * scale);
+        if (light) {
+          container.setBorder(shell::panel_surface::cardBorderColor(), 1.0F * scale);
         } else {
-          container.clearBorder();
+          container.setBorder(Color{1.0F, 1.0F, 1.0F, 0.12F}, 1.0F * scale);
         }
         return;
       }
@@ -241,7 +244,7 @@ namespace settings {
             .gap = Style::spaceSm * scale,
             .configure =
                 [scale](Flex& container) {
-                  container.setPadding(Style::spaceMd * scale, Style::spaceLg * scale);
+                  container.setPadding((Style::spaceMd + 4.0F) * scale, (Style::spaceLg + 4.0F) * scale);
                   applySettingsCardChrome(container, scale);
                 },
         },
@@ -258,7 +261,7 @@ namespace settings {
 
   Flex* addSettingsGroupCard(SettingsGroupCardProps props) {
     auto card = ui::column({.align = FlexAlign::Stretch, .configure = [scale = props.scale](Flex& container) {
-                              container.setPadding(Style::spaceMd * scale, Style::spaceLg * scale);
+                              container.setPadding((Style::spaceMd + 4.0F) * scale, (Style::spaceLg + 4.0F) * scale);
                               applySettingsCardChrome(container, scale);
                             }});
     auto body = ui::column({

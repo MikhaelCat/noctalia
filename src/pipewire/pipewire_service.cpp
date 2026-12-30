@@ -688,6 +688,7 @@ namespace {
         .linkGroup = nd.linkGroup,
         .nodePassive = nd.nodePassive,
         .streamCaptureSink = nd.streamCaptureSink,
+        .running = nd.running,
     });
   }
 
@@ -859,8 +860,7 @@ bool PipeWireService::connectRemote() {
   m_reconnectAt = {};
   m_reconnectDelay = kReconnectInitialDelay;
 
-  while (pw_loop_iterate(m_loop, 0) > 0) {
-  }
+  drainEvents();
   if (m_connectionLossPending) {
     disconnectRemote(true);
     return false;
@@ -1116,6 +1116,23 @@ void PipeWireService::dispatch() {
     return;
   }
 
+  drainEvents();
+  if (!m_connectionLossPending && m_pendingDefaultAudioDevicePropsEnum) {
+    m_pendingDefaultAudioDevicePropsEnum = false;
+    enumDefaultAudioDeviceParams();
+    drainEvents();
+  }
+  if (m_connectionLossPending) {
+    handleConnectionLoss();
+  } else if (m_rebuildPending) {
+    rebuildState();
+  }
+}
+
+void PipeWireService::drainEvents() {
+  // A paused format probe can briefly report RUNNING before the next event in the same batch.
+  // Publish the settled graph once, without delaying short recordings with a timer.
+  m_drainingEvents = true;
   int result = 0;
   do {
     result = pw_loop_iterate(m_loop, 0);
@@ -1124,25 +1141,7 @@ void PipeWireService::dispatch() {
     kLog.warn("PipeWire dispatch failed: {}", spa_strerror(result));
     m_connectionLossPending = true;
   }
-  if (m_connectionLossPending) {
-    handleConnectionLoss();
-    return;
-  }
-
-  if (m_pendingDefaultAudioDevicePropsEnum) {
-    m_pendingDefaultAudioDevicePropsEnum = false;
-    enumDefaultAudioDeviceParams();
-    do {
-      result = pw_loop_iterate(m_loop, 0);
-    } while (result > 0 && !m_connectionLossPending);
-    if (result < 0 && result != -EINTR) {
-      kLog.warn("PipeWire parameter dispatch failed: {}", spa_strerror(result));
-      m_connectionLossPending = true;
-    }
-    if (m_connectionLossPending) {
-      handleConnectionLoss();
-    }
-  }
+  m_drainingEvents = false;
 }
 
 void PipeWireService::scheduleReconnect() {
@@ -1449,8 +1448,11 @@ void PipeWireService::onNodeInfo(std::uint32_t id, const pw_node_info* info) {
     return;
   }
 
-  // Update name/description from props if available
   auto& nd = *it->second;
+  if ((info->change_mask & PW_NODE_CHANGE_MASK_STATE) != 0) {
+    nd.running = info->state == PW_NODE_STATE_RUNNING;
+  }
+
   const bool wasProgramStream = isProgramStreamClass(nd.mediaClass);
   const bool wasPrivacyCandidate = isPrivacyCandidateClass(nd.mediaClass);
   bool filterPropsChanged = false;
@@ -1920,6 +1922,12 @@ void PipeWireService::refreshNodeIdentity(NodeData& nd) {
 }
 
 void PipeWireService::rebuildState() {
+  if (m_drainingEvents) {
+    m_rebuildPending = true;
+    return;
+  }
+  m_rebuildPending = false;
+
   AudioState next;
   PrivacyState nextPrivacy;
 

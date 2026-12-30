@@ -841,6 +841,10 @@ bool WaylandConnection::hasFractionalScale() const noexcept {
 }
 
 std::string WaylandConnection::requestActivationToken(wl_surface* surface) const {
+  return requestActivationToken(surface, m_seatHandler.lastSerial());
+}
+
+std::string WaylandConnection::requestActivationToken(wl_surface* surface, std::uint32_t serial) const {
   if (m_xdgActivation == nullptr || m_display == nullptr) {
     return {};
   }
@@ -866,7 +870,7 @@ std::string WaylandConnection::requestActivationToken(wl_surface* surface) const
 
   xdg_activation_token_v1_add_listener(token, &tokenListener, &tokenData);
   if (wl_seat* seat = m_seatHandler.seat(); seat != nullptr) {
-    xdg_activation_token_v1_set_serial(token, m_seatHandler.lastSerial(), seat);
+    xdg_activation_token_v1_set_serial(token, serial, seat);
   }
   if (surface != nullptr) {
     xdg_activation_token_v1_set_surface(token, surface);
