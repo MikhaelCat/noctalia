@@ -244,6 +244,7 @@ namespace shell::panel_surface {
   inline void applyGlassCardChrome(
       ControlT& control, const ConfigService* configService, float scale, float fillOpacity
   ) {
+    control.setSkipGlass(true);
     if (isGlassMode(configService)) {
       control.setFill(glassCardFill(fillOpacity));
       control.setRadius(cardCornerRadius(configService, scale));

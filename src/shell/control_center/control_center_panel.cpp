@@ -44,6 +44,38 @@ namespace {
     return std::max(1.0F, std::floor(viewportHeight - kTabViewportClipInset));
   }
 
+  void applyHeaderGlassButtonStyle(Button& button, const ConfigService* config, float scale, float opacity) {
+    panel_button_style::configureHeaderIconButton(button, scale);
+    if (!shell::panel_surface::isGlassMode(config)) {
+      return;
+    }
+    button.setRadius(999.0F);
+    const bool darkGlass = !shell::panel_surface::isLightGlassTheme();
+    const ColorSpec normalBg = darkGlass ? fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.08F})
+                                         : shell::panel_surface::glassSubtleFill(opacity);
+    const ColorSpec hoverBg = darkGlass ? fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.16F})
+                                        : shell::panel_surface::glassHoverFill(opacity);
+    const ColorSpec border = shell::panel_surface::specularRimColor(glassSettings().panelBorderOpacity);
+    const ColorSpec hoverBorder = shell::panel_surface::hoverBorderColor(config);
+    button.setCustomPalette(
+        Button::ButtonPalette{
+            .borderWidth = 1.0F,
+            .normal = {.bg = normalBg, .border = border, .label = colorSpecFromRole(ColorRole::OnSurface)},
+            .hover = {.bg = hoverBg, .border = hoverBorder, .label = colorSpecFromRole(ColorRole::OnSurface)},
+            .pressed =
+                {.bg = colorSpecFromRole(ColorRole::Primary, 0.28F),
+                 .border = hoverBorder,
+                 .label = colorSpecFromRole(ColorRole::OnSurface)},
+            .disabled =
+                {.bg = normalBg,
+                 .border = clearColorSpec(),
+                 .label = scaleAlpha(colorSpecFromRole(ColorRole::OnSurfaceVariant), 0.45F)},
+            .selected = std::nullopt,
+        }
+    );
+    button.setSurfaceOpacity(1.0F);
+  }
+
 } // namespace
 
 bool ControlCenterPanel::isSidebarHiddenTab(TabId tab) noexcept {
@@ -284,7 +316,9 @@ void ControlCenterPanel::create() {
                 selectTab(TabId::Home, true);
                 PanelManager::instance().refresh();
               },
-          .configure = [scale](Button& button) { panel_button_style::configureHeaderIconButton(button, scale); },
+          .configure = [this, scale](Button& button) {
+            applyHeaderGlassButtonStyle(button, m_config, scale, panelCardOpacity());
+          },
       })
   );
 
@@ -295,6 +329,8 @@ void ControlCenterPanel::create() {
           .fontSize = Style::fontSizeTitle * scale,
           .fontWeight = FontWeight::Bold,
           .color = colorSpecFromRole(ColorRole::Primary),
+          .maxLines = 1,
+          .ellipsize = TextEllipsize::End,
           .flexGrow = 1.0F,
       })
   );
@@ -320,7 +356,9 @@ void ControlCenterPanel::create() {
             .out = &m_closeButton,
             .glyph = "close",
             .onClick = [] { PanelManager::instance().close(); },
-            .configure = [scale](Button& button) { panel_button_style::configureHeaderIconButton(button, scale); },
+            .configure = [this, scale](Button& button) {
+              applyHeaderGlassButtonStyle(button, m_config, scale, panelCardOpacity());
+            },
         })
     );
   }
@@ -369,6 +407,12 @@ void ControlCenterPanel::onPanelCardOpacityChanged(float opacity) {
   if (m_sidebar != nullptr) {
     shell::panel_surface::applyGlassCardChrome(*m_sidebar, m_config, contentScale(), opacity);
   }
+  if (m_backButton != nullptr) {
+    applyHeaderGlassButtonStyle(*m_backButton, m_config, contentScale(), opacity);
+  }
+  if (m_closeButton != nullptr) {
+    applyHeaderGlassButtonStyle(*m_closeButton, m_config, contentScale(), opacity);
+  }
 }
 
 void ControlCenterPanel::doLayout(Renderer& renderer, float width, float height) {
@@ -410,6 +454,9 @@ void ControlCenterPanel::doLayout(Renderer& renderer, float width, float height)
         (m_backButton != nullptr && m_backButton->visible()) ? (m_backButton->width() + headerGap) : 0.0F;
     const float titleWidth = std::max(0.0F, contentInnerWidth - actionsWidth - headerGap - backWidth);
     m_contentTitle->setMaxWidth(titleWidth);
+    if (m_contentHeader != nullptr) {
+      m_contentHeader->layout(renderer);
+    }
   }
 
   for (auto* container : m_tabContainers) {

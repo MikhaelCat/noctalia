@@ -9,6 +9,7 @@
 #include "render/core/renderer.h"
 #include "render/scene/input_area.h"
 #include "shell/panel/panel_manager.h"
+#include "shell/panel/panel_surface_style.h"
 #include "ui/builders.h"
 #include "ui/controls/collapsible.h"
 #include "ui/palette.h"
@@ -200,13 +201,19 @@ namespace {
         .align = FlexAlign::Center,
     });
 
+    const bool glass = shell::panel_surface::isGlassMode();
     auto pill = ui::row({
         .align = FlexAlign::Center,
         .paddingV = Style::spaceXs * 0.5F * scale,
         .paddingH = Style::spaceSm * scale,
-        .fill = colorSpecFromRole(ColorRole::SurfaceContainer),
-        .styleRadius = Style::radiusSm,
-        .styleRadiusScale = scale,
+        .fill = glass ? shell::panel_surface::glassSubtleFill(glassSettings().panelCardOpacity)
+                      : colorSpecFromRole(ColorRole::SurfaceContainer),
+        .radius = glass ? std::optional<float>{999.0F} : std::nullopt,
+        .styleRadius = glass ? std::nullopt : std::optional<float>{Style::radiusSm},
+        .styleRadiusScale = glass ? std::nullopt : std::optional<float>{scale},
+        .border = glass ? std::optional<ColorSpec>{shell::panel_surface::specularRimColor(glassSettings().panelBorderOpacity)}
+                        : std::nullopt,
+        .borderWidth = glass ? std::optional<float>{1.0F} : std::nullopt,
     });
     pill->addChild(
         ui::label({
@@ -267,6 +274,8 @@ public:
             .fontSize = Style::fontSizeBody * scale,
             .fontWeight = m_ap.active ? FontWeight::Bold : FontWeight::Normal,
             .color = colorSpecFromRole(ColorRole::OnSurface),
+            .maxLines = 1,
+            .ellipsize = TextEllipsize::End,
             .flexGrow = 1.0F,
         })
     );
@@ -376,9 +385,11 @@ namespace {
       setGap(Style::spaceSm * scale);
       setPadding(Style::spaceSm * scale, Style::spaceMd * scale);
       setMinHeight(kRowMinHeight * scale);
-      setStyleRadius(Style::radiusMd, scale);
-      setFill(colorSpecFromRole(ColorRole::Surface));
-      clearBorder();
+      if (shell::panel_surface::isGlassMode()) {
+        setRadius(shell::panel_surface::itemCornerRadius(nullptr, scale));
+      } else {
+        setStyleRadius(Style::radiusMd, scale);
+      }
 
       addChild(
           ui::label({
@@ -387,6 +398,8 @@ namespace {
               .fontSize = Style::fontSizeBody * scale,
               .fontWeight = m_vpn.active ? FontWeight::Bold : FontWeight::Normal,
               .color = colorSpecFromRole(ColorRole::OnSurface),
+              .maxLines = 1,
+              .ellipsize = TextEllipsize::End,
               .flexGrow = 1.0F,
           })
       );
@@ -475,11 +488,21 @@ namespace {
         }
         return;
       }
-      setFill(colorSpecFromRole(ColorRole::Surface));
-      if (hov) {
-        setBorder(colorSpecFromRole(ColorRole::Hover), Style::borderWidth);
+      if (shell::panel_surface::isGlassMode()) {
+        const auto& gs = glassSettings();
+        setFill(hov ? shell::panel_surface::glassHoverFill(gs.panelCardOpacity)
+                    : shell::panel_surface::glassSubtleFill(gs.panelCardOpacity));
+        setBorder(
+            hov ? shell::panel_surface::hoverBorderColor() : shell::panel_surface::specularRimColor(gs.panelBorderOpacity),
+            1.0F
+        );
       } else {
-        clearBorder();
+        setFill(colorSpecFromRole(ColorRole::Surface));
+        if (hov) {
+          setBorder(colorSpecFromRole(ColorRole::Hover), Style::borderWidth);
+        } else {
+          clearBorder();
+        }
       }
       if (m_title != nullptr) {
         m_title->setColor(colorSpecFromRole(ColorRole::OnSurface));
@@ -508,9 +531,16 @@ public:
     setGap(Style::spaceSm * scale);
     setPadding(Style::spaceSm * scale, Style::spaceMd * scale);
     setMinHeight(kRowMinHeight * scale);
-    setStyleRadius(Style::radiusMd, scale);
-    setFill(colorSpecFromRole(ColorRole::Surface));
-    clearBorder();
+    if (shell::panel_surface::isGlassMode()) {
+      const auto& gs = glassSettings();
+      setRadius(shell::panel_surface::itemCornerRadius(nullptr, scale));
+      setFill(shell::panel_surface::glassSubtleFill(gs.panelCardOpacity));
+      setBorder(shell::panel_surface::specularRimColor(gs.panelBorderOpacity), 1.0F);
+    } else {
+      setStyleRadius(Style::radiusMd, scale);
+      setFill(colorSpecFromRole(ColorRole::Surface));
+      clearBorder();
+    }
 
     addChild(
         ui::glyph({
@@ -527,6 +557,8 @@ public:
             .text = cellularTitleFor(m_modem),
             .fontSize = Style::fontSizeBody * scale,
             .color = colorSpecFromRole(ColorRole::OnSurface),
+            .maxLines = 1,
+            .ellipsize = TextEllipsize::End,
             .flexGrow = 1.0F,
         })
     );
@@ -537,6 +569,8 @@ public:
             .text = cellularDetailFor(m_modem),
             .fontSize = Style::fontSizeCaption * scale,
             .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+            .maxLines = 1,
+            .ellipsize = TextEllipsize::End,
         })
     );
   }
@@ -605,26 +639,33 @@ std::unique_ptr<Flex> NetworkTab::create() {
 
   auto connRow = ui::row(
       {.out = &m_currentRow, .align = FlexAlign::Center, .gap = Style::spaceSm * scale},
-      ui::label({
-          .out = &m_currentTitle,
-          .fontSize = Style::fontSizeBody * scale,
-          .fontWeight = FontWeight::Bold,
-          .color = colorSpecFromRole(ColorRole::OnSurface),
-      }),
-      ui::label({
-          .out = &m_currentDetail,
-          .fontSize = Style::fontSizeCaption * scale,
-          .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
-          .flexGrow = 1.0F,
-      }),
+      ui::column(
+          {.align = FlexAlign::Stretch, .gap = 2.0F * scale, .flexGrow = 1.0F},
+          ui::label({
+              .out = &m_currentTitle,
+              .fontSize = Style::fontSizeBody * scale,
+              .fontWeight = FontWeight::Bold,
+              .color = colorSpecFromRole(ColorRole::OnSurface),
+              .maxLines = 1,
+              .ellipsize = TextEllipsize::End,
+          }),
+          ui::label({
+              .out = &m_currentDetail,
+              .fontSize = Style::fontSizeCaption * scale,
+              .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+              .maxLines = 1,
+              .ellipsize = TextEllipsize::End,
+          })
+      ),
       ui::button({
           .out = &m_disconnectButton,
           .glyph = "plug-off",
           .glyphSize = Style::baseGlyphSize * scale,
           .variant = ButtonVariant::Destructive,
           .padding = Style::spaceXs * scale,
-          .styleRadius = Style::radiusSm,
-          .styleRadiusScale = scale,
+          .radius = shell::panel_surface::isGlassMode() ? std::optional<float>{999.0F} : std::nullopt,
+          .styleRadius = shell::panel_surface::isGlassMode() ? std::nullopt : std::optional<float>{Style::radiusSm},
+          .styleRadiusScale = shell::panel_surface::isGlassMode() ? std::nullopt : std::optional<float>{scale},
           .onClick = [this] {
             if (m_network == nullptr || m_actionPending) {
               return;
@@ -659,6 +700,8 @@ std::unique_ptr<Flex> NetworkTab::create() {
           .fontSize = Style::fontSizeBody * scale,
           .fontWeight = FontWeight::Bold,
           .color = colorSpecFromRole(ColorRole::OnSurface),
+          .maxLines = 2,
+          .ellipsize = TextEllipsize::End,
       })
   );
 
@@ -823,12 +866,14 @@ std::unique_ptr<Flex> NetworkTab::create() {
       ui::button({
           .text = i18n::tr("control-center.network.connect"),
           .variant = ButtonVariant::Default,
+          .radius = shell::panel_surface::isGlassMode() ? std::optional<float>{999.0F} : std::nullopt,
           .onClick =
               [this] { submitPasswordPrompt(m_passwordInput != nullptr ? m_passwordInput->value() : std::string{}); },
       }),
       ui::button({
           .text = i18n::tr("common.actions.cancel"),
           .variant = ButtonVariant::Ghost,
+          .radius = shell::panel_surface::isGlassMode() ? std::optional<float>{999.0F} : std::nullopt,
           .onClick = [this] { cancelPasswordPrompt(); },
       })
   );
@@ -1751,10 +1796,19 @@ void NetworkTab::requestCellularEnabled(bool enabled) {
 }
 
 void NetworkTab::onPanelCardOpacityChanged(float opacity) {
+  const float scale = contentScale();
+  if (m_currentCard != nullptr) {
+    applySectionCardStyle(*m_currentCard, scale, opacity);
+  }
+  if (m_passwordCard != nullptr) {
+    applySectionCardStyle(*m_passwordCard, scale, opacity);
+    m_passwordCard->setGap(Style::spaceMd * scale);
+  }
   if (m_passwordInput != nullptr) {
     m_passwordInput->setSurfaceOpacity(opacity);
   }
   for (Input* input : m_vpnInputs) {
     input->setSurfaceOpacity(opacity);
   }
+  m_lastStructureKey.clear();
 }

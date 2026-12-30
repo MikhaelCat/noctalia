@@ -1,14 +1,10 @@
 #include "config/config_types.h"
 #include "config/schema/ranges.h"
 #include "i18n/i18n.h"
-#include "shell/app_icon_colorization_settings.h"
-#include "shell/control_center/shortcut_registry.h"
 #include "shell/settings/settings_registry.h"
 #include "shell/settings/settings_registry_common.h"
 #include "system/directory_scanner.h"
 
-#include <string>
-#include <string_view>
 #include <utility>
 #include <vector>
 

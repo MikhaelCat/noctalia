@@ -307,6 +307,13 @@ void Flex::setSoftness(float softness) {
   m_background->setStyle(style);
 }
 
+void Flex::setSkipGlass(bool skip) {
+  ensureBackground();
+  auto style = m_background->style();
+  style.skipGlass = skip;
+  m_background->setStyle(style);
+}
+
 void Flex::setCardStyle(float scale, float fillOpacity, bool showBorder) {
   setFill(colorSpecFromRole(ColorRole::SurfaceContainer, fillOpacity));
   if (showBorder) {

@@ -91,6 +91,84 @@ namespace settings {
       };
     }
 
+    Button::ButtonPalette makeGlassContentButtonPalette(float scale, bool destructive = false, bool ghost = false) {
+      const auto& gs = glassSettings();
+      const bool light = shell::panel_surface::isLightGlassTheme();
+      if (destructive) {
+        return Button::ButtonPalette{
+            .borderWidth = 1.0F * scale,
+            .normal =
+                {
+                    .bg = colorSpecFromRole(ColorRole::Error, 0.20F),
+                    .border = colorSpecFromRole(ColorRole::Error, 0.48F),
+                    .label = colorSpecFromRole(ColorRole::OnSurface),
+                },
+            .hover =
+                {
+                    .bg = colorSpecFromRole(ColorRole::Error, 0.30F),
+                    .border = colorSpecFromRole(ColorRole::Error, 0.65F),
+                    .label = colorSpecFromRole(ColorRole::OnSurface),
+                },
+            .pressed =
+                {
+                    .bg = colorSpecFromRole(ColorRole::Error, 0.38F),
+                    .border = colorSpecFromRole(ColorRole::Error, 0.78F),
+                    .label = colorSpecFromRole(ColorRole::OnSurface),
+                },
+            .disabled =
+                {
+                    .bg = clearColorSpec(),
+                    .border = clearColorSpec(),
+                    .label = scaleAlpha(colorSpecFromRole(ColorRole::OnSurfaceVariant), 0.5F),
+                },
+            .selected = std::nullopt,
+        };
+      }
+      return Button::ButtonPalette{
+          .borderWidth = ghost ? 0.0F : 1.0F * scale,
+          .normal =
+              {
+                  .bg = ghost ? clearColorSpec()
+                              : (light ? shell::panel_surface::glassSubtleFill(gs.panelCardOpacity)
+                                       : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.06F})),
+                  .border = ghost ? clearColorSpec()
+                                  : (light ? shell::panel_surface::specularRimColor(0.18F)
+                                           : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.09F})),
+                  .label = light
+                      ? colorSpecFromRole(ghost ? ColorRole::OnSurfaceVariant : ColorRole::OnSurface)
+                      : (ghost ? fixedColorSpec(Color{139.0F / 255.0F, 149.0F / 255.0F, 168.0F / 255.0F, 1.0F})
+                               : fixedColorSpec(Color{242.0F / 255.0F, 244.0F / 255.0F, 248.0F / 255.0F, 1.0F})),
+              },
+          .hover =
+              {
+                  .bg = light ? shell::panel_surface::glassHoverFill(gs.panelCardOpacity)
+                              : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.11F}),
+                  .border = ghost ? clearColorSpec()
+                                  : (light ? shell::panel_surface::specularRimColor(0.28F)
+                                           : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.16F})),
+                  .label = light ? colorSpecFromRole(ColorRole::OnSurface)
+                                 : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 1.0F}),
+              },
+          .pressed =
+              {
+                  .bg = light ? fixedColorSpec(Color{0.14F, 0.17F, 0.24F, 0.16F})
+                              : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.16F}),
+                  .border = ghost ? clearColorSpec()
+                                  : (light ? shell::panel_surface::specularRimColor(0.32F)
+                                           : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.22F})),
+                  .label = light ? colorSpecFromRole(ColorRole::OnSurface)
+                                 : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 1.0F}),
+              },
+          .disabled =
+              {
+                  .bg = clearColorSpec(),
+                  .border = clearColorSpec(),
+                  .label = scaleAlpha(colorSpecFromRole(ColorRole::OnSurfaceVariant), 0.5F),
+              },
+          .selected = std::nullopt,
+      };
+    }
+
   } // namespace
 
   BarWidgetEditorContext makeBarWidgetEditorContext(SettingsControlFactory& factory) {
@@ -193,7 +271,7 @@ namespace settings {
 
     const auto makeSection = [&](std::string_view title, SettingsSection sectionKey) -> Flex* {
       auto titleRow = ui::row(
-          {.align = FlexAlign::Center, .gap = (glassMode ? 10.0F : Style::spaceSm) * scale},
+          {.align = FlexAlign::Center, .gap = (glassMode ? 10.0F : Style::spaceSm) * scale, .fillWidth = true},
           ui::glyph({
               .glyph = std::string(sectionGlyph(sectionKey)),
               .glyphSize = (glassMode ? 20.0F : Style::fontSizeHeader) * scale,
@@ -202,13 +280,18 @@ namespace settings {
                                : colorSpecFromRole(ColorRole::OnSurfaceVariant))
                   : colorSpecFromRole(ColorRole::Primary),
           }),
-          makeLabel(
-              title, (glassMode ? 24.0F : Style::fontSizeHeader) * scale,
-              glassMode ? (darkGlass ? fixedColorSpec(Color{244.0F / 255.0F, 246.0F / 255.0F, 250.0F / 255.0F, 1.0F})
-                                     : colorSpecFromRole(ColorRole::OnSurface))
-                        : colorSpecFromRole(ColorRole::Primary),
-              glassMode ? FontWeight::SemiBold : FontWeight::Bold
-          )
+          ui::label({
+              .text = std::string(title),
+              .fontSize = (glassMode ? 24.0F : Style::fontSizeHeader) * scale,
+              .fontWeight = glassMode ? FontWeight::SemiBold : FontWeight::Bold,
+              .color = glassMode
+                  ? (darkGlass ? fixedColorSpec(Color{244.0F / 255.0F, 246.0F / 255.0F, 250.0F / 255.0F, 1.0F})
+                               : colorSpecFromRole(ColorRole::OnSurface))
+                  : colorSpecFromRole(ColorRole::Primary),
+              .maxLines = 1,
+              .ellipsize = TextEllipsize::End,
+              .flexGrow = 1.0F,
+          })
       );
       auto section = ui::column({
           .align = FlexAlign::Stretch,
@@ -303,11 +386,14 @@ namespace settings {
           .glyph = "apps",
           .glyphSize = Style::fontSizeBody * scale,
           .variant = ButtonVariant::Default,
+          .customPalette =
+              glassMode ? std::optional<Button::ButtonPalette>{makeGlassContentButtonPalette(scale)} : std::nullopt,
           .minWidth = Style::controlHeight * scale,
           .minHeight = Style::controlHeight * scale,
           .paddingV = Style::spaceXs * scale,
           .paddingH = Style::spaceSm * scale,
-          .styleRadius = Style::radiusMd,
+          .radius = glassMode ? std::optional<float>{Style::controlHeight * 0.5F * scale} : std::nullopt,
+          .styleRadius = glassMode ? std::nullopt : std::optional<float>{Style::radiusMd},
           .styleRadiusScale = scale,
           .onClick = [setOverride = ctx.setOverride, path, currentValue = setting.value] {
             GlyphPickerDialogOptions options;
@@ -438,7 +524,7 @@ namespace settings {
         return;
       }
 
-      constexpr std::size_t kTemplateCardsPerRow = 5;
+      const std::size_t templateCardsPerRow = scale >= 1.25F ? 3 : 4;
       auto selected = std::make_shared<std::vector<std::string>>(setting.selectedValues);
       const auto options = std::make_shared<std::vector<noctalia::theme::AvailableTemplate>>(setting.options);
       const auto path = entry.path;
@@ -465,7 +551,7 @@ namespace settings {
         if (row == nullptr) {
           return;
         }
-        while (countInRow > 0 && countInRow < kTemplateCardsPerRow) {
+        while (countInRow > 0 && countInRow < templateCardsPerRow) {
           row->addChild(ui::row({.fillWidth = true, .flexGrow = 1.0F}));
           ++countInRow;
         }
@@ -474,7 +560,7 @@ namespace settings {
       };
 
       for (const auto& option : *options) {
-        if (row == nullptr || countInRow == kTemplateCardsPerRow) {
+        if (row == nullptr || countInRow == templateCardsPerRow) {
           flushRow();
           row = ui::row({.align = FlexAlign::Stretch, .gap = Style::spaceSm * scale, .fillWidth = true});
         }
@@ -866,6 +952,8 @@ namespace settings {
             .text = sessionActionRowSummary(kindOptions, (*state)[idx]),
             .fontSize = Style::fontSizeBody * scale,
             .color = colorSpecFromRole(ColorRole::OnSurface),
+            .maxLines = 2,
+            .ellipsize = TextEllipsize::End,
             .flexGrow = 1.0F,
         });
         if (ctx.registerSessionActionSummaryLabel) {
@@ -877,10 +965,15 @@ namespace settings {
             .glyph = "settings",
             .glyphSize = Style::fontSizeCaption * scale,
             .variant = ButtonVariant::Ghost,
+            .customPalette = glassMode ? std::optional<Button::ButtonPalette>{makeGlassContentButtonPalette(
+                                             scale, false, true
+                                         )}
+                                       : std::nullopt,
             .minWidth = Style::controlHeightSm * scale,
             .minHeight = Style::controlHeightSm * scale,
             .padding = Style::spaceXs * scale,
-            .styleRadius = Style::radiusSm,
+            .radius = glassMode ? std::optional<float>{Style::controlHeightSm * 0.5F * scale} : std::nullopt,
+            .styleRadius = glassMode ? std::nullopt : std::optional<float>{Style::radiusSm},
             .styleRadiusScale = scale,
             .onClick = [openEntry = ctx.openSessionActionEntryEditor, rowIndex = idx] {
               if (openEntry) {
@@ -986,6 +1079,8 @@ namespace settings {
             .text = idleBehaviorRowSummary((*state)[idx]),
             .fontSize = Style::fontSizeBody * scale,
             .color = colorSpecFromRole(ColorRole::OnSurface),
+            .maxLines = 2,
+            .ellipsize = TextEllipsize::End,
             .flexGrow = 1.0F,
         });
         row->addChild(std::move(summary));
@@ -994,10 +1089,15 @@ namespace settings {
             .glyph = "settings",
             .glyphSize = Style::fontSizeCaption * scale,
             .variant = ButtonVariant::Ghost,
+            .customPalette = glassMode ? std::optional<Button::ButtonPalette>{makeGlassContentButtonPalette(
+                                             scale, false, true
+                                         )}
+                                       : std::nullopt,
             .minWidth = Style::controlHeightSm * scale,
             .minHeight = Style::controlHeightSm * scale,
             .padding = Style::spaceXs * scale,
-            .styleRadius = Style::radiusSm,
+            .radius = glassMode ? std::optional<float>{Style::controlHeightSm * 0.5F * scale} : std::nullopt,
+            .styleRadius = glassMode ? std::nullopt : std::optional<float>{Style::radiusSm},
             .styleRadiusScale = scale,
             .onClick = [openEntry = ctx.openIdleBehaviorEntryEditor, rowIndex = idx] {
               if (openEntry) {
@@ -1075,6 +1175,8 @@ namespace settings {
             .text = notificationFilterRowSummary((*state)[idx]),
             .fontSize = Style::fontSizeBody * scale,
             .color = colorSpecFromRole(ColorRole::OnSurface),
+            .maxLines = 2,
+            .ellipsize = TextEllipsize::End,
             .flexGrow = 1.0F,
         });
         row->addChild(std::move(summary));
@@ -1083,10 +1185,15 @@ namespace settings {
             .glyph = "settings",
             .glyphSize = Style::fontSizeCaption * scale,
             .variant = ButtonVariant::Ghost,
+            .customPalette = glassMode ? std::optional<Button::ButtonPalette>{makeGlassContentButtonPalette(
+                                             scale, false, true
+                                         )}
+                                       : std::nullopt,
             .minWidth = Style::controlHeightSm * scale,
             .minHeight = Style::controlHeightSm * scale,
             .padding = Style::spaceXs * scale,
-            .styleRadius = Style::radiusSm,
+            .radius = glassMode ? std::optional<float>{Style::controlHeightSm * 0.5F * scale} : std::nullopt,
+            .styleRadius = glassMode ? std::nullopt : std::optional<float>{Style::radiusSm},
             .styleRadiusScale = scale,
             .onClick = [openEntry = ctx.openNotificationFilterEntryEditor, rowIndex = idx] {
               if (openEntry) {
@@ -1188,15 +1295,22 @@ namespace settings {
             } else if constexpr (std::is_same_v<T, NotificationFiltersSetting>) {
               return nullptr;
             } else if constexpr (std::is_same_v<T, ButtonSetting>) {
+              const bool destructive = control.variant == ButtonVariant::Destructive;
+              const std::optional<Button::ButtonPalette> glassPalette = glassMode
+                  ? std::optional<Button::ButtonPalette>{makeGlassContentButtonPalette(scale, destructive)}
+                  : std::nullopt;
               if (control.glyph.empty()) {
                 return ui::button({
                     .text = control.label,
                     .fontSize = Style::fontSizeBody * scale,
                     .variant = control.variant,
+                    .customPalette = glassPalette,
                     .minHeight = Style::controlHeight * scale,
+                    .maxWidth = 240.0F * scale,
                     .paddingV = Style::spaceSm * scale,
                     .paddingH = Style::spaceMd * scale,
-                    .styleRadius = Style::radiusMd,
+                    .radius = glassMode ? std::optional<float>{Style::controlHeight * 0.5F * scale} : std::nullopt,
+                    .styleRadius = glassMode ? std::nullopt : std::optional<float>{Style::radiusMd},
                     .styleRadiusScale = scale,
                     .onClick = control.action,
                 });
@@ -1207,10 +1321,13 @@ namespace settings {
                   .fontSize = Style::fontSizeBody * scale,
                   .glyphSize = Style::fontSizeBody * scale,
                   .variant = control.variant,
+                  .customPalette = glassPalette,
                   .minHeight = Style::controlHeight * scale,
+                  .maxWidth = 240.0F * scale,
                   .paddingV = Style::spaceSm * scale,
                   .paddingH = Style::spaceMd * scale,
-                  .styleRadius = Style::radiusMd,
+                  .radius = glassMode ? std::optional<float>{Style::controlHeight * 0.5F * scale} : std::nullopt,
+                  .styleRadius = glassMode ? std::nullopt : std::optional<float>{Style::radiusMd},
                   .styleRadiusScale = scale,
                   .onClick = control.action,
               });
@@ -1477,7 +1594,7 @@ namespace settings {
            .styleRadius = Style::radiusXl,
            .styleRadiusScale = scale,
            .border = colorSpecFromRole(ColorRole::OutlineVariant),
-           .minWidth = 360.0F * scale,
+           .minWidth = 280.0F * scale,
            .minHeight = 160.0F * scale,
            .fillWidth = true,
            .flexGrow = 2.0F,
@@ -1485,6 +1602,7 @@ namespace settings {
                [glassMode, scale](Flex& box) {
                  if (glassMode) {
                    const auto& gs = glassSettings();
+                   box.setSkipGlass(true);
                    box.setFill(shell::panel_surface::glassCardFill(gs.panelCardOpacity));
                    box.setRadius(16.0F * scale);
                    const float rimWidth = shell::panel_surface::cardBorderWidth(nullptr, scale);
@@ -1495,14 +1613,22 @@ namespace settings {
                    }
                  }
                }},
-          makeLabel(
-              i18n::tr("settings.window.no-results"), Style::fontSizeHeader * scale,
-              colorSpecFromRole(ColorRole::OnSurface), FontWeight::SemiBold
-          ),
-          makeLabel(
-              i18n::tr("settings.window.no-results-hint"), Style::fontSizeBody * scale,
-              colorSpecFromRole(ColorRole::OnSurfaceVariant), FontWeight::Normal
-          )
+          ui::label({
+              .text = i18n::tr("settings.window.no-results"),
+              .fontSize = Style::fontSizeHeader * scale,
+              .fontWeight = FontWeight::SemiBold,
+              .color = colorSpecFromRole(ColorRole::OnSurface),
+              .maxLines = 2,
+              .textAlign = TextAlign::Center,
+          }),
+          ui::label({
+              .text = i18n::tr("settings.window.no-results-hint"),
+              .fontSize = Style::fontSizeBody * scale,
+              .fontWeight = FontWeight::Normal,
+              .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+              .maxLines = 3,
+              .textAlign = TextAlign::Center,
+          })
       );
 
       content.addChild(
@@ -1517,10 +1643,15 @@ namespace settings {
       content.addChild(
           ui::row(
               {.align = FlexAlign::Center, .justify = FlexJustify::Center, .fillWidth = true},
-              makeLabel(
-                  i18n::tr("settings.window.search-truncated", "count", std::to_string(kMaxSearchResults)),
-                  Style::fontSizeBody * scale, colorSpecFromRole(ColorRole::OnSurfaceVariant), FontWeight::Normal
-              )
+              ui::label({
+                  .text = i18n::tr("settings.window.search-truncated", "count", std::to_string(kMaxSearchResults)),
+                  .fontSize = Style::fontSizeBody * scale,
+                  .fontWeight = FontWeight::Normal,
+                  .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+                  .maxLines = 2,
+                  .textAlign = TextAlign::Center,
+                  .flexGrow = 1.0F,
+              })
           )
       );
     }

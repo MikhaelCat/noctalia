@@ -5,6 +5,7 @@
 #include "i18n/i18n.h"
 #include "render/core/renderer.h"
 #include "shell/panel/panel_manager.h"
+#include "shell/panel/panel_surface_style.h"
 #include "ui/builders.h"
 #include "ui/controls/collapsible.h"
 #include "ui/palette.h"
@@ -164,6 +165,8 @@ public:
             .fontSize = Style::fontSizeBody * scale,
             .fontWeight = m_device.connected ? FontWeight::Bold : FontWeight::Normal,
             .color = colorSpecFromRole(ColorRole::OnSurface),
+            .maxLines = 1,
+            .ellipsize = TextEllipsize::End,
             .flexGrow = 1.0F,
         })
     );
@@ -267,7 +270,9 @@ public:
         ui::label(
             {.text = m_device.address,
              .fontSize = Style::fontSizeCaption * scale,
-             .color = colorSpecFromRole(ColorRole::OnSurface)}
+             .color = colorSpecFromRole(ColorRole::OnSurface),
+             .maxLines = 1,
+             .ellipsize = TextEllipsize::End}
         ),
         scale
     ));
@@ -332,6 +337,8 @@ std::unique_ptr<Flex> BluetoothTab::create() {
           .fontSize = Style::fontSizeBody * scale,
           .fontWeight = FontWeight::Bold,
           .color = colorSpecFromRole(ColorRole::OnSurface),
+          .maxLines = 2,
+          .ellipsize = TextEllipsize::End,
       })
   );
 
@@ -340,6 +347,8 @@ std::unique_ptr<Flex> BluetoothTab::create() {
           .out = &m_pairingDetail,
           .fontSize = Style::fontSizeCaption * scale,
           .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+          .maxLines = 3,
+          .ellipsize = TextEllipsize::End,
       })
   );
 
@@ -379,12 +388,15 @@ std::unique_ptr<Flex> BluetoothTab::create() {
   );
   pairingCard->addChild(std::move(pairingInputRow));
 
+  const std::optional<float> pairingBtnRadius =
+      shell::panel_surface::isGlassMode() ? std::optional<float>{999.0F} : std::nullopt;
   auto pairingButtonRow = ui::row(
       {.out = &m_pairingButtonRow, .align = FlexAlign::Center, .gap = Style::spaceSm * scale},
       ui::button({
           .out = &m_pairingAccept,
           .text = i18n::tr("control-center.bluetooth.accept"),
           .variant = ButtonVariant::Default,
+          .radius = pairingBtnRadius,
           .onClick =
               [this] {
                 if (m_agent == nullptr) {
@@ -427,6 +439,7 @@ std::unique_ptr<Flex> BluetoothTab::create() {
           .out = &m_pairingTrustAndAllow,
           .text = i18n::tr("control-center.bluetooth.trust-and-allow"),
           .variant = ButtonVariant::Default,
+          .radius = pairingBtnRadius,
           .onClick =
               [this] {
                 if (m_agent == nullptr) {
@@ -446,6 +459,7 @@ std::unique_ptr<Flex> BluetoothTab::create() {
           .out = &m_pairingReject,
           .text = i18n::tr("control-center.bluetooth.reject"),
           .variant = ButtonVariant::Ghost,
+          .radius = pairingBtnRadius,
           .onClick = [this] {
             if (m_agent != nullptr) {
               m_agent->rejectConfirm();
@@ -858,6 +872,8 @@ void BluetoothTab::rebuildDeviceList(Renderer& renderer) {
             .text = i18n::tr("control-center.bluetooth.bluetooth"),
             .fontSize = Style::fontSizeBody * scale,
             .color = colorSpecFromRole(ColorRole::OnSurface),
+            .maxLines = 1,
+            .ellipsize = TextEllipsize::End,
             .flexGrow = 1.0F,
         })
     );
@@ -922,6 +938,8 @@ void BluetoothTab::rebuildDeviceList(Renderer& renderer) {
             .text = i18n::tr("control-center.bluetooth.visible"),
             .fontSize = Style::fontSizeBody * scale,
             .color = colorSpecFromRole(ColorRole::OnSurface),
+            .maxLines = 1,
+            .ellipsize = TextEllipsize::End,
             .flexGrow = 1.0F,
         }),
         ui::toggle({
@@ -1007,11 +1025,16 @@ void BluetoothTab::rebuildDeviceList(Renderer& renderer) {
 }
 
 void BluetoothTab::onPanelCardOpacityChanged(float opacity) {
+  const float scale = contentScale();
+  if (m_pairingCard != nullptr) {
+    applySectionCardStyle(*m_pairingCard, scale, opacity);
+  }
   if (m_pairingInput != nullptr) {
     m_pairingInput->setSurfaceOpacity(opacity);
   }
   // The adapter card outlives list rebuilds, so it does not pick up the new opacity on its own.
   if (m_adapterCard != nullptr) {
-    applySectionCardStyle(*m_adapterCard, contentScale(), opacity);
+    applySectionCardStyle(*m_adapterCard, scale, opacity);
   }
+  m_lastStructureKey.clear();
 }

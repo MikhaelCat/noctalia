@@ -45,6 +45,7 @@ namespace settings {
     void applySettingsCardChrome(Flex& container, float scale) {
       if (shell::panel_surface::isGlassMode()) {
         const auto& gs = glassSettings();
+        container.setSkipGlass(true);
         container.setFill(shell::panel_surface::glassCardFill(gs.panelCardOpacity));
         container.setRadius(kGlassCardRadius * scale);
         const float rimWidth = shell::panel_surface::cardBorderWidth(nullptr, scale);
@@ -263,7 +264,14 @@ namespace settings {
                   applySettingsCardChrome(container, scale);
                 },
         },
-        makeLabel(title, Style::fontSizeTitle * scale, cardTitleColor(), FontWeight::SemiBold),
+        ui::label({
+            .text = std::string(title),
+            .fontSize = Style::fontSizeTitle * scale,
+            .fontWeight = FontWeight::SemiBold,
+            .color = cardTitleColor(),
+            .maxLines = 2,
+            .ellipsize = TextEllipsize::End,
+        }),
         ui::column({
             .out = &bodyRaw,
             .align = FlexAlign::Stretch,
@@ -295,9 +303,14 @@ namespace settings {
     auto collapsible = std::make_unique<Collapsible>();
     collapsible->setScale(props.scale);
     collapsible->setHeaderPadding(Style::spaceXs, 0.0F);
-    collapsible->setHeader(makeLabel(
-        props.title, Style::fontSizeTitle * props.scale, cardTitleColor(), FontWeight::SemiBold
-    ));
+    collapsible->setHeader(ui::label({
+        .text = props.title,
+        .fontSize = Style::fontSizeTitle * props.scale,
+        .fontWeight = FontWeight::SemiBold,
+        .color = cardTitleColor(),
+        .maxLines = 2,
+        .ellipsize = TextEllipsize::End,
+    }));
     collapsible->setBody(std::move(body));
     collapsible->setExpandedImmediate(props.expandedGroups.contains(props.group));
 
@@ -375,6 +388,7 @@ namespace settings {
         .fontWeight = FontWeight::Bold,
         .color = colorSpecFromRole(error ? ColorRole::Error : ColorRole::Secondary),
         .maxLines = props.scrollable ? 0 : 3,
+        .ellipsize = props.scrollable ? std::nullopt : std::optional<TextEllipsize>{TextEllipsize::End},
         .flexGrow = props.scrollable ? 0.0F : 1.0F,
     });
     if (props.scrollable) {
@@ -491,6 +505,8 @@ namespace settings {
             .fontSize = Style::fontSizeBody * scale,
             .fontWeight = FontWeight::Bold,
             .color = colorSpecFromRole(ColorRole::OnErrorContainer),
+            .maxLines = 2,
+            .ellipsize = TextEllipsize::End,
         })
     );
     panel->addChild(
@@ -499,6 +515,7 @@ namespace settings {
             .fontSize = Style::fontSizeCaption * scale,
             .color = colorSpecFromRole(ColorRole::OnErrorContainer),
             .maxLines = 4,
+            .ellipsize = TextEllipsize::End,
         })
     );
     return panel;
@@ -510,6 +527,7 @@ namespace settings {
         .fontSize = Style::fontSizeCaption * scale,
         .color = cardDescriptionColor(),
         .maxLines = kSettingDescriptionMaxLines,
+        .ellipsize = TextEllipsize::End,
     });
   }
 

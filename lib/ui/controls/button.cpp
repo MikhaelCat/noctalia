@@ -188,6 +188,7 @@ Button::Button() {
   setMinHeight(Style::controlHeightSm);
   setPadding(Style::spaceSm);
   setStyleRadius(Style::radiusMd);
+  setSkipGlass(true);
 
   auto area = std::make_unique<InputArea>();
   area->setOnEnter([this](const InputArea::PointerData& /*data*/) {
@@ -317,6 +318,7 @@ void Button::setGlyphBadge(const Color& fill, const Color& glyphColor, float siz
     }
     auto box = std::make_unique<Box>();
     box->setParticipatesInLayout(false);
+    box->setSkipGlass(true);
     m_glyphBadge = static_cast<Box*>(insertChildAt(glyphIndex, std::move(box)));
   }
   m_glyphBadgeSize = size;
@@ -485,6 +487,7 @@ void Button::ensureBadge() {
   badge->setJustify(FlexJustify::Center);
   badge->setPadding(2.0F, Style::spaceXs);
   badge->setStyleRadius(Style::radiusSm);
+  badge->setSkipGlass(true);
   badge->setParticipatesInLayout(false);
   badge->setVisible(false);
 

@@ -177,6 +177,8 @@ namespace settings {
               .text = std::move(suffix),
               .fontSize = Style::fontSizeCaption * scale,
               .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+              .maxLines = 1,
+              .ellipsize = TextEllipsize::End,
           })
       );
     }
@@ -352,7 +354,8 @@ namespace settings {
          .radius = Style::controlHeightSm * 0.5F * scale,
          .border = glassMode ? std::optional<ColorSpec>{shell::panel_surface::specularRimColor(0.14F)} : std::nullopt,
          .borderWidth = glassMode ? std::optional<float>{1.0F * scale} : std::nullopt,
-         .minHeight = matchResetHeight ? std::optional<float>{Style::controlHeightSm * scale} : std::nullopt},
+         .minHeight = matchResetHeight ? std::optional<float>{Style::controlHeightSm * scale} : std::nullopt,
+         .configure = [glassMode](Flex& badge) { badge.setSkipGlass(glassMode); }},
         makeLabel(label, Style::fontSizeMini * scale, color, FontWeight::SemiBold)
     );
   }
@@ -412,10 +415,15 @@ namespace settings {
         .fillWidth = true,
     });
     titleRow->addChild(
-        makeLabel(
-            entry.title, Style::fontSizeBody * scale, rowTitleColor(glassMode),
-            glassMode ? FontWeight::Medium : FontWeight::SemiBold
-        )
+        ui::label({
+            .text = entry.title,
+            .fontSize = Style::fontSizeBody * scale,
+            .fontWeight = glassMode ? FontWeight::Medium : FontWeight::SemiBold,
+            .color = rowTitleColor(glassMode),
+            .maxLines = 2,
+            .ellipsize = TextEllipsize::End,
+            .flexGrow = 1.0F,
+        })
     );
     if (entry.advanced) {
       titleRow->addChild(makeAdvancedBadge());
@@ -431,9 +439,8 @@ namespace settings {
           colorSpecFromRole(ColorRole::OnSurfaceVariant), false
       ));
     }
-    titleRow->addChild(ui::spacer());
 
-    ui::FlexProps copyProps{.align = FlexAlign::Start, .flexGrow = 1.0F};
+    ui::FlexProps copyProps{.align = FlexAlign::Stretch, .flexGrow = 1.0F};
     if (!isTemplateEnableTogglePath(entry.path)) {
       copyProps.gap = Style::spaceXs * scale;
     }
@@ -620,6 +627,7 @@ namespace settings {
             glassMode ? std::optional<Button::ButtonPalette>{makeGlassPillButtonPalette(scale)} : std::nullopt,
         .minWidth = 190.0F * scale,
         .minHeight = Style::controlHeight * scale,
+        .maxWidth = 240.0F * scale,
         .paddingV = Style::spaceSm * scale,
         .paddingH = Style::spaceMd * scale,
         .radius = Style::controlHeight * 0.5F * scale,
@@ -675,10 +683,10 @@ namespace settings {
         .value = formatSliderValue(sliderValue, integerValue),
         .fontSize = Style::fontSizeCaption * scale,
         .controlHeight = Style::controlHeightSm * scale,
-        .horizontalPadding = Style::spaceSm * scale,
+        .horizontalPadding = Style::spaceXs * scale,
         .textAlign = TextAlign::Center,
         .surfaceOpacity = glassMode ? std::optional<float>{kGlassInputOpacity} : std::nullopt,
-        .width = 54.0F * scale,
+        .width = 58.0F * scale,
         .height = Style::controlHeightSm * scale,
         .configure = [scale](Input& field) { field.setFrameRadius(Style::controlHeightSm * 0.5F * scale); },
     });
@@ -783,10 +791,10 @@ namespace settings {
           .value = formatSliderValue(value, integerValue),
           .fontSize = Style::fontSizeCaption * scale,
           .controlHeight = Style::controlHeightSm * scale,
-          .horizontalPadding = Style::spaceSm * scale,
+          .horizontalPadding = Style::spaceXs * scale,
           .textAlign = TextAlign::Center,
           .surfaceOpacity = glassMode ? std::optional<float>{kGlassInputOpacity} : std::nullopt,
-          .width = 54.0F * scale,
+          .width = 58.0F * scale,
           .height = Style::controlHeightSm * scale,
           .configure = [scale](Input& field) { field.setFrameRadius(Style::controlHeightSm * 0.5F * scale); },
       });
@@ -990,6 +998,7 @@ namespace settings {
     const std::string argsSpec = execMode ? std::string{} : specFor(actionVerb);
     const bool wantsArgument = execMode || (!actionVerb.empty() && specTakesArguments(argsSpec));
 
+    const bool glassMode = isSettingsGlassMode(ctx.config);
     auto control = ui::row({.align = FlexAlign::Center, .gap = Style::spaceSm * scale});
     control->addChild(makeSearchPicker(picker, title, path));
     if (wantsArgument) {
@@ -1000,7 +1009,8 @@ namespace settings {
               .fontSize = Style::fontSizeBody * scale,
               .controlHeight = Style::controlHeight * scale,
               .horizontalPadding = Style::spaceSm * scale,
-              .width = 220.0F * scale,
+              .surfaceOpacity = glassMode ? std::optional<float>{kGlassInputOpacity} : std::nullopt,
+              .width = 180.0F * scale,
               .height = Style::controlHeight * scale,
               .onSubmit =
                   [setOverride = ctx.setOverride, clearOverride = ctx.clearOverride,
@@ -1043,6 +1053,7 @@ namespace settings {
                     }
                   },
               .submitOnFocusLoss = true,
+              .configure = [scale](Input& field) { field.setFrameRadius(10.0F * scale); },
           })
       );
     }
@@ -1392,7 +1403,7 @@ namespace settings {
         .align = FlexAlign::Center,
         .gap = Style::spaceSm * scale,
         .minHeight = reserveTitleHeight ? std::optional<float>{Style::controlHeightSm * scale} : std::nullopt,
-        .fillWidth = compactTitleDescription ? std::optional<bool>{true} : std::nullopt,
+        .fillWidth = true,
     });
     titleRow->addChild(
         ui::label({
@@ -1400,7 +1411,9 @@ namespace settings {
             .fontSize = Style::fontSizeBody * scale,
             .fontWeight = isSettingsGlassMode(m_ctx.config) ? FontWeight::Medium : FontWeight::SemiBold,
             .color = rowTitleColor(isSettingsGlassMode(m_ctx.config)),
-            .maxLines = titleMaxTwoLines ? std::optional<int>{2} : std::nullopt,
+            .maxLines = titleMaxTwoLines ? 2 : 3,
+            .ellipsize = TextEllipsize::End,
+            .flexGrow = 1.0F,
         })
     );
 
@@ -1409,7 +1422,7 @@ namespace settings {
       overrideActions = makeOverrideResetActions(entry.path);
     }
 
-    ui::FlexProps copyProps{.align = FlexAlign::Start, .fillWidth = true};
+    ui::FlexProps copyProps{.align = FlexAlign::Stretch, .fillWidth = true};
     if (!compactTitleDescription) {
       copyProps.gap = Style::spaceXs * scale;
       copyProps.flexGrow = 1.0F;
@@ -1591,7 +1604,9 @@ namespace settings {
           ui::label({
               .text = key,
               .fontSize = Style::fontSizeBody * scale,
-              .color = colorSpecFromRole(ColorRole::OnSurface),
+              .color = rowTitleColor(glassMode),
+              .maxLines = 1,
+              .ellipsize = TextEllipsize::End,
               .flexGrow = 1.0F,
           })
       );
@@ -1609,10 +1624,12 @@ namespace settings {
               .fontSize = Style::fontSizeBody * scale,
               .controlHeight = Style::controlHeight * scale,
               .horizontalPadding = Style::spaceSm * scale,
+              .surfaceOpacity = glassMode ? std::optional<float>{kGlassInputOpacity} : std::nullopt,
               .height = Style::controlHeight * scale,
               .flexGrow = 1.0F,
               .onSubmit = [setAndCommit, key](const std::string& newValue) { setAndCommit(key, newValue); },
               .submitOnFocusLoss = true,
+              .configure = [scale](Input& field) { field.setFrameRadius(10.0F * scale); },
           })
       );
       row->addChild(
@@ -1622,8 +1639,13 @@ namespace settings {
               .fontSize = Style::fontSizeCaption * scale,
               .glyphSize = Style::fontSizeCaption * scale,
               .variant = ButtonVariant::Ghost,
+              .customPalette = glassMode ? std::optional<Button::ButtonPalette>{makeGlassPillButtonPalette(
+                                               scale, false, true
+                                           )}
+                                         : std::nullopt,
               .minWidth = Style::controlHeight * scale,
               .minHeight = Style::controlHeight * scale,
+              .radius = glassMode ? std::optional<float>{Style::controlHeight * 0.5F * scale} : std::nullopt,
               .onClick = [removeAndCommit, key, value] {
                 if (!value.empty()) {
                   removeAndCommit(key);
@@ -1644,6 +1666,7 @@ namespace settings {
               .fontSize = Style::fontSizeBody * scale,
               .controlHeight = Style::controlHeight * scale,
               .horizontalPadding = Style::spaceSm * scale,
+              .surfaceOpacity = glassMode ? std::optional<float>{kGlassInputOpacity} : std::nullopt,
               .height = Style::controlHeight * scale,
               .flexGrow = 1.0F,
               .onSubmit =
@@ -1655,6 +1678,7 @@ namespace settings {
                     setAndCommit(newKey, value);
                   },
               .submitOnFocusLoss = true,
+              .configure = [scale](Input& field) { field.setFrameRadius(10.0F * scale); },
           })
       );
       row->addChild(
@@ -1671,10 +1695,12 @@ namespace settings {
               .fontSize = Style::fontSizeBody * scale,
               .controlHeight = Style::controlHeight * scale,
               .horizontalPadding = Style::spaceSm * scale,
+              .surfaceOpacity = glassMode ? std::optional<float>{kGlassInputOpacity} : std::nullopt,
               .height = Style::controlHeight * scale,
               .flexGrow = 1.0F,
               .onSubmit = [setAndCommit, key](const std::string& newValue) { setAndCommit(key, newValue); },
               .submitOnFocusLoss = true,
+              .configure = [scale](Input& field) { field.setFrameRadius(10.0F * scale); },
           })
       );
       row->addChild(
@@ -1683,8 +1709,13 @@ namespace settings {
               .fontSize = Style::fontSizeCaption * scale,
               .glyphSize = Style::fontSizeCaption * scale,
               .variant = ButtonVariant::Ghost,
+              .customPalette = glassMode ? std::optional<Button::ButtonPalette>{makeGlassPillButtonPalette(
+                                               scale, false, true
+                                           )}
+                                         : std::nullopt,
               .minWidth = Style::controlHeight * scale,
               .minHeight = Style::controlHeight * scale,
+              .radius = glassMode ? std::optional<float>{Style::controlHeight * 0.5F * scale} : std::nullopt,
               .onClick = [removeAndCommit, key] { removeAndCommit(key); },
           })
       );
@@ -1708,8 +1739,10 @@ namespace settings {
             .fontSize = Style::fontSizeBody * scale,
             .controlHeight = Style::controlHeight * scale,
             .horizontalPadding = Style::spaceSm * scale,
+            .surfaceOpacity = glassMode ? std::optional<float>{kGlassInputOpacity} : std::nullopt,
             .height = Style::controlHeight * scale,
             .flexGrow = 1.0F,
+            .configure = [scale](Input& field) { field.setFrameRadius(10.0F * scale); },
         })
     );
     addRow->addChild(
@@ -1726,8 +1759,10 @@ namespace settings {
             .fontSize = Style::fontSizeBody * scale,
             .controlHeight = Style::controlHeight * scale,
             .horizontalPadding = Style::spaceSm * scale,
+            .surfaceOpacity = glassMode ? std::optional<float>{kGlassInputOpacity} : std::nullopt,
             .height = Style::controlHeight * scale,
             .flexGrow = 1.0F,
+            .configure = [scale](Input& field) { field.setFrameRadius(10.0F * scale); },
         })
     );
     addRow->addChild(
@@ -1736,8 +1771,13 @@ namespace settings {
             .fontSize = Style::fontSizeCaption * scale,
             .glyphSize = Style::fontSizeCaption * scale,
             .variant = ButtonVariant::Ghost,
+            .customPalette = glassMode ? std::optional<Button::ButtonPalette>{makeGlassPillButtonPalette(
+                                             scale, false, true
+                                         )}
+                                       : std::nullopt,
             .minWidth = Style::controlHeight * scale,
             .minHeight = Style::controlHeight * scale,
+            .radius = glassMode ? std::optional<float>{Style::controlHeight * 0.5F * scale} : std::nullopt,
             .onClick = [keyInput, valueInput, setAndCommit] {
               if (keyInput == nullptr || valueInput == nullptr) {
                 return;

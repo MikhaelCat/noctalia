@@ -25,7 +25,6 @@ class Glyph;
 class GridView;
 class Image;
 class INetworkService;
-class InputArea;
 class IpcService;
 class Label;
 class NotificationManager;
@@ -144,7 +143,7 @@ private:
       Flex* container, const std::vector<AudioDeviceOption>& items, std::vector<AudioDeviceOption>& cache, bool isInput
   );
 
-  // Row 4: Audio (Звук + Микрофон)
+  // Row 3: Audio (Звук + Микрофон)
   Label* m_audioPercent = nullptr;
   Button* m_audioSinkPill = nullptr;
   Button* m_audioMuteBtn = nullptr;
@@ -167,12 +166,12 @@ private:
   std::chrono::steady_clock::time_point m_micHoldoffUntil{};
   std::vector<AudioDeviceOption> m_renderedSources;
 
-  // Row 5: Quick Toggles 2x4 Grid
+  // Row 4: Quick Toggles 2x4 Grid
   GridView* m_shortcutsGrid = nullptr;
   std::vector<ShortcutPad> m_shortcutPads;
   PluginsConfig m_lastPlugins;
 
-  // Row 6: Battery + Power Profile
+  // Row 5: Battery + Power Profile
   Flex* m_batteryBadge = nullptr;
   Glyph* m_batteryGlyph = nullptr;
   Label* m_batteryPercent = nullptr;
@@ -180,8 +179,7 @@ private:
   Flex* m_profilePill = nullptr;
   std::array<Button*, 3> m_profileButtons{};
 
-  // Row 7: Session Footer
-  InputArea* m_userAvatarArea = nullptr;
+  // Row 6: Session Footer
   Image* m_userAvatar = nullptr;
   Glyph* m_userAvatarFallback = nullptr;
   Label* m_userNameLabel = nullptr;

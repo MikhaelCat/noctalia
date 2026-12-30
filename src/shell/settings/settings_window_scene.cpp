@@ -1370,6 +1370,8 @@ std::unique_ptr<Flex> SettingsWindow::buildHeaderRow(float scale) {
               ? (darkGlass ? fixedColorSpec(Color{142.0F / 255.0F, 152.0F / 255.0F, 172.0F / 255.0F, 1.0F})
                            : colorSpecFromRole(ColorRole::OnSurfaceVariant))
               : colorSpecFromRole(ColorRole::OnSurface),
+          .maxLines = 1,
+          .ellipsize = TextEllipsize::End,
           .flexGrow = 1.0F,
       }),
       ui::button({
@@ -1425,7 +1427,8 @@ std::unique_ptr<Flex> SettingsWindow::buildFilterRow(
 
   auto filters = ui::row({
       .align = FlexAlign::Center,
-      .justify = FlexJustify::Start,
+      .justify = FlexJustify::SpaceBetween,
+      .wrap = true,
       .gap = (glassMode ? Style::spaceSm : Style::spaceMd) * scale,
   });
 
@@ -1441,7 +1444,7 @@ std::unique_ptr<Flex> SettingsWindow::buildFilterRow(
           .horizontalPadding = Style::spaceMd * scale,
           .clearButtonEnabled = true,
           .surfaceOpacity = glassMode ? std::optional<float>{lightGlass ? 0.55F : 0.44F} : std::nullopt,
-          .width = (glassMode ? 260.0F : 320.0F) * scale,
+          .width = (glassMode ? 248.0F : 300.0F) * scale,
           .height = searchHeight,
           .onChange = [this](const std::string& value) {
             const bool wasSearchActive = !m_searchQuery.empty();
@@ -1470,15 +1473,21 @@ std::unique_ptr<Flex> SettingsWindow::buildFilterRow(
   if (searchInputPtr != nullptr && searchInputPtr->inputArea() != nullptr) {
     searchInputPtr->inputArea()->setTabFocusKey("settings.search");
   }
-  filters->addChild(ui::spacer());
+
+  auto filterControls = ui::row({
+      .align = FlexAlign::Center,
+      .justify = FlexJustify::Start,
+      .wrap = true,
+      .gap = (glassMode ? Style::spaceSm : Style::spaceMd) * scale,
+  });
 
   static const bool translatorMode = SysUtils::isEnvFlagOn("NOCTALIA_TRANSLATOR");
   if (translatorMode) {
     auto enLabel =
         makeLabel("en", Style::fontSizeBody * scale, colorSpecFromRole(ColorRole::Error), FontWeight::Normal);
-    filters->addChild(std::move(enLabel));
+    filterControls->addChild(std::move(enLabel));
 
-    filters->addChild(
+    filterControls->addChild(
         ui::toggle({
             .checked = m_forceEnTranslation,
             .scale = scale,
@@ -1496,7 +1505,7 @@ std::unique_ptr<Flex> SettingsWindow::buildFilterRow(
   }
 
   if (glassMode) {
-    filters->addChild(
+    filterControls->addChild(
         ui::button({
             .text = i18n::tr("settings.badges.advanced"),
             .glyph = "adjustments",
@@ -1533,7 +1542,7 @@ std::unique_ptr<Flex> SettingsWindow::buildFilterRow(
         })
     );
 
-    filters->addChild(
+    filterControls->addChild(
         ui::button({
             .text = i18n::tr("settings.window.filter-overridden"),
             .glyph = "filter",
@@ -1569,9 +1578,9 @@ std::unique_ptr<Flex> SettingsWindow::buildFilterRow(
         i18n::tr("settings.badges.advanced"), Style::fontSizeBody * scale, colorSpecFromRole(ColorRole::OnSurfaceVariant),
         FontWeight::Normal
     );
-    filters->addChild(std::move(advancedLabel));
+    filterControls->addChild(std::move(advancedLabel));
 
-    filters->addChild(
+    filterControls->addChild(
         ui::toggle({
             .checked = m_showAdvanced,
             .scale = scale,
@@ -1597,9 +1606,9 @@ std::unique_ptr<Flex> SettingsWindow::buildFilterRow(
         i18n::tr("settings.window.filter-overridden"), Style::fontSizeBody * scale,
         colorSpecFromRole(ColorRole::OnSurfaceVariant), FontWeight::Normal
     );
-    filters->addChild(std::move(overriddenLabel));
+    filterControls->addChild(std::move(overriddenLabel));
 
-    filters->addChild(
+    filterControls->addChild(
         ui::toggle({
             .checked = m_showOverriddenOnly,
             .scale = scale,
@@ -1620,7 +1629,7 @@ std::unique_ptr<Flex> SettingsWindow::buildFilterRow(
 
   if (!resetPagePaths.empty()) {
     const bool pendingReset = m_pendingResetPageScope == resetPageScope;
-    filters->addChild(
+    filterControls->addChild(
         ui::button({
             .text =
                 pendingReset ? i18n::tr("settings.window.reset-page-confirm") : i18n::tr("settings.window.reset-page"),
@@ -1651,6 +1660,7 @@ std::unique_ptr<Flex> SettingsWindow::buildFilterRow(
     );
   }
 
+  filters->addChild(std::move(filterControls));
   return filters;
 }
 

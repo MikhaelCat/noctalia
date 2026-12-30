@@ -296,6 +296,7 @@ Button* SessionPanel::createActionButton(const SessionPanelActionConfig& cfg, st
       cfg.glyph.has_value() && !cfg.glyph->empty() ? *cfg.glyph : session_action::defaultGlyph(cfg.action);
   const std::optional<std::string> badge = index < m_entryShortcutBadges.size()
           && m_entryShortcutBadges[index].has_value()
+          && m_config != nullptr
           && m_config->config().shell.session.showShortcuts
       ? m_entryShortcutBadges[index]
       : std::nullopt;
@@ -500,6 +501,7 @@ void SessionPanel::restoreEntryBadges() {
     }
     if (i < m_entryShortcutBadges.size()
         && m_entryShortcutBadges[i].has_value()
+        && m_config != nullptr
         && m_config->config().shell.session.showShortcuts) {
       button->setBadge(*m_entryShortcutBadges[i]);
     } else {
@@ -718,6 +720,27 @@ void SessionPanel::updateSelectionVisuals() {
 void SessionPanel::doLayout(Renderer& renderer, float width, float height) {
   if (m_rootLayout == nullptr) {
     return;
+  }
+
+  const float scale = contentScale();
+  const std::size_t cols = visibleColumnCount();
+  const std::size_t rows = visibleRowCount();
+  const float gap = Style::spaceMd * scale;
+  const float availCellW = cols > 0
+      ? std::max(64.0F * scale, (width - gap * static_cast<float>(cols > 1 ? cols - 1 : 0)) / static_cast<float>(cols))
+      : kButtonMinWidth * scale;
+  const float availCellH = rows > 0
+      ? std::max(64.0F * scale, (height - gap * static_cast<float>(rows > 1 ? rows - 1 : 0)) / static_cast<float>(rows))
+      : kActionButtonMinHeight * scale;
+  const float cellW = std::min(kButtonMinWidth * scale, availCellW);
+  const float cellH = std::min(kActionButtonMinHeight * scale, availCellH);
+  m_rootLayout->setMinCellWidth(cellW);
+  m_rootLayout->setMinCellHeight(cellH);
+  for (Button* button : m_visibleButtons) {
+    if (button != nullptr) {
+      button->setMinWidth(cellW);
+      button->setMinHeight(cellH);
+    }
   }
 
   m_rootLayout->setSize(width, height);

@@ -12,6 +12,7 @@
 #include "shell/control_center/tab.h"
 #include "shell/panel/panel_button_style.h"
 #include "shell/panel/panel_manager.h"
+#include "shell/panel/panel_surface_style.h"
 #include "system/desktop_entry_launch.h"
 #include "time/time_format.h"
 #include "ui/builders.h"
@@ -27,13 +28,13 @@
 
 namespace {
 
-  constexpr float kCalendarGridGap = Style::spaceSm;
-  constexpr float kCalendarNavButtonSize = Style::controlHeight;
+  constexpr float kCalendarGridGap = Style::spaceXs;
+  constexpr float kCalendarNavButtonSize = Style::controlHeightSm;
   constexpr float kCalendarWeekdayRowHeight = Style::fontSizeCaption + Style::spaceXs;
-  constexpr float kCalendarHeaderHeight = Style::controlHeight;
-  constexpr float kCalendarCellSizeMin = Style::controlHeightSm + Style::spaceXs;
+  constexpr float kCalendarHeaderHeight = Style::controlHeightSm;
+  constexpr float kCalendarCellSizeMin = 24.0F;
   constexpr float kCalendarCellSizeMax = Style::controlHeightLg + Style::spaceXs;
-  constexpr float kCalendarDayButtonSizeMax = Style::controlHeightLg;
+  constexpr float kCalendarDayButtonSizeMax = Style::controlHeight;
   constexpr float kCalendarLayoutEpsilon = 0.5F;
   // Week-number column: a fraction of a day column so it stays visually subordinate, floored at the
   // width of the two digits it holds (as a multiple of the caption font size) so it can never clip.
@@ -90,7 +91,7 @@ std::unique_ptr<Flex> CalendarTab::create() {
 
   auto calendarCard = ui::column({
       .out = &m_card,
-      .gap = Style::spaceMd * scale,
+      .gap = Style::spaceSm * scale,
       .configure = [scale, opacity = panelCardOpacity()](Flex& card) {
         control_center::applySectionCardStyle(card, scale, opacity);
       },
@@ -100,10 +101,11 @@ std::unique_ptr<Flex> CalendarTab::create() {
       ui::label({
           .out = &m_todayLabel,
           .text = formatShellDate(m_config),
-          .fontSize = Style::fontSizeTitle * scale,
+          .fontSize = Style::fontSizeBody * scale,
           .fontWeight = FontWeight::Medium,
           .color = colorSpecFromRole(ColorRole::Secondary),
           .maxLines = 1,
+          .ellipsize = TextEllipsize::End,
           .configure = [this](Label& label) {
             label.setHitTestVisible(true);
             label.setOnClick([this](const InputArea::PointerData&) {
@@ -130,6 +132,7 @@ std::unique_ptr<Flex> CalendarTab::create() {
       .minHeight = kCalendarHeaderHeight * scale,
   });
 
+  const bool glassMode = shell::panel_surface::isGlassMode(m_config);
   auto previousSlot = ui::row(
       {.out = &m_previousSlot, .align = FlexAlign::Center, .justify = FlexJustify::Center},
       ui::button({
@@ -138,6 +141,7 @@ std::unique_ptr<Flex> CalendarTab::create() {
           .variant = ButtonVariant::Ghost,
           .minWidth = kCalendarNavButtonSize * scale,
           .minHeight = kCalendarNavButtonSize * scale,
+          .radius = glassMode ? kCalendarNavButtonSize * 0.5F * scale : Style::scaledRadiusMd(scale),
           .onClick = [this] { changeMonthBy(-1); },
       })
   );
@@ -147,10 +151,11 @@ std::unique_ptr<Flex> CalendarTab::create() {
       {.out = &m_monthWrap, .align = FlexAlign::Center, .justify = FlexJustify::Center, .flexGrow = 1.0F},
       ui::label({
           .out = &m_monthLabel,
-          .fontSize = (Style::fontSizeTitle + Style::spaceXs) * scale,
+          .fontSize = Style::fontSizeTitle * scale,
           .fontWeight = FontWeight::Bold,
           .color = colorSpecFromRole(ColorRole::OnSurface),
           .maxLines = 1,
+          .ellipsize = TextEllipsize::End,
       })
   );
   header->addChild(std::move(monthWrap));
@@ -163,6 +168,7 @@ std::unique_ptr<Flex> CalendarTab::create() {
           .variant = ButtonVariant::Ghost,
           .minWidth = kCalendarNavButtonSize * scale,
           .minHeight = kCalendarNavButtonSize * scale,
+          .radius = glassMode ? kCalendarNavButtonSize * 0.5F * scale : Style::scaledRadiusMd(scale),
           .onClick = [this] { changeMonthBy(1); },
       })
   );
@@ -213,6 +219,7 @@ std::unique_ptr<Flex> CalendarTab::create() {
       })
   );
   eventsCard->setVisible(m_showEventsCard);
+  eventsCard->setParticipatesInLayout(m_showEventsCard);
 
   tab->addChild(std::move(eventsCard));
 
@@ -492,8 +499,12 @@ void CalendarTab::rebuild() {
   const float innerHeight = std::max(0.0F, m_card->height() - (m_card->paddingTop() + m_card->paddingBottom()));
   const float navWidth = kCalendarNavButtonSize * scale * 2.0F + Style::spaceSm * scale * 2.0F;
   const float monthWidth = std::max(0.0F, innerWidth - navWidth);
+  const float todayHeight = m_todayLabel != nullptr && m_todayLabel->height() > 0.0F
+      ? m_todayLabel->height()
+      : Style::fontSizeBody * 1.35F * scale;
+  const float cardGap = m_card->gap();
   const float gridHeightAvailable =
-      std::max(0.0F, innerHeight - kCalendarHeaderHeight * scale - kCalendarGridGap * scale);
+      std::max(0.0F, innerHeight - todayHeight - kCalendarHeaderHeight * scale - cardGap * 2.0F);
   const float weekdayHeight = kCalendarWeekdayRowHeight * scale;
   const float dayCellHeight = std::clamp(
       (gridHeightAvailable - weekdayHeight - kCalendarGridGap * scale * 6.0F) / 6.0F, kCalendarCellSizeMin * scale,
@@ -522,7 +533,7 @@ void CalendarTab::rebuild() {
   const float dayGridWidth = std::max(0.0F, innerWidth - weekColumnWidth - weekLaneOverhead);
   const float dayColumnWidth = std::max(0.0F, (dayGridWidth - kCalendarGridGap * scale * 6.0F) / 7.0F);
   // Reserve a fixed strip under each day number for event indicator dots so all cells stay aligned.
-  const float dotDiameter = std::round(5.0F * scale);
+  const float dotDiameter = std::round(4.0F * scale);
   const float dotGap = std::round(2.0F * scale);
   const float dotStripHeight = dotDiameter;
   const float buttonBudget = std::max(0.0F, dayCellHeight - dotStripHeight - dotGap);
@@ -639,5 +650,6 @@ void CalendarTab::toggleEventsCard() {
   }
   if (m_eventsCard != nullptr) {
     m_eventsCard->setVisible(m_showEventsCard);
+    m_eventsCard->setParticipatesInLayout(m_showEventsCard);
   }
 }

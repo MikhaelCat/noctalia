@@ -1,6 +1,7 @@
 #include "shell/performance/performance_panel.h"
 
 #include "shell/panel/panel_manager.h"
+#include "shell/panel/panel_surface_style.h"
 #include "shell/visuals/graph.h"
 #include "system/format_units.h"
 #include "system/system_monitor_service.h"
@@ -60,11 +61,16 @@ namespace {
 
   ColorSpec tintBorder(Color tint, float alpha = 0.24F) noexcept { return fixedColorSpec(withAlpha(tint, alpha)); }
 
-  ColorSpec glassTrackSpec() noexcept { return fixedColorSpec(rgba(1.0F, 1.0F, 1.0F, 0.11F)); }
+  ColorSpec glassTrackSpec() noexcept { return shell::panel_surface::specularRimColor(0.11F); }
 
-  ColorSpec subtleGlassFill(float alpha = 0.065F) noexcept { return fixedColorSpec(rgba(1.0F, 1.0F, 1.0F, alpha)); }
+  ColorSpec subtleGlassFill(float alpha = 0.065F) noexcept {
+    if (shell::panel_surface::isLightGlassTheme()) {
+      return fixedColorSpec(rgba(0.14F, 0.17F, 0.24F, alpha));
+    }
+    return fixedColorSpec(rgba(1.0F, 1.0F, 1.0F, alpha));
+  }
 
-  ColorSpec subtleGlassBorder(float alpha = 0.14F) noexcept { return fixedColorSpec(rgba(1.0F, 1.0F, 1.0F, alpha)); }
+  ColorSpec subtleGlassBorder(float alpha = 0.14F) noexcept { return shell::panel_surface::specularRimColor(alpha); }
 
   Color usageTint(double ratio, Color baseColor) noexcept {
     if (ratio >= 0.85) {
@@ -100,8 +106,8 @@ namespace {
             },
         .hover =
             {
-                .bg = fixedColorSpec(rgba(1.0F, 1.0F, 1.0F, 0.08F)),
-                .border = fixedColorSpec(rgba(1.0F, 1.0F, 1.0F, 0.12F)),
+                .bg = subtleGlassFill(0.08F),
+                .border = subtleGlassBorder(0.12F),
                 .label = colorSpecFromRole(ColorRole::OnSurface),
             },
         .pressed =
@@ -513,7 +519,7 @@ void PerformancePanel::create() {
   // --- Hairline Glass Divider ---
   root->addChild(
       ui::separator({
-          .color = fixedColorSpec(rgba(1.0F, 1.0F, 1.0F, 0.14F)),
+          .color = shell::panel_surface::specularRimColor(0.14F),
           .thickness = 1.0F * sc,
           .spacing = 0.0F,
           .gradientEdges = true,
@@ -596,6 +602,7 @@ void PerformancePanel::create() {
             .fontFeatures = "tnum",
             .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
             .maxLines = 1,
+            .ellipsize = TextEllipsize::End,
         })
     );
 
@@ -710,6 +717,7 @@ void PerformancePanel::create() {
                   .fontFeatures = "tnum",
                   .color = scaleAlpha(colorSpecFromRole(ColorRole::OnSurface), 0.48F),
                   .maxLines = 1,
+                  .ellipsize = TextEllipsize::End,
                   .flexGrow = 1.0F,
               }),
               ui::label({
@@ -839,11 +847,26 @@ void PerformancePanel::doLayout(Renderer& renderer, float width, float height) {
     m_netGraph->setSize(netGraphWidth, kNetGraphHeight * sc);
     m_netGraph->setLineWidth(kNetGraphLineWidth * sc);
   }
+  const float netLabelMaxW = std::max(1.0F, netGraphWidth - 16.0F * sc);
+  if (m_netRxLabel != nullptr) {
+    m_netRxLabel->setMaxWidth(netLabelMaxW);
+  }
+  if (m_netTxLabel != nullptr) {
+    m_netTxLabel->setMaxWidth(netLabelMaxW);
+  }
 
   const float procCardWidth =
       std::max(60.0F * sc, (width - kTileGap * sc * static_cast<float>(kTopProcessCount - 1)) / static_cast<float>(kTopProcessCount));
   const float procBarWidth = std::max(30.0F * sc, procCardWidth - 20.0F * sc);
+  const float procNameMaxW = std::max(1.0F, procBarWidth - 52.0F * sc);
+  const float procMetaMaxW = std::max(1.0F, procBarWidth - 58.0F * sc);
   for (auto& pc : m_procCards) {
+    if (pc.nameLabel != nullptr) {
+      pc.nameLabel->setMaxWidth(procNameMaxW);
+    }
+    if (pc.metaLabel != nullptr) {
+      pc.metaLabel->setMaxWidth(procMetaMaxW);
+    }
     if (pc.bar != nullptr) {
       pc.bar->setSize(procBarWidth, kProcBarHeight * sc);
     }

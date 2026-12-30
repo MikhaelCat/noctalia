@@ -10,6 +10,7 @@
 #include "render/scene/tooltip_content.h"
 #include "shell/app_icon_colorization_settings.h"
 #include "shell/panel/panel_manager.h"
+#include "shell/panel/panel_surface_style.h"
 #include "system/app_identity.h"
 #include "system/desktop_entry.h"
 #include "system/icon_resolver.h"
@@ -183,6 +184,7 @@ std::unique_ptr<Flex> ScreenTimeTab::create() {
               .out = &m_detailBackButton,
               .text = i18n::tr("control-center.screen-time.back"),
               .variant = ButtonVariant::Outline,
+              .radius = shell::panel_surface::isGlassMode(m_config) ? std::optional<float>{999.0F} : std::nullopt,
               .onClick = [this] { clearDayDetail(); },
           }),
           ui::label({
@@ -190,6 +192,8 @@ std::unique_ptr<Flex> ScreenTimeTab::create() {
               .fontSize = Style::fontSizeBody * scale,
               .fontWeight = FontWeight::Medium,
               .color = colorSpecFromRole(ColorRole::OnSurface),
+              .maxLines = 1,
+              .ellipsize = TextEllipsize::End,
               .flexGrow = 1.0F,
           })
       )
@@ -223,6 +227,7 @@ std::unique_ptr<Flex> ScreenTimeTab::create() {
           .text = i18n::tr("control-center.screen-time.disabled"),
           .fontSize = Style::fontSizeBody * scale,
           .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+          .maxLines = 3,
           .visible = false,
       })
   );
@@ -233,6 +238,8 @@ std::unique_ptr<Flex> ScreenTimeTab::create() {
           .fontSize = Style::fontSizeHeader * 1.6F * scale,
           .fontWeight = FontWeight::Bold,
           .color = colorSpecFromRole(ColorRole::OnSurface),
+          .maxLines = 1,
+          .ellipsize = TextEllipsize::End,
       })
   );
 
@@ -275,7 +282,9 @@ std::unique_ptr<Flex> ScreenTimeTab::create() {
     plotColumn->addChild(
         ui::box({
             .out = &bucketColumn.track,
-            .fill = colorSpecFromRole(ColorRole::SurfaceContainer),
+            .fill = shell::panel_surface::isGlassMode(m_config)
+                ? shell::panel_surface::glassSubtleFill(panelCardOpacity())
+                : colorSpecFromRole(ColorRole::SurfaceContainer),
             .participatesInLayout = false,
             .configure = [](Box& box) { box.setZIndex(-1); },
         })
@@ -353,6 +362,7 @@ std::unique_ptr<Flex> ScreenTimeTab::create() {
       .out = &m_mostUsedSection,
       .align = FlexAlign::Stretch,
       .gap = Style::spaceSm * scale,
+      .configure = [scale, opacity = panelCardOpacity()](Flex& card) { applySectionCardStyle(card, scale, opacity); },
   });
 
   makeSectionHeader(*mostUsedSection, i18n::tr("control-center.screen-time.most-used"), scale);
@@ -449,6 +459,7 @@ std::unique_ptr<Flex> ScreenTimeTab::create() {
                       .fontSize = Style::fontSizeBody * scale,
                       .color = colorSpecFromRole(ColorRole::OnSurface),
                       .maxLines = 1,
+                      .ellipsize = TextEllipsize::End,
                       .flexGrow = 1.0F,
                   }),
                   ui::label({
@@ -456,6 +467,7 @@ std::unique_ptr<Flex> ScreenTimeTab::create() {
                       .fontSize = usageDurationFontSize(scale),
                       .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
                       .maxLines = 1,
+                      .ellipsize = TextEllipsize::End,
                       .configure = [](Label& label) { label.setTextAlign(TextAlign::End); },
                   })
               ),
@@ -463,7 +475,9 @@ std::unique_ptr<Flex> ScreenTimeTab::create() {
                   {.out = &m_appRows[i].barHost, .align = FlexAlign::Center, .minHeight = kUsageBarHeight * scale},
                   ui::box({
                       .out = &m_appRows[i].barTrack,
-                      .fill = colorSpecFromRole(ColorRole::SurfaceContainer),
+                      .fill = shell::panel_surface::isGlassMode(m_config)
+                          ? shell::panel_surface::glassSubtleFill(panelCardOpacity())
+                          : colorSpecFromRole(ColorRole::SurfaceContainer),
                       .styleRadius = Style::radiusSm,
                       .styleRadiusScale = scale,
                       .participatesInLayout = false,
@@ -492,6 +506,7 @@ std::unique_ptr<Flex> ScreenTimeTab::create() {
           .text = i18n::tr("control-center.screen-time.empty"),
           .fontSize = Style::fontSizeBody * scale,
           .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+          .maxLines = 3,
       })
   );
 
@@ -726,13 +741,16 @@ void ScreenTimeTab::doUpdate(Renderer& renderer) {
 }
 
 void ScreenTimeTab::bindAppNameMaxWidths(Renderer& renderer, float gridWidth) {
-  if (gridWidth <= 0.0F) {
+  const float scale = contentScale();
+  const float viewportW =
+      (m_scroll != nullptr && m_scroll->contentViewportWidth() > 0.0F) ? m_scroll->contentViewportWidth() : gridWidth;
+  const float innerCardWidth = std::max(1.0F, viewportW - Style::spaceMd * scale * 2.0F);
+  if (innerCardWidth <= 1.0F && gridWidth <= 0.0F) {
     return;
   }
 
-  const float scale = contentScale();
   const float columnGap = Style::spaceSm * scale;
-  const float cellWidth = std::max(1.0F, (gridWidth - columnGap) * 0.5F);
+  const float cellWidth = std::max(1.0F, (innerCardWidth - columnGap) * 0.5F);
   const float rowGap = Style::spaceSm * scale;
   const float leadingWidth = kLegendSwatch * scale + kAppIconSize * scale + rowGap * 2.0F;
   const float textColumnWidth = std::max(1.0F, cellWidth - leadingWidth);
@@ -1246,7 +1264,15 @@ std::string ScreenTimeTab::resolveIconPath(const std::string& appKey) const {
 }
 
 void ScreenTimeTab::onPanelCardOpacityChanged(float opacity) {
+  const float scale = contentScale();
   if (m_rangePicker != nullptr) {
     m_rangePicker->setSurfaceOpacity(opacity);
+  }
+  if (m_usageCard != nullptr) {
+    applySectionCardStyle(*m_usageCard, scale, opacity);
+    m_usageCard->setGap(Style::spaceMd * scale);
+  }
+  if (m_mostUsedSection != nullptr) {
+    applySectionCardStyle(*m_mostUsedSection, scale, opacity);
   }
 }

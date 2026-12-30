@@ -21,8 +21,9 @@
 namespace settings {
   namespace {
 
-    constexpr float kSidebarWidth = 208.0F;
+    constexpr float kSidebarWidth = 224.0F;
     constexpr float kSidebarPadding = 8.0F;
+    constexpr float kSidebarItemMaxWidth = kSidebarWidth - 2.0F * kSidebarPadding;
     constexpr float kSidebarGap = 2.0F;
     constexpr float kPrimaryNavGlyphSize = 15.0F;
     constexpr float kPrimaryNavGap = 9.0F;
@@ -218,6 +219,7 @@ namespace settings {
           .customPalette = glassMode ? std::optional<Button::ButtonPalette>{makeGlassNavPalette(selected, scale)}
                                      : std::nullopt,
           .minHeight = kPrimaryNavMinHeight * scale,
+          .maxWidth = kSidebarItemMaxWidth * scale,
           .paddingTop = kPrimaryNavPaddingV * scale,
           .paddingRight = kPrimaryNavPaddingH * scale,
           .paddingBottom = kPrimaryNavPaddingV * scale,
@@ -252,6 +254,7 @@ namespace settings {
           .customPalette = glassMode ? std::optional<Button::ButtonPalette>{makeGlassNavPalette(selected, scale)}
                                      : std::nullopt,
           .minHeight = kSecondaryNavMinHeight * scale,
+          .maxWidth = kSidebarItemMaxWidth * scale,
           .paddingTop = Style::spaceXs * scale,
           .paddingRight = kPrimaryNavPaddingH * scale,
           .paddingBottom = Style::spaceXs * scale,
@@ -345,6 +348,7 @@ namespace settings {
         .height = 0.0F,
         .configure = [glassMode, scale](ScrollView& scrollView) {
           if (glassMode) {
+            scrollView.setSkipGlass(true);
             scrollView.setRadius(kSidebarRailRadius * scale);
             const float rimWidth = shell::panel_surface::cardBorderWidth(nullptr, scale);
             if (rimWidth > 0.0F && glassSettings().panelBorderOpacity > 0.0F) {
@@ -368,6 +372,7 @@ namespace settings {
         .syncIndexFromSelection = {},
     });
     sidebarNav->setTabFocusKey("settings.sidebar");
+    sidebarNav->setAlign(FlexAlign::Stretch);
     sidebarNav->setGap(kSidebarGap * scale);
     sidebarNav->setPadding(kSidebarPadding * scale);
     RovingListNavHost* nav = sidebarNav.get();
@@ -482,18 +487,23 @@ namespace settings {
               .customPalette =
                   glassMode ? std::optional<Button::ButtonPalette>{makeGlassNavPalette(false, scale)} : std::nullopt,
               .minHeight = kSecondaryNavMinHeight * scale,
+              .maxWidth = kSidebarItemMaxWidth * scale,
               .paddingTop = Style::spaceXs * scale,
-              .paddingRight = Style::spaceMd * scale,
+              .paddingRight = kPrimaryNavPaddingH * scale,
               .paddingBottom = Style::spaceXs * scale,
-              .paddingLeft = (Style::spaceLg + Style::spaceSm) * scale,
+              .paddingLeft = (glassMode ? 18.0F : (Style::spaceLg + Style::spaceSm)) * scale,
               .gap = Style::spaceSm * scale,
-              .styleRadius = Style::radiusXl,
+              .radius = glassMode ? std::optional<float>{kNavItemRadius * scale} : std::nullopt,
+              .styleRadius = glassMode ? std::nullopt : std::optional<float>{Style::radiusXl},
               .styleRadiusScale = scale,
               .onClick = onNewMonitorClick,
               .configure =
-                  [](Button& button) {
+                  [glassMode, scale](Button& button) {
                     setButtonLabelWeight(button, FontWeight::Medium);
                     button.setTabStop(false);
+                    if (glassMode) {
+                      attachNavIndicator(button, false, scale, kSecondaryIndicatorHeight);
+                    }
                   },
           }),
           onNewMonitorClick
@@ -518,6 +528,7 @@ namespace settings {
             .customPalette =
                 glassMode ? std::optional<Button::ButtonPalette>{makeGlassNavPalette(false, scale)} : std::nullopt,
             .minHeight = kPrimaryNavMinHeight * scale,
+            .maxWidth = kSidebarItemMaxWidth * scale,
             .paddingTop = kPrimaryNavPaddingV * scale,
             .paddingRight = kPrimaryNavPaddingH * scale,
             .paddingBottom = kPrimaryNavPaddingV * scale,
@@ -554,7 +565,6 @@ namespace settings {
           .controlHeight = Style::controlHeightSm * scale,
           .horizontalPadding = Style::spaceSm * scale,
           .surfaceOpacity = glassMode ? std::optional<float>{0.55F} : std::nullopt,
-          .width = 120.0F * scale,
           .height = Style::controlHeightSm * scale,
           .configure = [scale](Input& field) { field.setFrameRadius(10.0F * scale); },
       });

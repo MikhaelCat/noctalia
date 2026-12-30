@@ -299,6 +299,7 @@ namespace {
                   .fontWeight = FontWeight::SemiBold,
                   .color = colorSpecFromRole(ColorRole::OnSurface),
                   .maxLines = 1,
+                  .ellipsize = TextEllipsize::End,
                   .baselineMode = LabelBaselineMode::TextFixedHeight,
               }),
               ui::label({
@@ -306,6 +307,7 @@ namespace {
                   .fontSize = Style::fontSizeCaption * m_style.scale,
                   .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
                   .maxLines = 1,
+                  .ellipsize = TextEllipsize::End,
                   .baselineMode = LabelBaselineMode::TextFixedHeight,
               })
           )
@@ -621,7 +623,8 @@ namespace {
               .fontWeight = FontWeight::Normal,
               .color = colorSpecFromRole(ColorRole::OnSurface),
               .maxLines = 2,
-              .configure = [](Label& label) { label.setTextAlign(TextAlign::Center); },
+              .textAlign = TextAlign::Center,
+              .ellipsize = TextEllipsize::End,
           })
       );
     }
@@ -1679,6 +1682,8 @@ void LauncherPanel::create() {
             .equalSegmentWidths = false,
         })
     );
+    const bool glassMode = shell::panel_surface::isGlassMode(m_config);
+    const float iconBtnRadius = glassMode ? Style::controlHeightSm * 0.5F * scale : Style::scaledRadiusMd(scale);
     auto navigationActions = ui::row(
         {
             .align = FlexAlign::Center,
@@ -1696,8 +1701,7 @@ void LauncherPanel::create() {
                     ? "launcher.browser.options.use-default-order"
                     : "launcher.browser.options.sort-by-frequency"
             ),
-            .styleRadius = Style::radiusMd,
-            .styleRadiusScale = scale,
+            .radius = iconBtnRadius,
             .width = Style::controlHeightSm * scale,
             .onClick =
                 [this] {
@@ -1723,8 +1727,7 @@ void LauncherPanel::create() {
                 m_config != nullptr && m_config->config().shell.launcher.appGrid ? "launcher.browser.options.show-list"
                                                                                  : "launcher.browser.options.show-grid"
             ),
-            .styleRadius = Style::radiusMd,
-            .styleRadiusScale = scale,
+            .radius = iconBtnRadius,
             .width = Style::controlHeightSm * scale,
             .onClick =
                 [this] {
@@ -1750,8 +1753,7 @@ void LauncherPanel::create() {
               .variant = ButtonVariant::Ghost,
               .surfaceOpacity = panelCardOpacity(),
               .tooltip = i18n::tr("launcher.browser.actions.settings"),
-              .styleRadius = Style::radiusMd,
-              .styleRadiusScale = scale,
+              .radius = iconBtnRadius,
               .width = Style::controlHeightSm * scale,
               .onClick = [] { PanelManager::instance().openSettingsWindow(); },
               .configure =
@@ -1891,6 +1893,9 @@ void LauncherPanel::create() {
           .out = &m_emptyLabel,
           .fontSize = Style::fontSizeCaption * scale,
           .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+          .maxLines = 2,
+          .textAlign = TextAlign::Center,
+          .ellipsize = TextEllipsize::End,
           .visible = false,
           .participatesInLayout = false,
       })
@@ -1985,8 +1990,7 @@ void LauncherPanel::create() {
               .variant = ButtonVariant::Ghost,
               .surfaceOpacity = panelCardOpacity(),
               .tooltip = i18n::tr("launcher.browser.actions.power"),
-              .styleRadius = Style::radiusMd,
-              .styleRadiusScale = scale,
+              .radius = shell::panel_surface::isGlassMode(m_config) ? toolbarSideWidth * 0.5F : Style::scaledRadiusMd(scale),
               .width = toolbarSideWidth,
               .onClick = [this] { showSessionActions(); },
               .configure =
@@ -2307,7 +2311,26 @@ void LauncherPanel::doLayout(Renderer& renderer, float width, float height) {
   m_container->layout(renderer);
   const float previousRowHeight = m_launcherRowHeight;
   updateLauncherGridMetrics(renderer);
-  if (std::abs(previousRowHeight - m_launcherRowHeight) >= 0.5F) {
+  bool needsRelayout = std::abs(previousRowHeight - m_launcherRowHeight) >= 0.5F;
+  if (m_detailScroll != nullptr && m_detailScroll->visible()) {
+    const float detailViewportW = std::max(1.0F, m_detailScroll->contentViewportWidth());
+    if (m_detailSubtitle != nullptr && std::abs(m_detailSubtitle->maxWidth() - detailViewportW) >= 0.5F) {
+      m_detailSubtitle->setMaxWidth(detailViewportW);
+      needsRelayout = true;
+    }
+    if (m_detailBody != nullptr && std::abs(m_detailBody->maxWidth() - detailViewportW) >= 0.5F) {
+      m_detailBody->setMaxWidth(detailViewportW);
+      needsRelayout = true;
+    }
+  }
+  if (m_emptyLabel != nullptr && m_emptyLabel->visible() && m_resultsViewport != nullptr) {
+    const float emptyMaxW = std::max(1.0F, m_resultsViewport->width());
+    if (std::abs(m_emptyLabel->maxWidth() - emptyMaxW) >= 0.5F) {
+      m_emptyLabel->setMaxWidth(emptyMaxW);
+      needsRelayout = true;
+    }
+  }
+  if (needsRelayout) {
     m_container->layout(renderer);
   }
 }

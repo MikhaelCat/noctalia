@@ -190,7 +190,7 @@ namespace {
       Button** out, std::string glyph, ButtonVariant variant, float scale, std::function<void()> onClick,
       bool visible = true, bool participatesInLayout = true
   ) {
-    const float buttonRadius = glassSettings().glassModeActive ? Style::radiusXl : Style::radiusMd;
+    const bool glass = glassSettings().glassModeActive;
     return ui::button({
         .out = out,
         .glyph = std::move(glyph),
@@ -199,8 +199,7 @@ namespace {
         .minWidth = Style::controlHeightSm * scale,
         .minHeight = Style::controlHeightSm * scale,
         .padding = Style::spaceXs * scale,
-        .styleRadius = buttonRadius,
-        .styleRadiusScale = scale,
+        .radius = glass ? Style::controlHeightSm * 0.5F * scale : Style::scaledRadiusMd(scale),
         .visible = visible,
         .participatesInLayout = participatesInLayout,
         .onClick = std::move(onClick),
@@ -208,15 +207,16 @@ namespace {
   }
 
   std::unique_ptr<Flex> makeInlineConfirmPanel(Flex** out, float scale) {
+    const bool glass = glassSettings().glassModeActive;
     return ui::column({
         .out = out,
         .align = FlexAlign::Stretch,
         .gap = Style::spaceXs * scale,
         .padding = Style::spaceSm * scale,
-        .fill = colorSpecFromRole(ColorRole::ErrorContainer),
-        .styleRadius = Style::radiusSm,
-        .styleRadiusScale = scale,
+        .fill = glass ? colorSpecFromRole(ColorRole::ErrorContainer, 0.78F) : colorSpecFromRole(ColorRole::ErrorContainer),
+        .radius = glass ? shell::panel_surface::itemCornerRadius(nullptr, scale) : Style::scaledRadiusSm(scale),
         .border = colorSpecFromRole(ColorRole::Error),
+        .borderWidth = glass ? shell::panel_surface::cardBorderWidth(nullptr, scale) : Style::borderWidth,
         .fillWidth = true,
         .visible = false,
         .participatesInLayout = false,
@@ -235,8 +235,12 @@ namespace {
     props.minHeight = Style::controlHeightSm * scale;
     props.paddingV = Style::spaceXs * scale;
     props.paddingH = Style::spaceSm * scale;
-    props.styleRadius = glassSettings().glassModeActive ? Style::radiusXl : Style::radiusSm;
-    props.styleRadiusScale = scale;
+    if (glassSettings().glassModeActive) {
+      props.radius = Style::controlHeightSm * 0.5F * scale;
+    } else {
+      props.styleRadius = Style::radiusSm;
+      props.styleRadiusScale = scale;
+    }
     props.onClick = std::move(onClick);
     if (glyph.has_value()) {
       props.glyph = std::move(*glyph);
@@ -319,6 +323,7 @@ namespace {
                   .fontSize = Style::fontSizeBody * scale,
                   .fontWeight = FontWeight::SemiBold,
                   .maxLines = 1,
+                  .ellipsize = TextEllipsize::End,
                   .baselineMode = LabelBaselineMode::TextFixedHeight,
                   .configure = [](Label& label) { label.setHitTestVisible(false); },
               }),
@@ -326,6 +331,7 @@ namespace {
                   .out = &m_meta,
                   .fontSize = Style::fontSizeCaption * scale,
                   .maxLines = 1,
+                  .ellipsize = TextEllipsize::End,
                   .baselineMode = LabelBaselineMode::TextFixedHeight,
                   .configure = [](Label& label) { label.setHitTestVisible(false); },
               })
@@ -685,6 +691,9 @@ void ClipboardPanel::create() {
           .fontSize = Style::fontSizeTitle * scale,
           .fontWeight = FontWeight::Bold,
           .color = colorSpecFromRole(ColorRole::Primary),
+          .maxLines = 1,
+          .ellipsize = TextEllipsize::End,
+          .flexGrow = 1.0F,
       }),
       makeCompactIconButton(&m_clearHistoryButton, "trash", ButtonVariant::Destructive, scale, [this] {
         requestClearUnpinnedHistory();
@@ -829,6 +838,8 @@ void ClipboardPanel::create() {
           .fontSize = Style::fontSizeTitle * scale,
           .fontWeight = FontWeight::Bold,
           .color = colorSpecFromRole(ColorRole::Primary),
+          .maxLines = 1,
+          .ellipsize = TextEllipsize::End,
           .flexGrow = 1.0F,
       }),
       std::move(previewActions)
@@ -840,6 +851,8 @@ void ClipboardPanel::create() {
           .out = &m_previewMeta,
           .fontSize = Style::fontSizeCaption * scale,
           .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+          .maxLines = 1,
+          .ellipsize = TextEllipsize::End,
       })
   );
 
@@ -938,6 +951,31 @@ void ClipboardPanel::doLayout(Renderer& renderer, float width, float height) {
   m_rootLayout->layout(renderer);
 
   bool relayoutNeeded = false;
+  const float scale = contentScale();
+  if (m_sidebarTitle != nullptr && m_sidebarHeaderRow != nullptr) {
+    const float clearBtnW =
+        m_clearHistoryButton != nullptr && m_clearHistoryButton->visible()
+            ? m_clearHistoryButton->width() + Style::spaceSm * scale
+            : 0.0F;
+    const float sidebarTitleMaxW = std::max(1.0F, m_sidebarHeaderRow->width() - clearBtnW);
+    if (std::abs(m_sidebarTitle->maxWidth() - sidebarTitleMaxW) >= 0.5F) {
+      m_sidebarTitle->setMaxWidth(sidebarTitleMaxW);
+      relayoutNeeded = true;
+    }
+  }
+  if (m_previewTitle != nullptr && m_previewHeaderRow != nullptr) {
+    float actionsW = 0.0F;
+    for (Button* btn : {m_copyButton, m_imageActionButton, m_pinButton, m_deleteEntryButton, m_closeButton}) {
+      if (btn != nullptr && btn->visible()) {
+        actionsW += btn->width() + Style::spaceSm * scale;
+      }
+    }
+    const float previewTitleMaxW = std::max(1.0F, m_previewHeaderRow->width() - actionsW);
+    if (std::abs(m_previewTitle->maxWidth() - previewTitleMaxW) >= 0.5F) {
+      m_previewTitle->setMaxWidth(previewTitleMaxW);
+      relayoutNeeded = true;
+    }
+  }
   const float previewScrollH = m_previewScrollView->height();
   if (m_lastPreviewWidth != m_previewScrollView->contentViewportWidth() || m_lastPreviewHeight != previewScrollH) {
     rebuildPreview(renderer, m_previewScrollView->contentViewportWidth(), previewScrollH);
@@ -1257,6 +1295,7 @@ void ClipboardPanel::rebuildPreview(Renderer& renderer, float width, float heigh
   m_previewImage = nullptr;
   m_previewPlaceholder = nullptr;
 
+  const float scale = contentScale();
   const auto& history = m_clipboard != nullptr ? m_clipboard->history() : std::deque<ClipboardEntry>{};
   const std::size_t historyIndex = selectedHistoryIndex();
   if (history.empty() || historyIndex == static_cast<std::size_t>(-1)) {
@@ -1267,6 +1306,7 @@ void ClipboardPanel::rebuildPreview(Renderer& renderer, float width, float heigh
         ui::label({
             .text = history.empty() ? i18n::tr("clipboard.empty.history-message")
                                     : i18n::tr("clipboard.empty.no-matches-message"),
+            .fontSize = Style::fontSizeBody * scale,
             .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
             .maxWidth = width,
         })
@@ -1278,7 +1318,6 @@ void ClipboardPanel::rebuildPreview(Renderer& renderer, float width, float heigh
 
   const auto& entry = history[historyIndex];
   m_previewTitle->setText(previewTitle(entry));
-  m_previewTitle->setMaxWidth(width);
   m_previewMeta->setText(formatPreviewMeta(entry));
   m_previewMeta->setMaxWidth(width);
 
@@ -1286,6 +1325,7 @@ void ClipboardPanel::rebuildPreview(Renderer& renderer, float width, float heigh
     m_previewContent->addChild(
         ui::label({
             .text = i18n::tr("clipboard.preview.loading"),
+            .fontSize = Style::fontSizeBody * scale,
             .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
             .maxWidth = width,
         })
@@ -1302,7 +1342,6 @@ void ClipboardPanel::rebuildPreview(Renderer& renderer, float width, float heigh
   }
 
   if (entry.isImage()) {
-    const float scale = contentScale();
     const float imageHeight =
         std::min(kPreviewImageHeight * scale, std::max(180.0F * scale, height - Style::spaceMd * scale));
     // The image stays hidden until a texture arrives. Formats the decoder cannot handle (for
@@ -1367,7 +1406,6 @@ void ClipboardPanel::rebuildPreview(Renderer& renderer, float width, float heigh
   } else {
     Color previewColor;
     if (tryParseCssColor(entry.textPreview, previewColor)) {
-      const float scale = contentScale();
       const float swatchH = std::round(80.0F * scale);
       m_previewContent->addChild(
           ui::box({
@@ -1411,14 +1449,16 @@ void ClipboardPanel::rebuildPreview(Renderer& renderer, float width, float heigh
       m_previewContent->addChild(
           ui::label({
               .text = i18n::tr("clipboard.preview.empty-text-payload"),
+              .fontSize = Style::fontSizeBody * scale,
               .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+              .maxWidth = width,
           })
       );
     } else {
       m_previewContent->addChild(
           ui::label({
               .text = expanded,
-              .fontSize = Style::fontSizeBody,
+              .fontSize = Style::fontSizeBody * scale,
               .color = colorSpecFromRole(ColorRole::OnSurface),
               .maxWidth = width,
               .maxLines = kMaxPreviewLines,
@@ -1428,8 +1468,9 @@ void ClipboardPanel::rebuildPreview(Renderer& renderer, float width, float heigh
         m_previewContent->addChild(
             ui::label({
                 .text = i18n::tr("clipboard.preview.truncated"),
-                .fontSize = Style::fontSizeCaption,
+                .fontSize = Style::fontSizeCaption * scale,
                 .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+                .maxWidth = width,
             })
         );
       }

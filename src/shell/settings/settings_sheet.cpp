@@ -150,9 +150,11 @@ namespace settings {
             .color = (glassMode && !shell::panel_surface::isLightGlassTheme())
                 ? fixedColorSpec(Color{242.0F / 255.0F, 244.0F / 255.0F, 248.0F / 255.0F, 1.0F})
                 : colorSpecFromRole(ColorRole::OnSurface),
+            .maxLines = 1,
+            .ellipsize = TextEllipsize::End,
+            .flexGrow = 1.0F,
         })
     );
-    header->addChild(ui::spacer());
 
     if (m_createHeaderAction) {
       if (auto action = m_createHeaderAction()) {

@@ -5,21 +5,15 @@
 #include "render/core/glass_settings.h"
 #include "render/text/system_font.h"
 #include "shell/app_icon_colorization_settings.h"
-#include "shell/control_center/shortcut_registry.h"
 #include "shell/palette_swatch_preview.h"
 #include "shell/settings/settings_registry.h"
 #include "shell/settings/settings_registry_common.h"
 #include "shell/settings/supported_languages.h"
-#include "shell/wallpaper/wallpaper_paths.h"
 #include "theme/builtin_palettes.h"
-#include "theme/builtin_templates.h"
 #include "ui/palette.h"
 #include "ui/style.h"
 #include "util/file_utils.h"
 
-#include <array>
-#include <cstddef>
-#include <cstdlib>
 #include <optional>
 #include <string>
 #include <string_view>

@@ -5,7 +5,6 @@
 #include "core/input/keybind_matcher.h"
 #include "core/log.h"
 #include "cursor-shape-v1-client-protocol.h"
-#include "dbus/accounts/accounts_service.h"
 #include "dbus/bluetooth/bluetooth_service.h"
 #include "dbus/network/inetwork_service.h"
 #include "dbus/power/power_profiles_service.h"
@@ -40,7 +39,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -89,6 +87,7 @@ namespace {
     if (shell::panel_surface::isGlassMode(config)) {
       card.setRadius(kCardRadiusPx * scale);
     }
+    card.setClipChildren(true);
   }
 
   Button::ButtonPalette makeCircularGlassPalette(
@@ -855,6 +854,7 @@ std::unique_ptr<Flex> HomeTab::create() {
               .text = "Ночной свет >",
               .fontSize = 10.5F * scale,
               .minHeight = 24.0F * scale,
+              .maxWidth = 160.0F * scale,
               .paddingV = 3.0F * scale,
               .paddingH = 10.0F * scale,
               .radius = kPillRadiusPx,
@@ -868,6 +868,10 @@ std::unique_ptr<Flex> HomeTab::create() {
               .configure = [this, scale, opacity](Button& b) {
                 b.setCustomPalette(makeCircularGlassPalette(false, opacity, scale, m_config));
                 b.setSurfaceOpacity(1.0F);
+                if (b.label() != nullptr) {
+                  b.label()->setMaxLines(1);
+                  b.label()->setEllipsize(TextEllipsize::End);
+                }
               },
           })
       )
@@ -924,7 +928,7 @@ std::unique_ptr<Flex> HomeTab::create() {
   m_cardsStack->addChild(std::move(brightnessCard));
 
   // =========================================================================
-  // ROW 4: Звук (Output + Input Audio) card
+  // ROW 3: Звук (Output + Input Audio) card
   // =========================================================================
   auto audioCard = ui::column({
       .out = &m_audioCard,
@@ -1195,7 +1199,7 @@ std::unique_ptr<Flex> HomeTab::create() {
   m_cardsStack->addChild(std::move(audioCard));
 
   // =========================================================================
-  // ROW 5: Quick Toggles grid card (unique shortcuts not already on HomeTab)
+  // ROW 4: Quick Toggles grid card (unique shortcuts not already on HomeTab)
   // =========================================================================
   const std::vector<ShortcutConfig> fallbackShortcuts = defaultControlCenterShortcuts();
   const auto& shortcuts =
@@ -1357,7 +1361,7 @@ std::unique_ptr<Flex> HomeTab::create() {
   }
 
   // =========================================================================
-  // ROW 6: Battery + Power Profile segmented pill card
+  // ROW 5: Battery + Power Profile segmented pill card
   // =========================================================================
   auto powerCard = ui::row({
       .out = &m_powerCard,
@@ -1410,6 +1414,7 @@ std::unique_ptr<Flex> HomeTab::create() {
               .fontWeight = FontWeight::Bold,
               .color = colorSpecFromRole(ColorRole::OnSurface),
               .maxLines = 1,
+              .ellipsize = TextEllipsize::End,
           }),
           ui::label({
               .out = &m_batteryStatus,
@@ -1464,7 +1469,7 @@ std::unique_ptr<Flex> HomeTab::create() {
   m_cardsStack->addChild(std::move(powerCard));
 
   // =========================================================================
-  // ROW 7: Bottom Session Footer card
+  // ROW 6: Bottom Session Footer card
   // =========================================================================
   auto footerCard = ui::row({
       .out = &m_footerCard,
@@ -1522,7 +1527,6 @@ std::unique_ptr<Flex> HomeTab::create() {
       openAvatarPicker();
     }
   });
-  m_userAvatarArea = avatarArea.get();
 
   auto avatarFrame = ui::column(
       {.align = FlexAlign::Center,
@@ -1573,6 +1577,7 @@ std::unique_ptr<Flex> HomeTab::create() {
               .fontWeight = FontWeight::Bold,
               .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
               .maxLines = 1,
+              .ellipsize = TextEllipsize::End,
           }),
           ui::label({
               .out = &m_userNameLabel,
@@ -1726,7 +1731,6 @@ void HomeTab::onClose() {
   m_profilePill = nullptr;
   m_profileButtons.fill(nullptr);
 
-  m_userAvatarArea = nullptr;
   m_userAvatar = nullptr;
   m_userAvatarFallback = nullptr;
   m_userNameLabel = nullptr;
@@ -1740,8 +1744,37 @@ void HomeTab::doLayout(Renderer& renderer, float contentWidth, float bodyHeight)
     return;
   }
 
+  const float scale = contentScale();
   m_rootLayout->setSize(contentWidth, bodyHeight);
   m_rootLayout->layout(renderer);
+
+  const float viewportW =
+      (m_scrollView != nullptr && m_scrollView->contentViewportWidth() > 0.0F) ? m_scrollView->contentViewportWidth()
+                                                                                : contentWidth;
+  const float cardInnerW = std::max(1.0F, viewportW - 24.0F * scale);
+  const float headerPillMaxW = std::max(72.0F * scale, std::min(195.0F * scale, cardInnerW * 0.54F));
+  bool needsRelayout = false;
+
+  for (Button* pill : {m_nightLightPill, m_audioSinkPill, m_micSourcePill}) {
+    if (pill != nullptr && std::abs(pill->maxWidth() - headerPillMaxW) > 0.5F) {
+      pill->setMaxWidth(headerPillMaxW);
+      needsRelayout = true;
+    }
+  }
+
+  const float deviceBtnMaxW = std::max(1.0F, cardInnerW - 12.0F * scale);
+  for (Flex* list : {m_audioSinkList, m_micSourceList}) {
+    if (list == nullptr || !list->visible()) {
+      continue;
+    }
+    for (const auto& child : list->children()) {
+      if (auto* btn = dynamic_cast<Button*>(child.get());
+          btn != nullptr && std::abs(btn->maxWidth() - deviceBtnMaxW) > 0.5F) {
+        btn->setMaxWidth(deviceBtnMaxW);
+        needsRelayout = true;
+      }
+    }
+  }
 
   // Cap quick toggle labels to their grid cell width so long captions cleanly ellipsize.
   if (m_shortcutsGrid != nullptr && !m_shortcutPads.empty()) {
@@ -1755,6 +1788,10 @@ void HomeTab::doLayout(Renderer& renderer, float contentWidth, float bodyHeight)
         pad.label->setMaxWidth(cellW);
       }
     }
+    needsRelayout = true;
+  }
+
+  if (needsRelayout) {
     m_rootLayout->layout(renderer);
   }
 

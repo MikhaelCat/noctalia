@@ -16,6 +16,7 @@
 #include "shell/control_center/control_center_panel.h"
 #include "shell/panel/panel_button_style.h"
 #include "shell/panel/panel_manager.h"
+#include "shell/panel/panel_surface_style.h"
 #include "time/time_format.h"
 #include "ui/builders.h"
 #include "ui/controls/flex.h"
@@ -300,7 +301,7 @@ namespace {
     }
 
     const float metaHeight = measuredTextHeight(
-        renderer, metrics.metaLine, Style::fontSizeMini * scale, FontWeight::Normal, metrics.metaTextWidth, 0
+        renderer, metrics.metaLine, Style::fontSizeMini * scale, FontWeight::Normal, metrics.metaTextWidth, 1
     );
     const float badgeHeight = isGroup ? ((kGroupBadgeFontSize + (kGroupBadgePaddingV * 2.0F)) * scale) : 0.0F;
     const float headerHeight = std::max({iconPx, actionButtonSize, metaHeight, badgeHeight});
@@ -430,6 +431,8 @@ namespace {
       m_meta = static_cast<Label*>(m_leftCluster->addChild(
           ui::label({
               .fontSize = Style::fontSizeMini * scale,
+              .maxLines = 1,
+              .ellipsize = TextEllipsize::End,
           })
       ));
 
@@ -447,6 +450,7 @@ namespace {
           ui::label({
               .fontSize = Style::fontSizeBody * scale,
               .fontWeight = FontWeight::Bold,
+              .ellipsize = TextEllipsize::End,
           })
       ));
 
@@ -454,6 +458,7 @@ namespace {
           ui::label({
               .fontSize = Style::fontSizeBody * scale,
               .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+              .ellipsize = TextEllipsize::End,
               .visible = false,
           })
       ));
@@ -505,7 +510,13 @@ namespace {
           (item.kind == NotificationDisplayItemKind::GroupChild) ? (kGroupChildIndent * m_scale) : 0.0F;
       setPadding(0.0F, 0.0F, 0.0F, childIndent);
 
-      if (item.kind == NotificationDisplayItemKind::GroupHeader) {
+      if (shell::panel_surface::isGlassMode()) {
+        const float cardOpacity =
+            item.kind == NotificationDisplayItemKind::GroupHeader ? std::min(1.0F, m_fillOpacity * 1.25F) : m_fillOpacity;
+        shell::panel_surface::applyGlassCardChrome(*m_card, nullptr, m_scale, cardOpacity);
+        m_iconSlot->setFill(shell::panel_surface::glassSubtleFill(m_fillOpacity));
+        m_iconSlot->setBorder(shell::panel_surface::specularRimColor(glassSettings().panelBorderOpacity), 1.0F);
+      } else if (item.kind == NotificationDisplayItemKind::GroupHeader) {
         m_card->setFill(colorSpecFromRole(ColorRole::SurfaceContainerHigh, m_fillOpacity));
         m_iconSlot->setFill(colorSpecFromRole(ColorRole::SurfaceContainerHigh, m_fillOpacity));
       } else {
@@ -625,6 +636,7 @@ namespace {
     };
 
     static std::unique_ptr<Button> makeActionButton(std::string_view glyph, float scale) {
+      const bool glass = shell::panel_surface::isGlassMode();
       return ui::button({
           .glyph = std::string(glyph),
           .glyphSize = Style::fontSizeBody * scale,
@@ -632,8 +644,9 @@ namespace {
           .minWidth = kNotificationActionButtonSize * scale,
           .minHeight = kNotificationActionButtonSize * scale,
           .padding = Style::spaceXs * scale,
-          .styleRadius = Style::radiusMd,
-          .styleRadiusScale = scale,
+          .radius = glass ? std::optional<float>{999.0F} : std::nullopt,
+          .styleRadius = glass ? std::nullopt : std::optional<float>{Style::radiusMd},
+          .styleRadiusScale = glass ? std::nullopt : std::optional<float>{scale},
       });
     }
 
@@ -922,11 +935,17 @@ std::unique_ptr<Flex> NotificationsTab::create() {
               .fontSize = Style::fontSizeBody * scale,
               .fontWeight = FontWeight::Bold,
               .color = colorSpecFromRole(ColorRole::OnSurface),
+              .maxLines = 2,
+              .textAlign = TextAlign::Center,
+              .ellipsize = TextEllipsize::End,
           }),
           ui::label({
               .out = &m_emptyBody,
               .fontSize = Style::fontSizeBody * scale,
               .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+              .maxLines = 3,
+              .textAlign = TextAlign::Center,
+              .ellipsize = TextEllipsize::End,
           })
       )
   );
@@ -951,6 +970,9 @@ std::unique_ptr<Flex> NotificationsTab::createHeaderActions() {
               [scale](Button& button) {
                 panel_button_style::configureHeaderIconButton(button, scale);
                 button.setVariant(ButtonVariant::Destructive);
+                if (shell::panel_surface::isGlassMode()) {
+                  button.setRadius(999.0F);
+                }
               },
       }),
       ui::button({
@@ -960,7 +982,13 @@ std::unique_ptr<Flex> NotificationsTab::createHeaderActions() {
           .tooltip =
               i18n::tr(dndEnabled ? "control-center.notifications.dnd-off" : "control-center.notifications.dnd-on"),
           .onClick = [this] { toggleDoNotDisturb(); },
-          .configure = [scale](Button& button) { panel_button_style::configureHeaderIconButton(button, scale); },
+          .configure =
+              [scale](Button& button) {
+                panel_button_style::configureHeaderIconButton(button, scale);
+                if (shell::panel_surface::isGlassMode()) {
+                  button.setRadius(999.0F);
+                }
+              },
       })
   );
 }
@@ -1492,6 +1520,12 @@ void NotificationsTab::dropVanishedFiltered() {
 void NotificationsTab::onPanelCardOpacityChanged(float opacity) {
   if (m_filter != nullptr) {
     m_filter->setSurfaceOpacity(opacity);
+  }
+  if (m_emptyCard != nullptr) {
+    const float scale = contentScale();
+    applyNotificationCardStyle(*m_emptyCard, scale, opacity);
+    m_emptyCard->setAlign(FlexAlign::Center);
+    m_emptyCard->setPadding(Style::spaceLg * scale, Style::spaceMd * scale);
   }
   if (m_adapter != nullptr) {
     m_adapter->setFillOpacity(opacity);
