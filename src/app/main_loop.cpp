@@ -25,7 +25,6 @@
 #include <string_view>
 #include <typeinfo>
 #include <unordered_map>
-#include <unordered_set>
 #include <utility>
 #include <wayland-client-core.h>
 
@@ -315,6 +314,10 @@ void MainLoop::run() {
     resetIdleProfile(idleProfile(), std::chrono::steady_clock::now());
   }
 
+  std::vector<pollfd> pollFds;
+  std::vector<std::size_t> sourceStartIndices;
+  std::vector<std::size_t> sourceFdCounts;
+
   while (!Application::s_shutdownRequested) {
     if (idleProfileEnabled()) {
       ++idleProfile().iterations;
@@ -393,21 +396,20 @@ void MainLoop::run() {
     // (e.g. polkit/brightness) without leaving stale pointers in the loop.
     opStart = std::chrono::steady_clock::now();
     const std::vector<PollSource*> sources = m_sourcesProvider ? m_sourcesProvider() : std::vector<PollSource*>{};
-    std::vector<pollfd> pollFds;
+    pollFds.clear();
     pollFds.push_back({.fd = wl_display_get_fd(m_wayland.display()), .events = waylandPollEvents, .revents = 0});
 
     int pollTimeout = -1;
-    std::vector<std::size_t> sourceStartIndices;
-    std::vector<std::size_t> sourceFdCounts;
+    sourceStartIndices.clear();
+    sourceFdCounts.clear();
     sourceStartIndices.reserve(sources.size());
     sourceFdCounts.reserve(sources.size());
 
     // Forget deadlines for sources that no longer exist this iteration so the
     // map cannot accumulate stale entries or fire on a freed pointer.
     if (!m_sourceDeadlines.empty()) {
-      const std::unordered_set<PollSource*> live(sources.begin(), sources.end());
       for (auto it = m_sourceDeadlines.begin(); it != m_sourceDeadlines.end();) {
-        it = live.contains(it->first) ? std::next(it) : m_sourceDeadlines.erase(it);
+        it = std::ranges::contains(sources, it->first) ? std::next(it) : m_sourceDeadlines.erase(it);
       }
     }
 
@@ -618,6 +620,8 @@ void MainLoop::run() {
     // before each dispatch to avoid dereferencing a pointer that was valid when
     // we built `sources` but was freed by an earlier source in this same pass.
     const auto nowAfterPoll = std::chrono::steady_clock::now();
+    std::vector<PollSource*> latestSources;
+    bool latestSourcesValid = false;
     for (std::size_t i = 0; i < sources.size(); ++i) {
       const bool fdReady = sourceHasReadyFd(pollFds, sourceStartIndices[i], sourceFdCounts[i]);
       const auto deadlineIt = m_sourceDeadlines.find(sources[i]);
@@ -627,8 +631,10 @@ void MainLoop::run() {
       }
 
       auto* source = sources[i];
-      const std::vector<PollSource*> latestSources =
-          m_sourcesProvider ? m_sourcesProvider() : std::vector<PollSource*>{};
+      if (!latestSourcesValid) {
+        latestSources = m_sourcesProvider ? m_sourcesProvider() : std::vector<PollSource*>{};
+        latestSourcesValid = true;
+      }
       if (!std::ranges::contains(latestSources, source)) {
         continue;
       }
@@ -636,6 +642,7 @@ void MainLoop::run() {
       m_sourceDeadlines.erase(source);
       opStart = std::chrono::steady_clock::now();
       source->dispatch(pollFds, sourceStartIndices[i]);
+      latestSourcesValid = false;
       ms = elapsedSince(opStart);
       if (idleProfileEnabled()) {
         auto& stats = sourceIdleProfile(idleProfile(), *source);

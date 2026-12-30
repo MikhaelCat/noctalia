@@ -19,10 +19,10 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
-#include <filesystem>
+#include <cstdio>
+#include <dirent.h>
+#include <fcntl.h>
 #include <format>
-#include <fstream>
-#include <sstream>
 #include <unistd.h>
 #include <utility>
 
@@ -194,29 +194,31 @@ namespace {
     std::uint64_t rssPages = 0;
   };
 
-  bool readProcStat(const std::filesystem::path& statPath, ParsedProcStat& out) {
-    std::ifstream file(statPath);
-    if (!file.is_open()) {
+  bool readProcStat(const char* statPath, ParsedProcStat& out) {
+    const int fd = ::open(statPath, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) {
       return false;
     }
-    std::string line;
-    if (!std::getline(file, line)) {
+    char buf[1024];
+    const ssize_t n = ::read(fd, buf, sizeof(buf));
+    ::close(fd);
+    if (n <= 0) {
       return false;
     }
 
+    const std::string_view line(buf, static_cast<std::size_t>(n));
     const std::size_t openParen = line.find('(');
     const std::size_t closeParen = line.rfind(')');
-    if (openParen == std::string::npos || closeParen == std::string::npos || closeParen <= openParen + 1) {
+    if (openParen == std::string_view::npos || closeParen == std::string_view::npos || closeParen <= openParen + 1) {
       return false;
     }
-
-    out.name = line.substr(openParen + 1, closeParen - openParen - 1);
     if (closeParen + 2 >= line.size()) {
       return false;
     }
 
-    std::istringstream iss(line.substr(closeParen + 2));
-    std::string token;
+    out.name.assign(line.data() + openParen + 1, closeParen - openParen - 1);
+
+    std::string_view rest = line.substr(closeParen + 2);
     std::uint64_t utime = 0;
     std::uint64_t stime = 0;
     std::uint64_t startTime = 0;
@@ -224,9 +226,16 @@ namespace {
 
     // Tokens after ') ': 0=state, ..., 11=utime, 12=stime, ..., 19=starttime, ..., 21=rss.
     for (int idx = 0; idx <= 21; ++idx) {
-      if (!(iss >> token)) {
+      while (!rest.empty() && (rest.front() == ' ' || rest.front() == '\t')) {
+        rest.remove_prefix(1);
+      }
+      if (rest.empty()) {
         return false;
       }
+      const std::size_t sep = rest.find_first_of(" \t\n");
+      const std::string_view token = sep == std::string_view::npos ? rest : rest.substr(0, sep);
+      rest = sep == std::string_view::npos ? std::string_view{} : rest.substr(sep + 1);
+
       if (idx == 11) {
         const auto [p, ec] = std::from_chars(token.data(), token.data() + token.size(), utime);
         if (ec != std::errc{} || p != token.data() + token.size()) {
@@ -780,8 +789,9 @@ void PerformancePanel::onClose() {
   m_cpuTempPeak = 0.0;
   m_procCount = 0;
   m_ramTotalBytes = 0;
-  m_prevProcSamples.clear();
+  std::unordered_map<std::uint32_t, ProcessSample>{}.swap(m_prevProcSamples);
   m_topProcesses.clear();
+  m_topProcesses.shrink_to_fit();
   clearReleasedRoot();
 }
 
@@ -795,7 +805,7 @@ void PerformancePanel::onFrameTick(float /*deltaMs*/, Renderer& /*renderer*/) {
     return;
   }
 
-  const auto latestSampleAt = m_monitor->latest().sampledAt;
+  const auto latestSampleAt = m_monitor->latestSampledAt();
   if (latestSampleAt != std::chrono::steady_clock::time_point{} && latestSampleAt != m_lastSampleAt) {
     PanelManager::instance().refreshPanel("performance");
   }
@@ -804,7 +814,9 @@ void PerformancePanel::onFrameTick(float /*deltaMs*/, Renderer& /*renderer*/) {
   if (m_netGraph != nullptr) {
     m_netGraph->setScroll(m_scrollProgress);
   }
-  PanelManager::instance().requestAnimationFrameForPanel("performance");
+  if (m_monitor->historySampleInterval().count() > 0) {
+    PanelManager::instance().requestAnimationFrameForPanel("performance");
+  }
 }
 
 void PerformancePanel::onPanelCardOpacityChanged(float /*opacity*/) {
@@ -895,7 +907,7 @@ void PerformancePanel::updateNetGraph(Renderer& renderer) {
     return;
   }
 
-  const auto hist = m_monitor->history(48);
+  const auto hist = m_monitor->netHistory(48);
   if (hist.size() < 4) {
     return;
   }
@@ -907,7 +919,7 @@ void PerformancePanel::updateNetGraph(Renderer& renderer) {
 
   double peak = 1024.0;
   for (const auto& sample : hist) {
-    peak = std::max({peak, sample.netRxBytesPerSec, sample.netTxBytesPerSec});
+    peak = std::max({peak, sample.rxBytesPerSec, sample.txBytesPerSec});
   }
   m_netSmoothMax = m_netSmoothMax + (peak - m_netSmoothMax) * 0.35;
   const double ceiling = std::max(1024.0, m_netSmoothMax);
@@ -916,8 +928,8 @@ void PerformancePanel::updateNetGraph(Renderer& renderer) {
   std::vector<float> rxNorm(n);
   std::vector<float> txNorm(n);
   for (std::size_t i = 0; i < n; ++i) {
-    rxNorm[i] = static_cast<float>(std::clamp(hist[i].netRxBytesPerSec / ceiling, 0.0, 1.0));
-    txNorm[i] = static_cast<float>(std::clamp(hist[i].netTxBytesPerSec / ceiling, 0.0, 1.0));
+    rxNorm[i] = static_cast<float>(std::clamp(hist[i].rxBytesPerSec / ceiling, 0.0, 1.0));
+    txNorm[i] = static_cast<float>(std::clamp(hist[i].txBytesPerSec / ceiling, 0.0, 1.0));
   }
 
   m_netGraph->setValues(std::move(rxNorm));
@@ -1073,11 +1085,15 @@ void PerformancePanel::sampleTopProcesses() {
       : 0.0;
   m_lastProcSampleAt = now;
 
-  const long clkTckRaw = sysconf(_SC_CLK_TCK);
-  const long pageSizeRaw = sysconf(_SC_PAGESIZE);
+  static const double clkTck = [] {
+    const long raw = sysconf(_SC_CLK_TCK);
+    return raw > 0 ? static_cast<double>(raw) : 100.0;
+  }();
+  static const std::uint64_t pageSize = [] {
+    const long raw = sysconf(_SC_PAGESIZE);
+    return raw > 0 ? static_cast<std::uint64_t>(raw) : 4096ULL;
+  }();
   const long numCpusRaw = sysconf(_SC_NPROCESSORS_ONLN);
-  const double clkTck = clkTckRaw > 0 ? static_cast<double>(clkTckRaw) : 100.0;
-  const std::uint64_t pageSize = pageSizeRaw > 0 ? static_cast<std::uint64_t>(pageSizeRaw) : 4096;
   const double numCpus = numCpusRaw > 0 ? static_cast<double>(numCpusRaw) : 1.0;
 
   std::unordered_map<std::uint32_t, ProcessSample> nextSamples;
@@ -1087,55 +1103,65 @@ void PerformancePanel::sampleTopProcesses() {
   grouped.reserve(128);
 
   std::uint32_t totalProcs = 0;
-  std::error_code ec;
-  for (const auto& dirEntry : std::filesystem::directory_iterator("/proc", ec)) {
-    if (ec) {
-      break;
-    }
-    const std::string fname = dirEntry.path().filename().string();
-    std::uint32_t pid = 0;
-    if (!parseUnsigned(fname, pid)) {
-      continue;
-    }
-
+  DIR* procDir = ::opendir("/proc");
+  if (procDir != nullptr) {
     ParsedProcStat parsed;
-    if (!readProcStat(dirEntry.path() / "stat", parsed)) {
-      continue;
-    }
+    char statPath[64];
+    while (const dirent* entry = ::readdir(procDir)) {
+      const char first = entry->d_name[0];
+      if (first < '0' || first > '9') {
+        continue;
+      }
+      std::uint32_t pid = 0;
+      if (!parseUnsigned(entry->d_name, pid)) {
+        continue;
+      }
 
-    ++totalProcs;
-    nextSamples.emplace(pid, ProcessSample{.ticks = parsed.ticks, .startTime = parsed.startTime});
+      const int pathLen = std::snprintf(statPath, sizeof(statPath), "/proc/%s/stat", entry->d_name);
+      if (pathLen <= 0 || static_cast<std::size_t>(pathLen) >= sizeof(statPath)) {
+        continue;
+      }
+      if (!readProcStat(statPath, parsed)) {
+        continue;
+      }
 
-    double cpuPct = 0.0;
-    if (elapsedSec > 0.05) {
-      if (const auto it = m_prevProcSamples.find(pid);
-          it != m_prevProcSamples.end() && it->second.startTime == parsed.startTime
-          && parsed.ticks >= it->second.ticks) {
-        const double deltaTicks = static_cast<double>(parsed.ticks - it->second.ticks);
-        cpuPct = std::clamp((deltaTicks / clkTck) / (elapsedSec * numCpus) * 100.0, 0.0, 100.0);
+      ++totalProcs;
+      nextSamples.emplace(pid, ProcessSample{.ticks = parsed.ticks, .startTime = parsed.startTime});
+
+      double cpuPct = 0.0;
+      if (elapsedSec > 0.05) {
+        if (const auto it = m_prevProcSamples.find(pid);
+            it != m_prevProcSamples.end() && it->second.startTime == parsed.startTime
+            && parsed.ticks >= it->second.ticks) {
+          const double deltaTicks = static_cast<double>(parsed.ticks - it->second.ticks);
+          cpuPct = std::clamp((deltaTicks / clkTck) / (elapsedSec * numCpus) * 100.0, 0.0, 100.0);
+        }
+      }
+
+      const std::uint64_t rssBytes = parsed.rssPages * pageSize;
+      if (rssBytes == 0 && cpuPct <= 0.0) {
+        continue;
+      }
+
+      if (const auto it = grouped.find(parsed.name); it != grouped.end()) {
+        it->second.count += 1;
+        it->second.cpuPercent = std::min(100.0, it->second.cpuPercent + cpuPct);
+        it->second.rssBytes += rssBytes;
+      } else {
+        auto key = parsed.name;
+        grouped.emplace(
+            std::move(key),
+            TopProcessEntry{
+                .name = std::move(parsed.name),
+                .pid = pid,
+                .count = 1,
+                .cpuPercent = cpuPct,
+                .rssBytes = rssBytes,
+            }
+        );
       }
     }
-
-    const std::uint64_t rssBytes = parsed.rssPages * pageSize;
-    if (rssBytes == 0 && cpuPct <= 0.0) {
-      continue;
-    }
-
-    auto [it, inserted] = grouped.try_emplace(
-        parsed.name,
-        TopProcessEntry{
-            .name = parsed.name,
-            .pid = pid,
-            .count = 1,
-            .cpuPercent = cpuPct,
-            .rssBytes = rssBytes,
-        }
-    );
-    if (!inserted) {
-      it->second.count += 1;
-      it->second.cpuPercent = std::min(100.0, it->second.cpuPercent + cpuPct);
-      it->second.rssBytes += rssBytes;
-    }
+    ::closedir(procDir);
   }
 
   m_procCount = totalProcs;

@@ -1134,7 +1134,7 @@ void ClipboardService::dispatchReadEvents(short revents) {
     return;
   }
 
-  std::array<std::uint8_t, 16384> buffer{};
+  std::array<std::uint8_t, 16384> buffer;
   for (;;) {
     const ssize_t bytesRead = read(m_activeRead.fd, buffer.data(), buffer.size());
     if (bytesRead > 0) {
@@ -1389,6 +1389,9 @@ void ClipboardService::cancelActiveRead() {
     sodium_memzero(m_activeRead.buffer.data(), m_activeRead.buffer.size());
   }
   m_activeRead.buffer.clear();
+  if (m_activeRead.buffer.capacity() > 65536U) {
+    m_activeRead.buffer.shrink_to_fit();
+  }
   m_activeRead.mimeType.clear();
   m_activeRead.offeredMimeTypes.clear();
   m_activeRead.offer = nullptr;
@@ -1581,18 +1584,25 @@ void ClipboardService::addToHistory(ClipboardEntry entry) {
   // otherwise reappear as a duplicate unpinned entry at the top.
   if (!entry.data.empty()) {
     auto matchesExisting = [&](ClipboardEntry& current) {
-      const bool currentWasLoaded = current.payloadLoaded;
-      bool samePayload = false;
-      if (current.byteSize == entry.byteSize) {
-        const bool currentLoaded = current.payloadLoaded || loadEntryPayload(current);
-        samePayload = currentLoaded && current.data == entry.data;
-        if (!currentWasLoaded) {
-          evictPayloadData(current);
-        }
+      if (current.byteSize != entry.byteSize) {
+        return false;
       }
       const bool sameMime = current.dataMimeType == entry.dataMimeType;
       const bool equivalentText = isTextMimeType(current.dataMimeType) && isTextMimeType(entry.dataMimeType);
-      return samePayload && (sameMime || equivalentText);
+      if (!sameMime && !equivalentText) {
+        return false;
+      }
+      if (equivalentText && !current.textPreview.empty() && !entry.textPreview.empty()
+          && current.textPreview != entry.textPreview) {
+        return false;
+      }
+      const bool currentWasLoaded = current.payloadLoaded;
+      const bool currentLoaded = current.payloadLoaded || loadEntryPayload(current);
+      const bool samePayload = currentLoaded && current.data == entry.data;
+      if (!currentWasLoaded) {
+        evictPayloadData(current);
+      }
+      return samePayload;
     };
 
     for (std::size_t i = 0; i < insertAt && i < m_history.size(); ++i) {
@@ -1623,8 +1633,8 @@ void ClipboardService::addToHistory(ClipboardEntry entry) {
   if (persisted && entryKept) {
     evictPayloadData(m_history[insertAt]);
   }
-  const std::string latestMime =
-      !entryKept || m_history[insertAt].mimeTypes.empty() ? "" : m_history[insertAt].mimeTypes.front();
+  const std::string_view latestMime =
+      !entryKept || m_history[insertAt].mimeTypes.empty() ? std::string_view{} : m_history[insertAt].mimeTypes.front();
   kLog.debug("clipboard history size={} entries={} latest_mime={}", m_historyBytes, m_history.size(), latestMime);
   notifyChanged();
 }
@@ -1878,8 +1888,10 @@ bool ClipboardService::persistHistory(bool force) {
   namespace fs = std::filesystem;
 
   try {
-    ensurePrivateDirectory(stateDirectory());
-    ensurePrivateDirectory(entriesDirectory());
+    const std::string stateDir = stateDirectory();
+    const std::string entriesDirStr = stateDir + "/entries";
+    ensurePrivateDirectory(stateDir);
+    ensurePrivateDirectory(entriesDirStr);
 
     nlohmann::json entries = nlohmann::json::array();
     std::unordered_set<std::string> activeStorageIds;
@@ -1892,19 +1904,22 @@ bool ClipboardService::persistHistory(bool force) {
       if (!isValidStorageId(entry.storageId)) {
         throw std::runtime_error("invalid clipboard storage id");
       }
-      entry.payloadPath = payloadPathForId(entry.storageId);
+      entry.payloadPath = entriesDirStr + "/" + entry.storageId + ".enc";
 
       activeStorageIds.insert(entry.storageId);
-      if (entry.payloadLoaded
-          && !entry.data.empty()
-          && !security::writeEncryptedFile(
-              entry.payloadPath, entry.data, *m_dataKey,
-              security::EncryptionContext{
-                  .purpose = std::string(kPayloadPurpose),
-                  .objectId = entry.storageId,
-              }
-          )) {
-        throw std::runtime_error("failed to write clipboard payload");
+      if (entry.payloadLoaded && !entry.data.empty()) {
+        std::error_code existsEc;
+        const bool alreadyOnDisk = !force && fs::is_regular_file(entry.payloadPath, existsEc) && !existsEc;
+        if (!alreadyOnDisk
+            && !security::writeEncryptedFile(
+                entry.payloadPath, entry.data, *m_dataKey,
+                security::EncryptionContext{
+                    .purpose = std::string(kPayloadPurpose),
+                    .objectId = entry.storageId,
+                }
+            )) {
+          throw std::runtime_error("failed to write clipboard payload");
+        }
       }
 
       const auto capturedAtMs =

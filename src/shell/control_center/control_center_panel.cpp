@@ -53,7 +53,12 @@ ControlCenterPanel::ControlCenterPanel(const ControlCenterServices& services) {
   m_mpris = services.mpris;
   m_notificationManager = services.notifications;
   m_dependencies = services.dependencies;
-  m_tabs[tabIndex(TabId::Home)] = std::make_unique<HomeTab>(services);
+  auto homeTab = std::make_unique<HomeTab>(services);
+  homeTab->setOnNavigateTab([this](std::string_view key) {
+    selectTab(tabFromContext(key), true);
+    PanelManager::instance().refresh();
+  });
+  m_tabs[tabIndex(TabId::Home)] = std::move(homeTab);
   m_tabs[tabIndex(TabId::Media)] = std::make_unique<MediaTab>(
       services.mpris, services.httpClient, services.spectrum, services.config, wayland,
       PanelManager::instance().renderContext()
@@ -256,6 +261,21 @@ void ControlCenterPanel::create() {
   });
 
   header->addChild(
+      ui::button({
+          .out = &m_backButton,
+          .glyph = "arrow-left",
+          .visible = false,
+          .participatesInLayout = false,
+          .onClick =
+              [this] {
+                selectTab(TabId::Home, true);
+                PanelManager::instance().refresh();
+              },
+          .configure = [scale](Button& button) { panel_button_style::configureHeaderIconButton(button, scale); },
+      })
+  );
+
+  header->addChild(
       ui::label({
           .out = &m_contentTitle,
           .text = i18n::tr("control-center.tabs.home"),
@@ -373,7 +393,9 @@ void ControlCenterPanel::doLayout(Renderer& renderer, float width, float height)
   if (m_contentTitle != nullptr) {
     const float actionsWidth = m_contentHeaderActions != nullptr ? m_contentHeaderActions->width() : 0.0F;
     const float headerGap = m_contentHeader != nullptr ? m_contentHeader->gap() : 0.0F;
-    const float titleWidth = std::max(0.0F, contentInnerWidth - actionsWidth - headerGap);
+    const float backWidth =
+        (m_backButton != nullptr && m_backButton->visible()) ? (m_backButton->width() + headerGap) : 0.0F;
+    const float titleWidth = std::max(0.0F, contentInnerWidth - actionsWidth - headerGap - backWidth);
     m_contentTitle->setMaxWidth(titleWidth);
   }
 
@@ -484,6 +506,7 @@ void ControlCenterPanel::onClose() {
   m_contentDismissArea = nullptr;
   m_contentHeader = nullptr;
   m_contentHeaderActions = nullptr;
+  m_backButton = nullptr;
   m_contentTitle = nullptr;
   m_closeButton = nullptr;
   m_tabBodies = nullptr;
@@ -494,11 +517,15 @@ void ControlCenterPanel::onClose() {
 }
 
 bool ControlCenterPanel::deferExternalRefresh() const {
-  if (m_activeTab != TabId::Audio) {
-    return false;
+  if (m_activeTab == TabId::Audio) {
+    const auto* audioTab = dynamic_cast<const AudioTab*>(m_tabs[tabIndex(TabId::Audio)].get());
+    return audioTab != nullptr && audioTab->dragging();
   }
-  const auto* audioTab = dynamic_cast<const AudioTab*>(m_tabs[tabIndex(TabId::Audio)].get());
-  return audioTab != nullptr && audioTab->dragging();
+  if (m_activeTab == TabId::Home) {
+    const auto* homeTab = dynamic_cast<const HomeTab*>(m_tabs[tabIndex(TabId::Home)].get());
+    return homeTab != nullptr && homeTab->dragging();
+  }
+  return false;
 }
 
 bool ControlCenterPanel::deferPointerRelayout() const { return deferExternalRefresh(); }
@@ -627,6 +654,11 @@ void ControlCenterPanel::updateTabChrome(TabId tab) {
     }
   }
 
+  if (m_backButton != nullptr) {
+    const bool showBack = tab != TabId::Home;
+    m_backButton->setVisible(showBack);
+    m_backButton->setParticipatesInLayout(showBack);
+  }
   if (m_contentTitle != nullptr) {
     m_contentTitle->setVisible(true);
   }

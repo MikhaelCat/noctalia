@@ -10,16 +10,19 @@
 #include "util/string_utils.h"
 
 #include <algorithm>
+#include <charconv>
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <dlfcn.h>
+#include <fcntl.h>
 #include <filesystem>
 #include <format>
 #include <fstream>
-#include <sstream>
 #include <string>
 #include <sys/statvfs.h>
+#include <unistd.h>
 #include <unordered_map>
 #include <vector>
 
@@ -143,8 +146,53 @@ namespace {
 
   // Tunnels, bridges and VLANs have no device link; their traffic also crosses a physical interface.
   bool isPhysicalInterface(const std::string& iface) {
-    std::error_code ec;
-    return std::filesystem::exists(std::filesystem::path{"/sys/class/net"} / iface / "device", ec);
+    char pathBuf[128];
+    const int n = std::snprintf(pathBuf, sizeof(pathBuf), "/sys/class/net/%s/device", iface.c_str());
+    if (n <= 0 || static_cast<std::size_t>(n) >= sizeof(pathBuf)) {
+      std::error_code ec;
+      return std::filesystem::exists(std::filesystem::path{"/sys/class/net"} / iface / "device", ec);
+    }
+    return ::access(pathBuf, F_OK) == 0;
+  }
+
+  // Reads a small /proc file into a caller-provided stack buffer with zero heap allocations.
+  // Returns the number of bytes read, or -1 on open/read failure.
+  ssize_t readProcFileToBuffer(const char* path, char* buf, std::size_t capacity) {
+    const int fd = ::open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) {
+      return -1;
+    }
+    std::size_t total = 0;
+    while (total < capacity) {
+      const ssize_t n = ::read(fd, buf + total, capacity - total);
+      if (n > 0) {
+        total += static_cast<std::size_t>(n);
+      } else if (n == 0) {
+        break;
+      } else if (errno == EINTR) {
+        continue;
+      } else {
+        ::close(fd);
+        return -1;
+      }
+    }
+    ::close(fd);
+    return static_cast<ssize_t>(total);
+  }
+
+  bool parseUint64Token(std::string_view& sv, std::uint64_t& out) noexcept {
+    while (!sv.empty() && (sv.front() == ' ' || sv.front() == '\t')) {
+      sv.remove_prefix(1);
+    }
+    if (sv.empty()) {
+      return false;
+    }
+    const auto [ptr, ec] = std::from_chars(sv.data(), sv.data() + sv.size(), out);
+    if (ec != std::errc{}) {
+      return false;
+    }
+    sv.remove_prefix(static_cast<std::size_t>(ptr - sv.data()));
+    return true;
   }
 
   double netRxFromStats(const SystemStats& stats, std::string_view interfaceName) {
@@ -568,25 +616,44 @@ namespace {
   constexpr Logger kLog("sysmon");
 
   std::uint64_t readZfsEvictableArcKb() {
-    std::ifstream file{"/proc/spl/kstat/zfs/arcstats"};
-    if (!file.is_open()) {
+    char buf[8192];
+    const ssize_t n = readProcFileToBuffer("/proc/spl/kstat/zfs/arcstats", buf, sizeof(buf));
+    if (n <= 0) {
       return 0;
     }
 
     std::uint64_t arcSize = 0;
     std::uint64_t arcMin = 0;
-    std::string line;
-    while (std::getline(file, line)) {
-      std::string key;
-      std::uint32_t type = 0;
-      std::uint64_t value = 0;
+    bool gotSize = false;
+    bool gotMin = false;
 
-      std::istringstream iss{line};
-      if (iss >> key >> type >> value) {
+    std::string_view remaining(buf, static_cast<std::size_t>(n));
+    while (!remaining.empty() && !(gotSize && gotMin)) {
+      const std::size_t nl = remaining.find('\n');
+      std::string_view line = nl == std::string_view::npos ? remaining : remaining.substr(0, nl);
+      remaining = nl == std::string_view::npos ? std::string_view{} : remaining.substr(nl + 1);
+
+      while (!line.empty() && (line.front() == ' ' || line.front() == '\t')) {
+        line.remove_prefix(1);
+      }
+      const std::size_t sep = line.find_first_of(" \t");
+      if (sep == std::string_view::npos) {
+        continue;
+      }
+      const std::string_view key = line.substr(0, sep);
+      if (key != "size" && key != "c_min") {
+        continue;
+      }
+      std::string_view rest = line.substr(sep + 1);
+      std::uint64_t type = 0;
+      std::uint64_t value = 0;
+      if (parseUint64Token(rest, type) && parseUint64Token(rest, value)) {
         if (key == "size") {
           arcSize = value;
-        } else if (key == "c_min") {
+          gotSize = true;
+        } else {
           arcMin = value;
+          gotMin = true;
         }
       }
     }
@@ -1033,9 +1100,36 @@ SystemStats SystemMonitorService::latest() const {
   return m_latest;
 }
 
+std::chrono::steady_clock::time_point SystemMonitorService::latestSampledAt() const {
+  std::scoped_lock lock{m_statsMutex};
+  return m_latest.sampledAt;
+}
+
 std::vector<SystemStats> SystemMonitorService::history(int windowSize) const {
   std::scoped_lock lock{m_statsMutex};
   return historyWindowFromRing(m_history, m_historyHead, windowSize);
+}
+
+std::vector<NetHistorySample> SystemMonitorService::netHistory(int windowSize) const {
+  std::scoped_lock lock{m_statsMutex};
+  if (windowSize <= 0) {
+    return {};
+  }
+  const int clampedWindow = std::min(windowSize, kHistorySize);
+  std::vector<NetHistorySample> result;
+  result.reserve(static_cast<std::size_t>(clampedWindow));
+  const int start = (m_historyHead - clampedWindow + kHistorySize) % kHistorySize;
+  for (int i = 0; i < clampedWindow; ++i) {
+    const auto& slot = m_history[static_cast<std::size_t>((start + i) % kHistorySize)];
+    result.push_back(
+        NetHistorySample{
+            .sampledAt = slot.sampledAt,
+            .rxBytesPerSec = slot.netRxBytesPerSec,
+            .txBytesPerSec = slot.netTxBytesPerSec,
+        }
+    );
+  }
+  return result;
 }
 
 double SystemMonitorService::netRxBytesPerSec(std::string_view interfaceName) const {
@@ -1075,6 +1169,17 @@ void SystemMonitorService::releaseCpuCores() {
   m_cpuCoreRefs.fetch_sub(1, std::memory_order_relaxed);
 }
 
+void SystemMonitorService::retainGpuRef(std::atomic<int>& refs) {
+  if (refs.fetch_add(1, std::memory_order_relaxed) != 0) {
+    return;
+  }
+  {
+    std::scoped_lock lock{m_wakeMutex};
+    m_wakeGeneration.fetch_add(1, std::memory_order_relaxed);
+  }
+  m_wakeCv.notify_all();
+}
+
 void SystemMonitorService::releaseGpuRef(std::atomic<int>& refs) {
   {
     std::scoped_lock lock{m_wakeMutex};
@@ -1088,15 +1193,15 @@ void SystemMonitorService::releaseGpuRef(std::atomic<int>& refs) {
   m_wakeCv.notify_all();
 }
 
-void SystemMonitorService::retainGpuTemp() { m_gpuTempRefs.fetch_add(1, std::memory_order_relaxed); }
+void SystemMonitorService::retainGpuTemp() { retainGpuRef(m_gpuTempRefs); }
 
 void SystemMonitorService::releaseGpuTemp() { releaseGpuRef(m_gpuTempRefs); }
 
-void SystemMonitorService::retainGpuUsage() { m_gpuUsageRefs.fetch_add(1, std::memory_order_relaxed); }
+void SystemMonitorService::retainGpuUsage() { retainGpuRef(m_gpuUsageRefs); }
 
 void SystemMonitorService::releaseGpuUsage() { releaseGpuRef(m_gpuUsageRefs); }
 
-void SystemMonitorService::retainGpuVram() { m_gpuVramRefs.fetch_add(1, std::memory_order_relaxed); }
+void SystemMonitorService::retainGpuVram() { retainGpuRef(m_gpuVramRefs); }
 
 void SystemMonitorService::releaseGpuVram() { releaseGpuRef(m_gpuVramRefs); }
 
@@ -1328,43 +1433,45 @@ void SystemMonitorService::samplingLoop() {
 
     if (cpuEnabled && now >= nextCpu) {
       const auto currentCpu = cpu_stat::readTotals();
+      std::optional<double> cpuUsage;
       if (prevCpu.has_value() && currentCpu.has_value()) {
-        if (const auto usage = cpu_stat::usageBetween(*prevCpu, *currentCpu); usage.has_value()) {
-          std::scoped_lock lock{m_statsMutex};
-          m_latest.cpuUsagePercent = *usage;
-        }
+        cpuUsage = cpu_stat::usageBetween(*prevCpu, *currentCpu);
       }
       if (currentCpu.has_value()) {
         prevCpu = currentCpu;
       }
 
-      if (const auto la = readLoadAvg(); la.has_value()) {
-        std::scoped_lock lock{m_statsMutex};
-        m_latest.loadAvg1 = (*la)[0];
-        m_latest.loadAvg5 = (*la)[1];
-        m_latest.loadAvg15 = (*la)[2];
-      }
+      const auto la = readLoadAvg();
 
-      if (m_cpuTempRefs.load(std::memory_order_relaxed) > 0) {
-        std::optional<double> cpuTemp = readCpuTempCelsius(pollCfg);
-        std::scoped_lock lock{m_statsMutex};
-        if (cpuTemp.has_value()) {
-          m_latest.cpuTempC = cpuTemp;
-          m_latest.cpuTempAvailable = true;
-        } else if (!m_latest.cpuTempC.has_value()) {
-          m_latest.cpuTempC = 40.0;
-          m_latest.cpuTempAvailable = false;
-        }
-      }
+      const bool wantCpuTemp = m_cpuTempRefs.load(std::memory_order_relaxed) > 0;
+      const std::optional<double> cpuTemp = wantCpuTemp ? readCpuTempCelsius(pollCfg) : std::nullopt;
 
-      nextCpu = now + cpuInterval;
       const auto freq = cpuFreqReader.read();
       {
         std::scoped_lock lock{m_statsMutex};
+        if (cpuUsage.has_value()) {
+          m_latest.cpuUsagePercent = *cpuUsage;
+        }
+        if (la.has_value()) {
+          m_latest.loadAvg1 = (*la)[0];
+          m_latest.loadAvg5 = (*la)[1];
+          m_latest.loadAvg15 = (*la)[2];
+        }
+        if (wantCpuTemp) {
+          if (cpuTemp.has_value()) {
+            m_latest.cpuTempC = cpuTemp;
+            m_latest.cpuTempAvailable = true;
+          } else if (!m_latest.cpuTempC.has_value()) {
+            m_latest.cpuTempC = 40.0;
+            m_latest.cpuTempAvailable = false;
+          }
+        }
         m_latest.cpuFreqAvailable = freq.curMhz.has_value();
         m_latest.cpuFreqMhz = freq.curMhz.value_or(0.0);
         m_latest.cpuMaxFreqMhz = freq.curMhz.has_value() ? freq.maxMhz : std::nullopt;
       }
+
+      nextCpu = now + cpuInterval;
       statsTouched = true;
     }
 
@@ -1404,6 +1511,8 @@ void SystemMonitorService::samplingLoop() {
         std::scoped_lock lock{m_statsMutex};
         m_latest.ramTotalMb = memKb->totalKb / 1024;
         m_latest.ramUsedMb = memKb->usedKb / 1024;
+        m_latest.swapTotalMb = memKb->swapTotalKb / 1024;
+        m_latest.swapUsedMb = memKb->swapUsedKb / 1024;
         if (memKb->totalKb > 0) {
           m_latest.ramUsagePercent = 100.0 * static_cast<double>(memKb->usedKb) / static_cast<double>(memKb->totalKb);
         }
@@ -1413,7 +1522,7 @@ void SystemMonitorService::samplingLoop() {
     }
 
     if (networkEnabled && now >= nextNetwork) {
-      if (const auto currentNetBytes = readNetBytes(); currentNetBytes.has_value()) {
+      if (auto currentNetBytes = readNetBytes(); currentNetBytes.has_value()) {
         const double intervalSeconds = std::chrono::duration<double>(networkInterval).count();
         const double scale = intervalSeconds > 0.0 ? 1.0 / intervalSeconds : 1.0;
         double totalRx = 0.0;
@@ -1422,6 +1531,7 @@ void SystemMonitorService::samplingLoop() {
         double virtualTx = 0.0;
         bool hasPhysical = false;
         std::unordered_map<std::string, SystemStats::NetThroughput> byInterface;
+        byInterface.reserve(currentNetBytes->size());
         for (const auto& [iface, cur] : *currentNetBytes) {
           const auto it = m_prevNetBytes.find(iface);
           double ifaceRx = 0.0;
@@ -1448,7 +1558,7 @@ void SystemMonitorService::samplingLoop() {
           totalRx = virtualRx;
           totalTx = virtualTx;
         }
-        m_prevNetBytes = *currentNetBytes;
+        m_prevNetBytes = std::move(*currentNetBytes);
         std::scoped_lock lock{m_statsMutex};
         m_latest.netRxBytesPerSec = totalRx;
         m_latest.netTxBytesPerSec = totalTx;
@@ -1458,64 +1568,62 @@ void SystemMonitorService::samplingLoop() {
       statsTouched = true;
     }
 
-    if (gpuEnabled && now >= nextGpu) {
-      if (gpuRetained) {
-        const NvidiaDisplayDeviceState nvidiaDisplayState = detectNvidiaPciDisplayDeviceState();
-        // The first probe doubles as source detection: it reports what each retained stat resolved to.
-        const bool logSources = !m_gpuSourcesLogged;
-        m_gpuSourcesLogged = true;
+    if (gpuEnabled && gpuRetained && now >= nextGpu) {
+      const NvidiaDisplayDeviceState nvidiaDisplayState = detectNvidiaPciDisplayDeviceState();
+      // The first probe doubles as source detection: it reports what each retained stat resolved to.
+      const bool logSources = !m_gpuSourcesLogged;
+      m_gpuSourcesLogged = true;
 
-        if (pollGpuTemp) {
-          const auto gpuTemp = readGpuTempData(nvidiaDisplayState);
-          if (logSources) {
-            if (gpuTemp.tempC.has_value()) {
-              kLog.info(
-                  "detected GPU temperature source: {} ({:.0F}C); {}", gpuTemp.source, *gpuTemp.tempC, gpuTemp.detail
-              );
-            } else {
-              kLog.info("detected GPU temperature source: unavailable; {}", gpuTemp.detail);
-            }
-          }
-          std::scoped_lock lock{m_statsMutex};
+      if (pollGpuTemp) {
+        const auto gpuTemp = readGpuTempData(nvidiaDisplayState);
+        if (logSources) {
           if (gpuTemp.tempC.has_value()) {
-            m_latest.gpuTempC = gpuTemp.tempC;
+            kLog.info(
+                "detected GPU temperature source: {} ({:.0F}C); {}", gpuTemp.source, *gpuTemp.tempC, gpuTemp.detail
+            );
+          } else {
+            kLog.info("detected GPU temperature source: unavailable; {}", gpuTemp.detail);
           }
         }
-        if (pollGpuUsage) {
-          const auto gpuUsage = readGpuUsageData(nvidiaDisplayState);
-          if (logSources) {
-            if (gpuUsage.percent.has_value()) {
-              kLog.info("detected GPU usage source: {} ({:.0F}%)", gpuUsage.source, *gpuUsage.percent);
-            } else if (!gpuUsage.source.empty()) {
-              // Counter-delta sources have nothing to report until their second sample.
-              kLog.info("detected GPU usage source: {} (awaiting first sample)", gpuUsage.source);
-            } else {
-              kLog.info("detected GPU usage source: unavailable");
-            }
-          }
-          std::scoped_lock lock{m_statsMutex};
+        std::scoped_lock lock{m_statsMutex};
+        if (gpuTemp.tempC.has_value()) {
+          m_latest.gpuTempC = gpuTemp.tempC;
+        }
+      }
+      if (pollGpuUsage) {
+        const auto gpuUsage = readGpuUsageData(nvidiaDisplayState);
+        if (logSources) {
           if (gpuUsage.percent.has_value()) {
-            m_latest.gpuUsagePercent = gpuUsage.percent;
+            kLog.info("detected GPU usage source: {} ({:.0F}%)", gpuUsage.source, *gpuUsage.percent);
+          } else if (!gpuUsage.source.empty()) {
+            // Counter-delta sources have nothing to report until their second sample.
+            kLog.info("detected GPU usage source: {} (awaiting first sample)", gpuUsage.source);
+          } else {
+            kLog.info("detected GPU usage source: unavailable");
           }
         }
-        if (pollGpuVram) {
-          const auto gpuVram = readGpuVramData(nvidiaDisplayState);
-          if (logSources) {
-            if (gpuVram.has_value()) {
-              kLog.info(
-                  "detected GPU VRAM source: {} ({} / {})", gpuVram->source,
-                  FormatUnits::formatBinaryBytesAsGib(gpuVram->usedBytes),
-                  FormatUnits::formatBinaryBytesAsGib(gpuVram->totalBytes)
-              );
-            } else {
-              kLog.info("detected GPU VRAM source: unavailable");
-            }
-          }
+        std::scoped_lock lock{m_statsMutex};
+        if (gpuUsage.percent.has_value()) {
+          m_latest.gpuUsagePercent = gpuUsage.percent;
+        }
+      }
+      if (pollGpuVram) {
+        const auto gpuVram = readGpuVramData(nvidiaDisplayState);
+        if (logSources) {
           if (gpuVram.has_value()) {
-            std::scoped_lock lock{m_statsMutex};
-            m_latest.gpuVramUsedBytes = gpuVram->usedBytes;
-            m_latest.gpuVramTotalBytes = gpuVram->totalBytes;
+            kLog.info(
+                "detected GPU VRAM source: {} ({} / {})", gpuVram->source,
+                FormatUnits::formatBinaryBytesAsGib(gpuVram->usedBytes),
+                FormatUnits::formatBinaryBytesAsGib(gpuVram->totalBytes)
+            );
+          } else {
+            kLog.info("detected GPU VRAM source: unavailable");
           }
+        }
+        if (gpuVram.has_value()) {
+          std::scoped_lock lock{m_statsMutex};
+          m_latest.gpuVramUsedBytes = gpuVram->usedBytes;
+          m_latest.gpuVramTotalBytes = gpuVram->totalBytes;
         }
       }
       nextGpu = now + gpuInterval;
@@ -1523,10 +1631,12 @@ void SystemMonitorService::samplingLoop() {
     }
 
     if (diskEnabled && now >= nextDisk) {
-      if (const auto memKb = readMemoryKb(); memKb.has_value()) {
-        std::scoped_lock lock{m_statsMutex};
-        m_latest.swapTotalMb = memKb->swapTotalKb / 1024;
-        m_latest.swapUsedMb = memKb->swapUsedKb / 1024;
+      if (!memoryEnabled) {
+        if (const auto memKb = readMemoryKb(); memKb.has_value()) {
+          std::scoped_lock lock{m_statsMutex};
+          m_latest.swapTotalMb = memKb->swapTotalKb / 1024;
+          m_latest.swapUsedMb = memKb->swapUsedKb / 1024;
+        }
       }
       std::vector<std::string> diskPaths;
       {
@@ -1587,7 +1697,7 @@ void SystemMonitorService::samplingLoop() {
     };
     considerWake(cpuEnabled, nextCpu);
     considerWake(cpuCoresEnabled, nextCpuCores);
-    considerWake(gpuEnabled, nextGpu);
+    considerWake(gpuEnabled && gpuRetained, nextGpu);
     considerWake(memoryEnabled, nextMemory);
     considerWake(networkEnabled, nextNetwork);
     considerWake(diskEnabled, nextDisk);
@@ -1607,33 +1717,47 @@ void SystemMonitorService::releaseGpuReaders() {
 }
 
 std::optional<SystemMonitorService::MemData> SystemMonitorService::readMemoryKb() {
-  std::ifstream file{"/proc/meminfo"};
-  if (!file.is_open()) {
+  char buf[4096];
+  const ssize_t n = readProcFileToBuffer("/proc/meminfo", buf, sizeof(buf));
+  if (n <= 0) {
     return std::nullopt;
   }
-
-  std::string key;
-  std::uint64_t value_kb = 0;
-  std::string unit;
 
   std::uint64_t totalKb = 0;
   std::uint64_t availableKb = 0;
   std::uint64_t swapTotalKb = 0;
   std::uint64_t swapFreeKb = 0;
 
-  while (file >> key >> value_kb >> unit) {
-    if (key == "MemTotal:") {
-      totalKb = value_kb;
-    } else if (key == "MemAvailable:") {
-      availableKb = value_kb;
-    } else if (key == "SwapTotal:") {
-      swapTotalKb = value_kb;
-    } else if (key == "SwapFree:") {
-      swapFreeKb = value_kb;
-    }
+  std::string_view remaining(buf, static_cast<std::size_t>(n));
+  while (!remaining.empty()) {
+    const std::size_t nl = remaining.find('\n');
+    std::string_view line = nl == std::string_view::npos ? remaining : remaining.substr(0, nl);
+    remaining = nl == std::string_view::npos ? std::string_view{} : remaining.substr(nl + 1);
 
-    // SwapFree appears last, after that there's nothing we need
-    if (key == "SwapFree:") {
+    const std::size_t colon = line.find(':');
+    if (colon == std::string_view::npos) {
+      continue;
+    }
+    const std::string_view key = line.substr(0, colon + 1);
+    std::string_view rest = line.substr(colon + 1);
+    std::uint64_t valueKb = 0;
+    if (key == "MemTotal:") {
+      if (parseUint64Token(rest, valueKb)) {
+        totalKb = valueKb;
+      }
+    } else if (key == "MemAvailable:") {
+      if (parseUint64Token(rest, valueKb)) {
+        availableKb = valueKb;
+      }
+    } else if (key == "SwapTotal:") {
+      if (parseUint64Token(rest, valueKb)) {
+        swapTotalKb = valueKb;
+      }
+    } else if (key == "SwapFree:") {
+      if (parseUint64Token(rest, valueKb)) {
+        swapFreeKb = valueKb;
+      }
+      // SwapFree appears last, after that there's nothing we need
       break;
     }
   }
@@ -1672,14 +1796,14 @@ SystemMonitorService::NvidiaDisplayDeviceState SystemMonitorService::detectNvidi
       continue;
     }
 
-    const std::string vendor = StringUtils::toLower(FileUtils::readSmallTextFile(entry.path() / "vendor").value_or(""));
-    if (vendor != "0x10de") {
+    const auto vendor = FileUtils::readSmallTextFile(entry.path() / "vendor");
+    if (!vendor.has_value() || !StringUtils::equalsInsensitive(*vendor, "0x10de")) {
       continue;
     }
 
-    const std::string deviceClass =
-        StringUtils::toLower(FileUtils::readSmallTextFile(entry.path() / "class").value_or(""));
-    if (!deviceClass.starts_with("0x03")) {
+    const auto deviceClass = FileUtils::readSmallTextFile(entry.path() / "class");
+    if (!deviceClass.has_value()
+        || (!deviceClass->starts_with("0x03") && !deviceClass->starts_with("0X03"))) {
       continue;
     }
 
@@ -1921,59 +2045,87 @@ SystemMonitorService::readGpuVramData(NvidiaDisplayDeviceState nvidiaDisplayStat
 
 std::optional<std::unordered_map<std::string, SystemMonitorService::NetIfaceBytes>>
 SystemMonitorService::readNetBytes() {
-  std::ifstream file{"/proc/net/dev"};
-  if (!file.is_open()) {
+  char buf[8192];
+  const ssize_t n = readProcFileToBuffer("/proc/net/dev", buf, sizeof(buf));
+  if (n <= 0) {
     return std::nullopt;
   }
 
   std::unordered_map<std::string, NetIfaceBytes> result;
-  std::string line;
+  std::string_view remaining(buf, static_cast<std::size_t>(n));
   // Skip 2 header lines
-  std::getline(file, line);
-  std::getline(file, line);
+  for (int i = 0; i < 2; ++i) {
+    const std::size_t nl = remaining.find('\n');
+    if (nl == std::string_view::npos) {
+      return result;
+    }
+    remaining.remove_prefix(nl + 1);
+  }
 
-  while (std::getline(file, line)) {
-    const auto colonPos = line.find(':');
-    if (colonPos == std::string::npos) {
+  while (!remaining.empty()) {
+    const std::size_t nl = remaining.find('\n');
+    std::string_view line = nl == std::string_view::npos ? remaining : remaining.substr(0, nl);
+    remaining = nl == std::string_view::npos ? std::string_view{} : remaining.substr(nl + 1);
+
+    const std::size_t colonPos = line.find(':');
+    if (colonPos == std::string_view::npos) {
       continue;
     }
 
-    std::string iface = line.substr(0, colonPos);
-    while (!iface.empty() && iface.front() == ' ') {
-      iface.erase(iface.begin());
+    std::string_view iface = line.substr(0, colonPos);
+    while (!iface.empty() && (iface.front() == ' ' || iface.front() == '\t')) {
+      iface.remove_prefix(1);
+    }
+    if (iface.empty()) {
+      continue;
     }
 
-    std::istringstream iss{line.substr(colonPos + 1)};
+    std::string_view rest = line.substr(colonPos + 1);
     std::uint64_t rxBytes = 0;
     std::uint64_t val = 0;
-    iss >> rxBytes;
+    if (!parseUint64Token(rest, rxBytes)) {
+      continue;
+    }
     // Skip 7 fields (rx_packets, errs, drop, fifo, frame, compressed, multicast)
-    for (int i = 0; i < 7 && iss; ++i) {
-      iss >> val;
+    bool ok = true;
+    for (int i = 0; i < 7; ++i) {
+      if (!parseUint64Token(rest, val)) {
+        ok = false;
+        break;
+      }
     }
     std::uint64_t txBytes = 0;
-    iss >> txBytes;
+    if (!ok || !parseUint64Token(rest, txBytes)) {
+      continue;
+    }
 
     if (rxBytes == 0 && txBytes == 0) {
       continue;
     }
 
-    result[iface] = {rxBytes, txBytes};
+    result.emplace(std::string(iface), NetIfaceBytes{rxBytes, txBytes});
   }
 
   return result;
 }
 
 std::optional<std::array<double, 3>> SystemMonitorService::readLoadAvg() {
-  std::ifstream file{"/proc/loadavg"};
-  if (!file.is_open()) {
+  char buf[128];
+  const ssize_t n = readProcFileToBuffer("/proc/loadavg", buf, sizeof(buf) - 1);
+  if (n <= 0) {
     return std::nullopt;
   }
+  buf[n] = '\0';
 
   std::array<double, 3> la{};
-  file >> la[0] >> la[1] >> la[2];
-  if (file.fail()) {
-    return std::nullopt;
+  char* p = buf;
+  for (std::size_t i = 0; i < 3; ++i) {
+    char* end = nullptr;
+    la[i] = std::strtod(p, &end);
+    if (end == p) {
+      return std::nullopt;
+    }
+    p = end;
   }
   return la;
 }

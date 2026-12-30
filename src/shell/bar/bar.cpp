@@ -22,6 +22,7 @@
 #include "shell/bar/widgets/taskbar_widget.h"
 #include "shell/bar/widgets/tray_widget.h"
 #include "shell/panel/panel_manager.h"
+#include "shell/panel/panel_surface_style.h"
 #include "shell/smart_auto_hide.h"
 #include "shell/tooltip/tooltip_manager.h"
 #include "shell/tooltip/tooltip_placement.h"
@@ -53,18 +54,25 @@ namespace {
 
   void styleGlassIsland(Box& box) {
     const auto& gs = glassSettings();
-    const bool light = isLightPalette();
-    const float fillAlpha = std::clamp(gs.islandOpacity, 0.0F, 1.0F);
-    const float borderAlpha = std::clamp(gs.islandBorderOpacity, 0.0F, 1.0F);
-    const float borderWidth = std::clamp(gs.islandBorderWidth, 0.0F, 6.0F);
+    const float islandAlpha = std::clamp(gs.islandOpacity, 0.0F, 1.0F);
+    const float smokedAlpha = islandAlpha <= 0.001F
+        ? 0.0F
+        : std::clamp(islandAlpha + (shell::panel_surface::glassOuterOpacity(gs.tint) - 0.18F), 0.0F, 0.92F);
+    const float islandBorderAlpha = std::clamp(gs.islandBorderOpacity, 0.0F, 1.0F);
+    const float rimAlpha = islandBorderAlpha <= 0.001F
+        ? 0.0F
+        : std::max(islandBorderAlpha, std::clamp(gs.panelBorderOpacity, 0.0F, 1.0F));
+    const float islandBorderW = std::clamp(gs.islandBorderWidth, 0.0F, 6.0F);
+    const float rimWidth = islandBorderW <= 0.001F
+        ? 0.0F
+        : std::max(islandBorderW, std::clamp(gs.panelBorderWidth, 0.0F, 4.0F));
     const float radius = std::clamp(gs.islandRadius, 0.0F, 36.0F);
-    box.setFill(
-        light ? Color{0.96F, 0.97F, 0.99F, fillAlpha}
-              : Color{0x12 / 255.0F, 0x15 / 255.0F, 0x1d / 255.0F, fillAlpha}
-    );
-    box.setBorder(
-        light ? Color{0.14F, 0.17F, 0.24F, borderAlpha} : Color{1.0F, 1.0F, 1.0F, borderAlpha}, borderWidth
-    );
+    box.setFill(shell::panel_surface::glassOuterFillWithAlpha(smokedAlpha));
+    if (rimWidth > 0.0F && rimAlpha > 0.0F) {
+      box.setBorder(shell::panel_surface::specularRimColor(rimAlpha), rimWidth);
+    } else {
+      box.clearBorder();
+    }
     box.setRadius(radius);
   }
 
@@ -3444,9 +3452,20 @@ void Bar::applyBackgroundPalette(BarInstance& instance) {
     return;
   }
   auto style = instance.bg->style();
-  style.fill = colorForRole(ColorRole::Surface, instance.barConfig.backgroundOpacity);
-  style.border = resolveColorSpec(instance.barConfig.border);
-  style.borderWidth = instance.barConfig.borderWidth;
+  if (shell::panel_surface::isGlassMode() && instance.barConfig.backgroundOpacity > 0.01F) {
+    const auto& gs = glassSettings();
+    style.fill = resolveColorSpec(
+        shell::panel_surface::glassOuterFillWithAlpha(
+            std::min(instance.barConfig.backgroundOpacity, shell::panel_surface::glassOuterOpacity(gs.tint))
+        )
+    );
+    style.border = resolveColorSpec(shell::panel_surface::specularRimColor(gs.panelBorderOpacity));
+    style.borderWidth = gs.panelBorderOpacity > 0.0F ? std::clamp(gs.panelBorderWidth, 0.0F, 4.0F) : 0.0F;
+  } else {
+    style.fill = colorForRole(ColorRole::Surface, instance.barConfig.backgroundOpacity);
+    style.border = resolveColorSpec(instance.barConfig.border);
+    style.borderWidth = instance.barConfig.borderWidth;
+  }
   instance.bg->setStyle(style);
 }
 
@@ -3868,15 +3887,27 @@ void Bar::buildScene(BarInstance& instance, std::uint32_t width, std::uint32_t h
   // Keep it exactly aligned with the shadow shape; the shadow shader now
   // draws only outside the rect, so any size mismatch is visible at corners.
   if (instance.bg != nullptr) {
+    const bool useGlassBarBg = shell::panel_surface::isGlassMode() && instance.barConfig.backgroundOpacity > 0.01F;
+    const auto& gs = glassSettings();
     const RoundedRectStyle bgStyle{
-        .fill = colorForRole(ColorRole::Surface, instance.barConfig.backgroundOpacity),
-        .border = resolveColorSpec(instance.barConfig.border),
+        .fill = useGlassBarBg
+            ? resolveColorSpec(
+                  shell::panel_surface::glassOuterFillWithAlpha(
+                      std::min(instance.barConfig.backgroundOpacity, shell::panel_surface::glassOuterOpacity(gs.tint))
+                  )
+              )
+            : colorForRole(ColorRole::Surface, instance.barConfig.backgroundOpacity),
+        .border = useGlassBarBg
+            ? resolveColorSpec(shell::panel_surface::specularRimColor(gs.panelBorderOpacity))
+            : resolveColorSpec(instance.barConfig.border),
         .fillMode = FillMode::Solid,
         .corners = concave.corners,
         .logicalInset = concave.logicalInset,
         .radius = concave.radii,
         .softness = 0.0F,
-        .borderWidth = instance.barConfig.borderWidth,
+        .borderWidth = useGlassBarBg
+            ? (gs.panelBorderOpacity > 0.0F ? std::clamp(gs.panelBorderWidth, 0.0F, 4.0F) : 0.0F)
+            : instance.barConfig.borderWidth,
     };
     instance.bg->setStyle(bgStyle);
     // (barAreaX/Y/W/H) is the body; the shader expands outward by logicalInset into

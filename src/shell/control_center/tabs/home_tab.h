@@ -1,41 +1,49 @@
 #pragma once
 
 #include "config/config_types.h"
-#include "core/timer_manager.h"
-#include "render/codecs/thumbnail_service.h"
 #include "shell/control_center/control_center_services.h"
 #include "shell/control_center/shortcut_services.h"
 #include "shell/control_center/tab.h"
-#include "ui/signal.h"
+#include "ui/controls/scroll_view.h"
 
+#include <array>
 #include <chrono>
-#include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <unordered_set>
 #include <vector>
 
 class AccountsService;
+class BluetoothService;
+class BrightnessService;
 class Button;
-class CompositorPlatform;
-class HttpClient;
-class IpcService;
 class ConfigService;
-class DependencyService;
+class Flex;
+class GammaService;
 class Glyph;
 class GridView;
+class HttpClient;
 class Image;
+class INetworkService;
 class InputArea;
+class IpcService;
 class Label;
+class MprisService;
+class NotificationManager;
+class PipeWireService;
+class PowerProfilesService;
 class Shortcut;
-class Wallpaper;
-class ClipboardService;
-namespace scripting {
-  class ScriptApiContext;
+class Slider;
+class UPowerService;
+
+namespace noctalia::theme {
+  class ThemeService;
 }
 
 struct ShortcutPad {
-  // Survives HomeTab::onClose(); button/glyph/label are nulled with the scene.
+  // Survives HomeTab::onClose(); UI pointers are nulled with the scene.
   std::unique_ptr<Shortcut> shortcut;
   Button* button = nullptr;
   Glyph* glyph = nullptr;
@@ -47,6 +55,9 @@ public:
   explicit HomeTab(const ControlCenterServices& services);
   ~HomeTab() override;
 
+  void setOnNavigateTab(std::function<void(std::string_view)> callback);
+  bool dragging() const noexcept;
+
   std::unique_ptr<Flex> create() override;
   std::unique_ptr<Flex> createHeaderActions() override;
   void setActive(bool active) override;
@@ -55,118 +66,120 @@ public:
 private:
   void doLayout(Renderer& renderer, float contentWidth, float bodyHeight) override;
   void doUpdate(Renderer& renderer) override;
-  void layoutWallpaperBackground(Renderer& renderer);
-  // The card fill is only the backdrop for an absent wallpaper: while one covers the card it is
-  // cleared, so the card's rounded edge is the wallpaper's own and nothing shows around it.
-  void syncUserCardFill();
-  // Only the topmost ready wallpaper layer draws. Two stacked rounded images would each
-  // antialias the same edge, hardening it; the placeholder steps aside once the crisp layer is
-  // fully faded in.
-  void syncWallpaperLayerVisibility();
-  // Adds a card overlay for pointer and/or keyboard activation.
-  struct CardOverlayOptions {
-    bool keyboardFocus = true;
-    bool pointerHitTest = true;
-  };
-  InputArea* addCardOverlay(Flex& card, std::function<void()> onActivate);
-  InputArea* addCardOverlay(Flex& card, std::function<void()> onActivate, CardOverlayOptions options);
-  void layoutCardOverlays();
-  void syncWallpaperBackground(Renderer& renderer);
-  void ensureWallpaperThumbnail(const std::string& path, int targetPx);
-  void startCrispFade();
-  void cancelCrispFade();
-  void sync(Renderer& renderer);
-  void warnOnOversizedAvatarSource(const std::string& path);
-  void syncScaledFonts();
-  void syncShortcuts();
-  void syncHeaderActions();
-  void syncAvatarChrome();
-  bool resizeMediaArtToCard();
   void onPanelCardOpacityChanged(float opacity) override;
 
+  void navigateToTab(std::string_view key);
+  void sync(Renderer& renderer);
+  void syncConnectivity();
+  void syncQuickStateCards();
+  void syncMedia(Renderer& renderer);
+  void syncBrightness();
+  void syncAudio();
+  void syncShortcuts();
+  void syncPower();
+  void syncSessionFooter(Renderer& renderer);
+  void syncCardStyles();
+  void warnOnOversizedAvatarSource(const std::string& path);
+
+  INetworkService* m_network = nullptr;
+  BluetoothService* m_bluetooth = nullptr;
+  NotificationManager* m_notifications = nullptr;
+  noctalia::theme::ThemeService* m_theme = nullptr;
   MprisService* m_mpris = nullptr;
   HttpClient* m_httpClient = nullptr;
-  WeatherService* m_weather = nullptr;
+  BrightnessService* m_brightness = nullptr;
+  GammaService* m_nightLight = nullptr;
+  PipeWireService* m_audio = nullptr;
+  UPowerService* m_upower = nullptr;
+  PowerProfilesService* m_powerProfiles = nullptr;
   ConfigService* m_config = nullptr;
   AccountsService* m_accounts = nullptr;
-  Wallpaper* m_wallpaper = nullptr;
-  ThumbnailService* m_thumbnails = nullptr;
+  IpcService* m_ipc = nullptr;
   ShortcutServices m_services;
+
+  std::function<void(std::string_view)> m_onNavigateTab;
   bool m_active = false;
 
+  // Root & scroll
   Flex* m_rootLayout = nullptr;
-  Flex* m_bottomRow = nullptr;
-  Flex* m_dateTimeCard = nullptr;
+  ScrollView* m_scrollView = nullptr;
+  ScrollViewState m_scrollState{};
+  Flex* m_cardsStack = nullptr;
+
+  // Cards (for live opacity/theme restyling)
+  Flex* m_connectivityCard = nullptr;
+  Flex* m_focusCard = nullptr;
+  Flex* m_themeCard = nullptr;
   Flex* m_mediaCard = nullptr;
-  Flex* m_mediaText = nullptr;
-  Flex* m_userCard = nullptr;
-  Flex* m_userMain = nullptr;
-  InputArea* m_userAvatarArea = nullptr;
-  Image* m_userAvatar = nullptr;
-  bool m_avatarBorderShown = true;
+  Flex* m_brightnessCard = nullptr;
+  Flex* m_audioCard = nullptr;
+  Flex* m_shortcutsCard = nullptr;
+  Flex* m_powerCard = nullptr;
+  Flex* m_footerCard = nullptr;
 
-  Label* m_timeLabel = nullptr;
-  Label* m_dateLabel = nullptr;
-  Flex* m_weatherRow = nullptr;
-  Glyph* m_weatherGlyph = nullptr;
-  Label* m_weatherLine = nullptr;
-  Label* m_userHost = nullptr;
-  Label* m_userUptime = nullptr;
-  Label* m_userVersion = nullptr;
-  Label* m_userCompositor = nullptr;
-  Button* m_settingsButton = nullptr;
-  Button* m_sessionButton = nullptr;
-  InputArea* m_userCardKeyboardArea = nullptr;
-  InputArea* m_userCardArea = nullptr;
-  InputArea* m_mediaCardArea = nullptr;
-  InputArea* m_dateTimeCardArea = nullptr;
-  // Survives onClose() so the oversized-source warning fires once per session.
-  std::string m_sizeCheckedAvatarPath;
+  // Row 1 Left: Connectivity (Wi-Fi, Bluetooth, VPN)
+  Button* m_wifiIconBtn = nullptr;
+  Label* m_wifiStatus = nullptr;
+  Button* m_btIconBtn = nullptr;
+  Label* m_btStatus = nullptr;
+  Button* m_vpnIconBtn = nullptr;
+  Label* m_vpnStatus = nullptr;
 
-  // Two stacked layers: m_wallpaperPlaceholder shows the resident full-screen
-  // wallpaper texture immediately (slightly soft), m_wallpaperBg holds the crisp
-  // card-sized thumbnail and crossfades in over it once decoded.
-  Image* m_wallpaperPlaceholder = nullptr;
-  Image* m_wallpaperBg = nullptr;
-  std::string m_loadedWallpaperPath;
-  int m_loadedWallpaperSize = 0;
-  std::string m_crispWorkingPath;
-  int m_crispWorkingSize = 0;
-  bool m_crispShown = false;
-  bool m_crispNeedsFade = false;
-  bool m_crispOpaque = false;
-  bool m_placeholderReady = false;
-  std::uint32_t m_wallpaperCrispAnimId = 0;
-  ThumbnailService::Subscription m_thumbnailPendingSub;
-  Signal<>::ScopedConnection m_wallpaperChangedConn;
-  Signal<>::ScopedConnection m_radiusChangedConn;
+  // Row 1 Right: Focus (DND) & Theme
+  Flex* m_focusIconCircle = nullptr;
+  Glyph* m_focusIconGlyph = nullptr;
+  Label* m_focusStatus = nullptr;
+  Flex* m_themeIconCircle = nullptr;
+  Glyph* m_themeIconGlyph = nullptr;
+  Label* m_themeStatus = nullptr;
 
-  Label* m_mediaTrack = nullptr;
-  Label* m_mediaArtist = nullptr;
-  Label* m_mediaStatus = nullptr;
-  Label* m_mediaProgress = nullptr;
+  // Row 2: Media
   Flex* m_mediaArtSlot = nullptr;
   Glyph* m_mediaArtFallback = nullptr;
   Image* m_mediaArt = nullptr;
+  Label* m_mediaPlayerLabel = nullptr;
+  Label* m_mediaTrackLabel = nullptr;
+  Label* m_mediaArtistLabel = nullptr;
+  Button* m_mediaPrevBtn = nullptr;
+  Button* m_mediaPlayPauseBtn = nullptr;
+  Button* m_mediaNextBtn = nullptr;
   std::string m_loadedMediaArtUrl;
   std::unordered_set<std::string> m_pendingArtDownloads;
   std::shared_ptr<void> m_aliveGuard = std::make_shared<int>(0);
-  std::string m_mediaPositionBusName;
-  std::string m_mediaPositionTrackId;
-  std::string m_mediaPositionTrackSignature;
-  std::string m_mediaLastPlaybackStatus;
-  std::int64_t m_mediaPositionUs = 0;
-  std::chrono::steady_clock::time_point m_mediaPositionSampleAt;
-  std::chrono::steady_clock::time_point m_nextRealtimeUpdateAt;
-  std::chrono::steady_clock::time_point m_lastRealtimeMprisPollAt;
-  Timer m_progressTimer;
-  // Keeps the home tab clock ticking while the panel is open and idle; the clock
-  // otherwise only refreshes when an unrelated service forces a redraw.
-  Timer m_clockTimer;
 
+  // Row 3: Brightness (Экран)
+  Label* m_brightnessPercent = nullptr;
+  Button* m_nightLightPill = nullptr;
+  Slider* m_brightnessSlider = nullptr;
+  bool m_updatingBrightnessSlider = false;
+  std::chrono::steady_clock::time_point m_brightnessHoldoffUntil{};
+
+  // Row 4: Audio (Звук)
+  Label* m_audioPercent = nullptr;
+  Button* m_audioSinkPill = nullptr;
+  Button* m_audioMuteBtn = nullptr;
+  Slider* m_audioSlider = nullptr;
+  bool m_updatingAudioSlider = false;
+  std::chrono::steady_clock::time_point m_audioHoldoffUntil{};
+
+  // Row 5: Quick Toggles 2x4 Grid
   GridView* m_shortcutsGrid = nullptr;
   std::vector<ShortcutPad> m_shortcutPads;
-  // Plugin config as of the last shortcut grid build. A plugin shortcut seeds its Luau
-  // runtime at construction, so a change here must block instance reuse.
   PluginsConfig m_lastPlugins;
+
+  // Row 6: Battery + Power Profile
+  Flex* m_batteryBadge = nullptr;
+  Glyph* m_batteryGlyph = nullptr;
+  Label* m_batteryPercent = nullptr;
+  Label* m_batteryStatus = nullptr;
+  Flex* m_profilePill = nullptr;
+  std::array<Button*, 3> m_profileButtons{};
+
+  // Row 7: Session Footer
+  InputArea* m_userAvatarArea = nullptr;
+  Image* m_userAvatar = nullptr;
+  Glyph* m_userAvatarFallback = nullptr;
+  Label* m_userNameLabel = nullptr;
+  std::array<Button*, 5> m_footerButtons{};
+  std::string m_sizeCheckedAvatarPath;
 };

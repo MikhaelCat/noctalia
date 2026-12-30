@@ -7,6 +7,7 @@
 #include "render/core/renderer.h"
 #include "render/render_context.h"
 #include "render/scene/node.h"
+#include "shell/panel/panel_surface_style.h"
 #include "ui/controls/box.h"
 #include "ui/controls/glyph.h"
 #include "ui/controls/image.h"
@@ -446,7 +447,9 @@ void WallpaperStripOverlay::ensureSurface(wl_output* output) {
   m_cardRadius = std::max(4.0F, std::round(kBaseCardRadius * m_uiScale));
   m_stagePadX = std::round(kBaseStagePadX * m_uiScale);
   m_stagePadY = std::round(kBaseStagePadY * m_uiScale);
-  m_stageRadius = std::round(kBaseStageRadius * m_uiScale);
+  m_stageRadius = shell::panel_surface::isGlassMode(m_config)
+      ? std::round(shell::panel_surface::cornerRadius(m_config, m_uiScale))
+      : std::round(kBaseStageRadius * m_uiScale);
 
   const float shadowPad = std::round(kShadowPad * m_uiScale);
   const float shearOverhang = std::ceil(std::abs(kCardShearX) * m_cardH) + 8.0F;
@@ -514,12 +517,15 @@ void WallpaperStripOverlay::rebuildStage() {
   m_stageShadow = static_cast<Box*>(root->addChild(std::move(stageShadow)));
 
   auto stageBox = std::make_unique<Box>();
-  const float glassAlpha = std::clamp(glassTintOpacity() * 0.45F, 0.10F, 0.20F);
-  stageBox->setFill(colorSpecFromRole(ColorRole::Surface, glassAlpha));
-  const Color rimColor =
-      isLightPalette() ? Color{0.14F, 0.17F, 0.24F, 0.22F} : Color{1.0F, 1.0F, 1.0F, 0.24F};
-  stageBox->setBorder(rimColor, 1.0F);
-  stageBox->setRadius(m_stageRadius);
+  if (shell::panel_surface::isGlassMode(m_config)) {
+    shell::panel_surface::applyGlassSurfaceChrome(*stageBox, m_config, m_uiScale);
+    stageBox->setRadius(m_stageRadius);
+  } else {
+    const float glassAlpha = std::clamp(glassTintOpacity() * 0.45F, 0.10F, 0.20F);
+    stageBox->setFill(colorSpecFromRole(ColorRole::Surface, glassAlpha));
+    stageBox->setBorder(shell::panel_surface::specularRimColor(0.24F), 1.0F);
+    stageBox->setRadius(m_stageRadius);
+  }
   stageBox->setShearX(kCardShearX);
   stageBox->setZIndex(1);
   m_stageBox = static_cast<Box*>(root->addChild(std::move(stageBox)));
@@ -608,8 +614,8 @@ void WallpaperStripOverlay::syncVisibleCards() {
 
     // Frosted Liquid Glass active halo around the expanded center 16:9 card.
     auto halo = std::make_unique<Box>();
-    halo->setFill(Color{1.0F, 1.0F, 1.0F, 0.14F});
-    halo->setBorder(Color{1.0F, 1.0F, 1.0F, 0.52F}, 1.2F);
+    halo->setFill(shell::panel_surface::glassHoverFill(glassSettings().panelCardOpacity));
+    halo->setBorder(shell::panel_surface::selectedBorderColor(m_config), 1.0F);
     halo->setRadius(m_cardRadius + 3.0F);
     halo->setZIndex(1);
     slot.glassHalo = static_cast<Box*>(cardRoot->addChild(std::move(halo)));
@@ -617,7 +623,11 @@ void WallpaperStripOverlay::syncVisibleCards() {
     auto frame = std::make_unique<Box>();
     frame->setPosition(0.0F, 0.0F);
     frame->setSize(m_collapsedW, m_cardH);
-    frame->setFill(colorSpecFromRole(ColorRole::Surface, 0.85F));
+    frame->setFill(
+        shell::panel_surface::isGlassMode(m_config)
+            ? shell::panel_surface::glassCardFill(glassSettings().panelCardOpacity)
+            : colorSpecFromRole(ColorRole::Surface, 0.85F)
+    );
     frame->setRadius(m_cardRadius);
     frame->setZIndex(2);
     slot.frame = static_cast<Box*>(cardRoot->addChild(std::move(frame)));
@@ -795,7 +805,7 @@ void WallpaperStripOverlay::updateAccordionLayout() {
     if (slot.frame != nullptr) {
       slot.frame->setSize(w, m_cardH);
       const float rimAlpha = 0.16F + 0.36F * item.expand;
-      slot.frame->setBorder(Color{1.0F, 1.0F, 1.0F, rimAlpha}, 1.0F);
+      slot.frame->setBorder(shell::panel_surface::specularRimColor(rimAlpha), 1.0F);
     }
     if (slot.image != nullptr) {
       slot.image->setSize(w, m_cardH);
@@ -851,18 +861,22 @@ void WallpaperStripOverlay::animateToRealIndex(int newRealIdx, bool immediate) {
   }
 
   float startPos = m_virtualPos;
-  // During ultra-fast held-key bursts (28 steps/sec), keep the lag lead within 2.5 slats
-  // so the accordion feels instantaneously locked to the key repeat without falling behind.
-  if (std::abs(targetPos - startPos) > 2.5F) {
-    startPos = targetPos + (targetPos > startPos ? -2.0F : 2.0F);
+  const bool rapidBurst = std::abs(targetPos - startPos) > 1.5F;
+  // During ultra-fast held-key bursts (28 steps/sec), keep the lag lead within 2.0 slats
+  // and tighten scroll duration so the accordion stays locked to key repeat without stalling.
+  if (std::abs(targetPos - startPos) > 2.2F) {
+    startPos = targetPos + (targetPos > startPos ? -1.8F : 1.8F);
     m_virtualPos = startPos;
   }
 
   syncVisibleCards();
   updateAccordionLayout();
+  if (m_surface != nullptr) {
+    m_surface->requestRedraw();
+  }
 
   m_scrollAnimId = m_animations.animate(
-      startPos, targetPos, kScrollDurationMs, Easing::EaseOutCubic,
+      startPos, targetPos, rapidBurst ? 95.0F : kScrollDurationMs, Easing::EaseOutCubic,
       [this](float pos) {
         m_virtualPos = pos;
         syncVisibleCards();
@@ -927,10 +941,6 @@ void WallpaperStripOverlay::show(
     m_activeVirtualIdx = targetRealIdx;
     m_virtualPos = static_cast<float>(targetRealIdx);
     m_lastPrewarmCenter = std::numeric_limits<int>::min();
-    for (const auto& candidate : m_candidates) {
-      bool ready = false;
-      resolveOrQueueThumb(candidate, ready, false);
-    }
     m_cardSlots.clear();
     if (m_cardsContainer != nullptr) {
       while (!m_cardsContainer->children().empty()) {

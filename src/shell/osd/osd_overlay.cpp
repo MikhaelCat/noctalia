@@ -12,6 +12,7 @@
 #include "render/core/renderer.h"
 #include "render/render_context.h"
 #include "render/scene/node.h"
+#include "shell/panel/panel_surface_style.h"
 #include "shell/surface/edge_inset.h"
 #include "ui/builders.h"
 #include "ui/palette.h"
@@ -84,6 +85,13 @@ namespace {
     return true;
   }
 
+  bool isOsdGlass(const ConfigService* config) noexcept {
+    if (!shell::panel_surface::isGlassMode(config)) {
+      return false;
+    }
+    return config == nullptr ? glassSettings().osd : config->config().shell.glass.osd;
+  }
+
   float osdBackgroundOpacity(const ConfigService* config) {
     if (config == nullptr) {
       return 0.97F;
@@ -94,7 +102,17 @@ namespace {
     );
   }
 
+  ColorSpec osdBackgroundFill(const ConfigService* config) {
+    if (isOsdGlass(config)) {
+      return shell::panel_surface::glassOuterFill();
+    }
+    return colorSpecFromRole(ColorRole::Surface, osdBackgroundOpacity(config));
+  }
+
   ColorSpec osdBorderColor(const ConfigService* config) {
+    if (isOsdGlass(config)) {
+      return shell::panel_surface::specularRimColor(glassSettings().panelBorderOpacity);
+    }
     if (config == nullptr) {
       return colorSpecFromRole(ColorRole::OutlineVariant);
     }
@@ -102,6 +120,10 @@ namespace {
   }
 
   float osdBorderWidth(const ConfigService* config, float scale) {
+    if (isOsdGlass(config)) {
+      const auto& gs = glassSettings();
+      return gs.panelBorderOpacity > 0.0F ? std::clamp(gs.panelBorderWidth, 0.0F, 4.0F) * scale : 0.0F;
+    }
     if (config == nullptr) {
       return Style::borderWidth * scale;
     }
@@ -173,8 +195,11 @@ namespace {
 
   float innerGap(float s) { return (Style::spaceSm + Style::spaceXs * 0.5F) * s; }
 
-  float osdCardRadius(float cw, float ch, float layoutScale) {
+  float osdCardRadius(float cw, float ch, float layoutScale, const ConfigService* config = nullptr) {
     const float maxR = std::min(cw, ch) * 0.5F;
+    if (isOsdGlass(config)) {
+      return std::min(maxR, shell::panel_surface::cornerRadius(config, layoutScale));
+    }
     return std::min(maxR, Style::scaledRadiusXl(layoutScale));
   }
 
@@ -742,19 +767,24 @@ void OsdOverlay::buildScene(Instance& inst, std::uint32_t width, std::uint32_t h
 
   const float cardX = cardBaseX(w, cw);
   const float cardY = cardBaseYForPosition(m_lastPosition, h, ch);
-  const float backgroundOpacity = osdBackgroundOpacity(m_config);
+  const ColorSpec backgroundFill = osdBackgroundFill(m_config);
   const ColorSpec borderColor = osdBorderColor(m_config);
   const float border = osdBorderWidth(m_config, s);
+  const float cardRadius = osdCardRadius(cw, ch, s, m_config);
 
   inst.sceneRoot->addChild(
       ui::box({
           .out = &inst.background,
           .width = cw,
           .height = ch,
-          .configure = [cardX, cardY, cw, ch, s, border, borderColor, backgroundOpacity](Box& box) {
-            box.setFill(colorSpecFromRole(ColorRole::Surface, backgroundOpacity));
-            box.setBorder(borderColor, border);
-            box.setRadius(osdCardRadius(cw, ch, s));
+          .configure = [cardX, cardY, cardRadius, border, borderColor, backgroundFill](Box& box) {
+            box.setFill(backgroundFill);
+            if (border > 0.0F) {
+              box.setBorder(borderColor, border);
+            } else {
+              box.clearBorder();
+            }
+            box.setRadius(cardRadius);
             box.setPosition(cardX, cardY);
             box.setZIndex(0);
           },
@@ -849,8 +879,13 @@ void OsdOverlay::updateInstanceContent(Instance& inst) {
   // Card frame size is animated during reveal; measure layout against intrinsic size.
   const float cw = cardWidth(s, m_lastOrientation);
   const float ch = cardHeight(s, m_lastOrientation, m_lastShowProgress);
-  inst.background->setFill(colorSpecFromRole(ColorRole::Surface, osdBackgroundOpacity(m_config)));
-  inst.background->setBorder(osdBorderColor(m_config), osdBorderWidth(m_config, s));
+  inst.background->setFill(osdBackgroundFill(m_config));
+  if (const float bw = osdBorderWidth(m_config, s); bw > 0.0F) {
+    inst.background->setBorder(osdBorderColor(m_config), bw);
+  } else {
+    inst.background->clearBorder();
+  }
+  inst.background->setRadius(osdCardRadius(cw, ch, s, m_config));
 
   const ColorRole accentRole = m_content.overLimit ? ColorRole::Error
       : m_content.inactive                         ? ColorRole::OnSurfaceVariant

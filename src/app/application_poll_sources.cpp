@@ -14,6 +14,7 @@
 
 std::vector<PollSource*> Application::currentPollSources() {
   std::vector<PollSource*> sources;
+  sources.reserve(40);
   if (m_busPollSource != nullptr) {
     sources.push_back(m_busPollSource.get());
   }

@@ -246,16 +246,23 @@ void DesktopWidget::applyBackground() {
     m_bgBox->setPosition(0.0F, 0.0F);
     m_bgBox->setSize(boxW, boxH);
     const auto& gs = glassSettings();
-    ColorSpec glassFill = m_bgColor;
-    if (gs.glassModeActive) {
-      const float glassCap = std::clamp(std::max(gs.panelCardOpacity, glassTintOpacity() * 0.85F), 0.18F, 0.45F);
-      glassFill.alpha = std::min(glassFill.alpha, glassCap);
+    if (shell::panel_surface::isGlassMode()) {
+      const float alpha = m_bgColor.alpha <= 0.01F ? 0.0F : shell::panel_surface::glassOuterOpacity(gs.tint);
+      m_bgBox->setFill(shell::panel_surface::glassOuterFillWithAlpha(alpha));
+      const float borderWidth = std::clamp(gs.panelBorderWidth, 0.0F, 4.0F) * m_baseScale;
+      if (alpha > 0.01F && borderWidth > 0.0F && gs.panelBorderOpacity > 0.0F) {
+        m_bgBox->setBorder(shell::panel_surface::specularRimColor(gs.panelBorderOpacity), borderWidth);
+      } else {
+        m_bgBox->clearBorder();
+      }
+      m_bgBox->setRadius(std::round(shell::panel_surface::cornerRadius(nullptr, m_baseScale)));
+    } else {
+      m_bgBox->setFill(m_bgColor);
+      const float borderAlpha = std::max(gs.panelBorderOpacity, 0.14F);
+      const float borderWidth = std::max(1.0F, std::round(std::clamp(gs.panelBorderWidth, 1.0F, 2.0F) * m_baseScale));
+      m_bgBox->setBorder(shell::panel_surface::specularRimColor(borderAlpha), borderWidth);
+      m_bgBox->setRadius(std::round(m_bgRadius * m_baseScale));
     }
-    const float borderAlpha = std::max(gs.panelBorderOpacity, 0.14F);
-    const float borderWidth = std::max(1.0F, std::round(std::clamp(gs.panelBorderWidth, 1.0F, 2.0F) * m_baseScale));
-    m_bgBox->setFill(glassFill);
-    m_bgBox->setBorder(shell::panel_surface::specularRimColor(borderAlpha), borderWidth);
-    m_bgBox->setRadius(std::round(m_bgRadius * m_baseScale));
   }
 
   Node* outerRoot = m_outerRoot ? m_outerRoot.get() : m_outerRootPtr;

@@ -783,7 +783,12 @@ struct BrightnessService::Impl {
         activeConfig(std::move(config)), locationConfig(std::move(location)), retryDelays(ddcRetryDelays),
         timing(scheduleTiming), clock(clockFn ? std::move(clockFn) : [] { return std::chrono::system_clock::now(); }) {
     setupPollFds();
-    workerThread = std::thread([this] { workerLoop(); });
+  }
+
+  void ensureWorkerStarted() {
+    if (!workerStop && !workerThread.joinable()) {
+      workerThread = std::thread([this] { workerLoop(); });
+    }
   }
 
   ~Impl() {
@@ -1183,6 +1188,7 @@ struct BrightnessService::Impl {
     }
     std::scoped_lock lock(workerMutex);
     pendingDetect = std::move(job);
+    ensureWorkerStarted();
     workerCv.notify_all();
   }
 
@@ -1551,6 +1557,7 @@ struct BrightnessService::Impl {
     std::scoped_lock lock(workerMutex);
     pendingWrites[display.pub.id] = job;
     pendingRefreshes.erase(display.pub.id);
+    ensureWorkerStarted();
     workerCv.notify_all();
   }
 
@@ -1558,6 +1565,7 @@ struct BrightnessService::Impl {
     const auto now = std::chrono::steady_clock::now();
     std::scoped_lock lock(workerMutex);
 
+    bool queuedAny = false;
     for (const auto& display : internals) {
       if (display.backend != RuntimeBackend::Ddcutil) {
         continue;
@@ -1576,9 +1584,13 @@ struct BrightnessService::Impl {
           .bus = display.ddcBus,
           .targetRaw = -1,
       };
+      queuedAny = true;
     }
 
-    workerCv.notify_all();
+    if (queuedAny) {
+      ensureWorkerStarted();
+      workerCv.notify_all();
+    }
   }
 
   void workerLoop() {

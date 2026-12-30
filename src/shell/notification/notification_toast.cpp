@@ -18,6 +18,7 @@
 #include "render/render_target.h"
 #include "render/scene/input_area.h"
 #include "shell/app_icon_colorization_settings.h"
+#include "shell/panel/panel_surface_style.h"
 #include "shell/surface/edge_inset.h"
 #include "shell/wayland/layer_surface.h"
 #include "ui/builders.h"
@@ -127,9 +128,19 @@ namespace {
     return std::max(0.1F, accessibility.uiScale * notification.scale);
   }
 
+  bool isToastGlass(const ConfigService* config) noexcept {
+    if (!shell::panel_surface::isGlassMode(config)) {
+      return false;
+    }
+    return config == nullptr ? glassSettings().notifications : config->config().shell.glass.notifications;
+  }
+
   ColorSpec toastBorderColor(const ConfigService* config, Urgency urgency) {
     if (urgency == Urgency::Critical) {
       return colorSpecFromRole(ColorRole::Error);
+    }
+    if (isToastGlass(config)) {
+      return shell::panel_surface::specularRimColor(glassSettings().panelBorderOpacity);
     }
     if (config == nullptr) {
       return colorSpecFromRole(ColorRole::OutlineVariant);
@@ -138,6 +149,14 @@ namespace {
   }
 
   float toastBorderWidth(const ConfigService* config, Urgency urgency, float scale) {
+    if (isToastGlass(config)) {
+      const auto& gs = glassSettings();
+      const float width = std::clamp(gs.panelBorderWidth, 0.0F, 4.0F);
+      if (urgency == Urgency::Critical) {
+        return std::max(Style::emphasizedBorderWidth, width) * scale;
+      }
+      return gs.panelBorderOpacity > 0.0F ? width * scale : 0.0F;
+    }
     if (config == nullptr) {
       return (urgency == Urgency::Critical ? Style::emphasizedBorderWidth : Style::borderWidth) * scale;
     }
@@ -2988,14 +3007,24 @@ InputArea* NotificationToast::buildCard(
   viewport->setSize(cardW, cardHeight);
   viewport->setClipChildren(true);
 
+  const bool glassToast = isToastGlass(m_config);
   cardRoot->addChild(
       ui::box({
           .width = cardW,
           .height = cardHeight,
-          .configure = [scale, bgAlpha, borderWidth, borderColor](Box& box) {
+          .configure = [this, scale, bgAlpha, borderWidth, borderColor, glassToast](Box& box) {
             box.setCardStyle(scale);
-            box.setFill(colorSpecFromRole(ColorRole::Surface, bgAlpha));
-            box.setBorder(borderColor, borderWidth);
+            if (glassToast) {
+              box.setFill(shell::panel_surface::glassOuterFill());
+              box.setRadius(shell::panel_surface::cornerRadius(m_config, scale));
+            } else {
+              box.setFill(colorSpecFromRole(ColorRole::Surface, bgAlpha));
+            }
+            if (borderWidth > 0.0F) {
+              box.setBorder(borderColor, borderWidth);
+            } else {
+              box.clearBorder();
+            }
           },
       })
   );

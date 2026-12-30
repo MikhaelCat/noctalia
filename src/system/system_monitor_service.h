@@ -58,6 +58,12 @@ struct DiskStats {
   std::uint64_t availableBytes{0};
 };
 
+struct NetHistorySample {
+  std::chrono::steady_clock::time_point sampledAt;
+  double rxBytesPerSec{0.0};
+  double txBytesPerSec{0.0};
+};
+
 class SystemMonitorService {
 public:
   explicit SystemMonitorService(const SystemConfig::MonitorConfig& config = {});
@@ -75,7 +81,9 @@ public:
   void applyConfig(const SystemConfig::MonitorConfig& config);
   void setEnabled(bool enabled);
   SystemStats latest() const;
+  std::chrono::steady_clock::time_point latestSampledAt() const;
   std::vector<SystemStats> history(int windowSize = kHistorySize) const;
+  std::vector<NetHistorySample> netHistory(int windowSize = kHistorySize) const;
   std::chrono::steady_clock::duration historySampleInterval() const noexcept;
   double netRxBytesPerSec(std::string_view interfaceName = {}) const;
   double netTxBytesPerSec(std::string_view interfaceName = {}) const;
@@ -101,6 +109,7 @@ public:
 
 private:
   friend class SystemMonitorServiceTestAccess;
+  void retainGpuRef(std::atomic<int>& refs);
   void releaseGpuRef(std::atomic<int>& refs);
 
   struct NvidiaNvmlReader;

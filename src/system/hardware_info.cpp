@@ -23,6 +23,8 @@
 
 namespace {
 
+  std::string_view trimView(std::string_view s) { return StringUtils::trimRightView(StringUtils::trimLeftView(s)); }
+
   std::string readCpuModel() {
     std::ifstream file{"/proc/cpuinfo"};
     if (!file.is_open()) {
@@ -103,12 +105,13 @@ namespace {
         continue;
       }
 
-      const auto fileDevice = StringUtils::trim(line.substr(0, firstComma));
-      const auto fileRevision = StringUtils::trim(line.substr(firstComma + 1, secondComma - firstComma - 1));
+      const std::string_view lineView(line);
+      const auto fileDevice = trimView(lineView.substr(0, firstComma));
+      const auto fileRevision = trimView(lineView.substr(firstComma + 1, secondComma - firstComma - 1));
 
       if (StringUtils::equalsInsensitive(fileDevice, deviceId)
           && StringUtils::equalsInsensitive(fileRevision, revisionId)) {
-        return StringUtils::trim(line.substr(secondComma + 1));
+        return StringUtils::trim(lineView.substr(secondComma + 1));
       }
     }
 
@@ -129,6 +132,8 @@ namespace {
     bool inDevice = false;
     std::string vendorName;
     std::string deviceName;
+    const std::string subKey =
+        (!subVendorId.empty() && !subDeviceId.empty()) ? std::format("{} {}", subVendorId, subDeviceId) : std::string{};
 
     while (std::getline(file, line)) {
       if (line.empty() || line[0] == '#') {
@@ -142,7 +147,7 @@ namespace {
         if (line.starts_with(vendorId)) {
           const auto nameStart = line.find("  ");
           if (nameStart != std::string::npos) {
-            vendorName = StringUtils::trim(line.substr(nameStart));
+            vendorName = StringUtils::trim(std::string_view(line).substr(nameStart));
             inVendor = true;
           }
         }
@@ -155,12 +160,11 @@ namespace {
 
       // Subsystem line (two tabs)
       if (line.size() >= 2 && line[0] == '\t' && line[1] == '\t') {
-        if (inDevice && !subVendorId.empty() && !subDeviceId.empty()) {
-          auto stripped = StringUtils::trim(line);
-          const std::string subKey = std::format("{} {}", subVendorId, subDeviceId);
+        if (inDevice && !subKey.empty()) {
+          const std::string_view stripped = trimView(line);
           if (stripped.starts_with(subKey)) {
             const auto nameStart = stripped.find("  ");
-            if (nameStart != std::string::npos) {
+            if (nameStart != std::string_view::npos) {
               auto subName = StringUtils::trim(stripped.substr(nameStart));
               if (!subName.empty()) {
                 return formatGpuName(vendorName, subName);
@@ -175,10 +179,10 @@ namespace {
       if (inDevice) {
         break;
       }
-      auto stripped = StringUtils::trim(line);
+      const std::string_view stripped = trimView(line);
       if (stripped.starts_with(deviceId)) {
         const auto nameStart = stripped.find("  ");
-        if (nameStart != std::string::npos) {
+        if (nameStart != std::string_view::npos) {
           deviceName = StringUtils::trim(stripped.substr(nameStart));
           inDevice = true;
         }
@@ -451,7 +455,12 @@ std::string diskUsageLabel(const std::string& mountPoint) {
   return std::format("{} ({:.0F}%)", FormatUnits::formatDecimalBytesUsage(used, total), percent);
 }
 
-std::string compositorLabel() { return detectCompositor(); }
+std::string compositorLabel() {
+  static std::once_flag flag;
+  static std::string cached;
+  std::call_once(flag, [&] { cached = detectCompositor(); });
+  return cached;
+}
 
 std::optional<std::string> compositorVersionLine(std::function<void()> onResolved) {
   enum class State : std::uint8_t { Idle, Pending, Resolved };

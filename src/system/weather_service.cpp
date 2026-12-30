@@ -14,6 +14,7 @@
 #include <ctime>
 #include <format>
 #include <fstream>
+#include <limits>
 #include <nlohmann/json.hpp>
 #include <stdexcept>
 #include <string_view>
@@ -308,18 +309,22 @@ int WeatherService::pollTimeoutMs() const {
   if (!m_activeConfig.enabled || m_requestKind != RequestKind::None) {
     return -1;
   }
+  if (!m_hasLocation) {
+    if (m_snapshot.valid || !m_error.empty()) {
+      return 0;
+    }
+    return -1;
+  }
   if (m_refreshQueued) {
     return 0;
-  }
-  if (!m_hasLocation) {
-    return -1;
   }
 
   const auto now = Clock::now();
   if (m_nextRefreshAt <= now) {
     return 0;
   }
-  return static_cast<int>(std::chrono::ceil<std::chrono::milliseconds>(m_nextRefreshAt - now).count());
+  const auto remainingMs = std::chrono::ceil<std::chrono::milliseconds>(m_nextRefreshAt - now).count();
+  return static_cast<int>(std::min<std::int64_t>(remainingMs, std::numeric_limits<int>::max()));
 }
 
 void WeatherService::tick() {
@@ -754,6 +759,7 @@ void WeatherService::loadCache() {
     }
     if (const auto it = snapshot.find("forecast_hours"); it != snapshot.end() && it->is_array()) {
       m_snapshot.forecastHours.clear();
+      m_snapshot.forecastHours.reserve(it->size());
       for (const auto& item : *it) {
         if (!item.is_object()) {
           continue;
@@ -773,6 +779,7 @@ void WeatherService::loadCache() {
     }
     if (const auto it = snapshot.find("forecast_days"); it != snapshot.end() && it->is_array()) {
       m_snapshot.forecastDays.clear();
+      m_snapshot.forecastDays.reserve(it->size());
       for (const auto& item : *it) {
         if (!item.is_object()) {
           continue;

@@ -97,7 +97,7 @@ public:
   bool deferExternalRefresh() const override;
   bool deferPointerRelayout() const override;
   float preferredWidth() const override;
-  float preferredHeight() const override { return scaled(520.0F); }
+  float preferredHeight() const override { return scaled(660.0F); }
   PanelPlacement panelPlacement() const noexcept override;
   bool showsSidebar() const noexcept { return m_showSidebar; }
 
@@ -186,6 +186,7 @@ private:
   InputArea* m_contentDismissArea = nullptr;
   Flex* m_contentHeader = nullptr;
   Flex* m_contentHeaderActions = nullptr;
+  Button* m_backButton = nullptr;
   Label* m_contentTitle = nullptr;
   Button* m_closeButton = nullptr;
   Flex* m_tabBodies = nullptr;
