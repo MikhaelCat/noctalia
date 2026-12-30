@@ -2323,7 +2323,7 @@ void SettingsWindow::buildScene(std::uint32_t width, std::uint32_t height) {
         box.setRadius(0.0F);
         box.setBorder(clearColor(), 0);
         box.setPosition(0.0F, 0.0F);
-        box.setFill(colorSpecFromRole(ColorRole::Surface, bgOpacity));
+        box.setFill(glassSettingsWin ? shell::panel_surface::settingsWindowGlassFill() : colorSpecFromRole(ColorRole::Surface, bgOpacity));
         box.setSkipGlass(!glassSettingsWin);
       },
   });

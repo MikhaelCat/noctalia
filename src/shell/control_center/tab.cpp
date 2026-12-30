@@ -20,6 +20,10 @@ namespace control_center {
     card.setAlign(FlexAlign::Stretch);
     card.setGap(Style::spaceSm * scale);
     card.setPadding(Style::spaceMd * scale);
+    if (shell::panel_surface::isGlassMode()) {
+      // Crisp 1px specular rim on smoked glass cards.
+      card.setBorder(shell::panel_surface::cardBorderColor(), std::max(1.0F, shell::panel_surface::cardBorderWidth(nullptr, scale)));
+    }
   }
 
   Label* addTitle(Flex& parent, const std::string& text, float scale) {

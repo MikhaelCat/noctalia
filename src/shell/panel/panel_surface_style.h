@@ -102,7 +102,7 @@ namespace shell::panel_surface {
       const float alpha = std::clamp(clamped * 0.55F, 0.0F, 0.55F);
       return fixedColorSpec(Color{1.0F, 1.0F, 1.0F, alpha});
     }
-    const float alpha = std::clamp(clamped * 0.32F, 0.0F, 0.36F);
+    const float alpha = std::clamp(clamped * 0.20F, 0.0F, 0.24F);
     return fixedColorSpec(Color{1.0F, 1.0F, 1.0F, alpha});
   }
 
@@ -113,7 +113,7 @@ namespace shell::panel_surface {
       const float alpha = std::clamp(clamped * 0.40F, 0.0F, 0.42F);
       return fixedColorSpec(Color{1.0F, 1.0F, 1.0F, alpha});
     }
-    const float alpha = std::clamp(clamped * 0.24F, 0.0F, 0.28F);
+    const float alpha = std::clamp(clamped * 0.12F, 0.0F, 0.16F);
     return fixedColorSpec(Color{1.0F, 1.0F, 1.0F, alpha});
   }
 
@@ -126,6 +126,16 @@ namespace shell::panel_surface {
     }
     const float alpha = std::clamp(clamped * 0.45F + 0.05F, 0.09F, 0.42F);
     return fixedColorSpec(Color{1.0F, 1.0F, 1.0F, alpha});
+  }
+
+  // Settings window backing: dark smoked charcoal in dark themes so light text stays readable
+  // over bright wallpapers; themed Surface role in light glass themes.
+  inline ColorSpec settingsWindowGlassFill() noexcept {
+    const float tint = std::clamp(glassSettings().tint, 0.0F, 1.0F);
+    if (isLightGlassTheme()) {
+      return colorSpecFromRole(ColorRole::Surface, std::clamp(tint + 0.25F, 0.60F, 0.88F));
+    }
+    return fixedColorSpec(Color{10.0F / 255.0F, 12.0F / 255.0F, 18.0F / 255.0F, std::clamp(tint + 0.25F, 0.60F, 0.88F)});
   }
 
   inline ColorSpec cardFillColor(const ConfigService* configService, float fillOpacity) noexcept {

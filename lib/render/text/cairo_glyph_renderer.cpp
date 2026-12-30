@@ -258,6 +258,11 @@ CairoGlyphRenderer::lookupOrRasterize(float contentScale, char32_t codepoint, fl
   // u_tint, so the cache is color-independent. cairo draws coverage by setting
   // an opaque source on the A8 surface (rgb is ignored for A8).
   cairo_surface_t* surface = cairo_image_surface_create(CAIRO_FORMAT_A8, pxWidth, pxHeight);
+  if (cairo_surface_status(surface) != CAIRO_STATUS_SUCCESS) {
+    cairo_surface_destroy(surface);
+    cairo_scaled_font_destroy(scaledFont);
+    return nullptr;
+  }
   cairo_t* cr = cairo_create(surface);
   cairo_set_operator(cr, CAIRO_OPERATOR_CLEAR);
   cairo_paint(cr);

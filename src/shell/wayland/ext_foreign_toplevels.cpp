@@ -9,6 +9,7 @@
 #include <cctype>
 #include <limits>
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 namespace {
@@ -482,6 +483,11 @@ void WaylandExtForeignToplevels::onIconPixels(
   }
 
   const std::size_t mapSize = static_cast<std::size_t>(stride) * static_cast<std::size_t>(height);
+  // A compositor-supplied file shorter than the advertised geometry would SIGBUS on read; refuse it.
+  struct stat fileStat{};
+  if (::fstat(fd, &fileStat) != 0 || fileStat.st_size < 0 || static_cast<std::uint64_t>(fileStat.st_size) < mapSize) {
+    return;
+  }
   void* mapped = ::mmap(nullptr, mapSize, PROT_READ, MAP_SHARED, fd, 0);
   if (mapped == MAP_FAILED) {
     return;

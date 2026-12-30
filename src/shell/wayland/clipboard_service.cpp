@@ -22,6 +22,8 @@
 #include <sodium.h>
 #include <stdexcept>
 #include <string_view>
+#include <csignal>
+#include <pthread.h>
 #include <unistd.h>
 #include <unordered_set>
 
@@ -192,6 +194,35 @@ namespace {
       fd = -1;
     }
   }
+
+  // A paste client that closes its read end mid-transfer makes write() raise SIGPIPE, whose default action kills
+  // the whole shell. Block it on this thread for the duration of the write and swallow any pending instance.
+  class SigpipeBlocker {
+  public:
+    SigpipeBlocker() {
+      sigemptyset(&m_pipeSet);
+      sigaddset(&m_pipeSet, SIGPIPE);
+      m_blocked = pthread_sigmask(SIG_BLOCK, &m_pipeSet, &m_oldSet) == 0;
+    }
+    ~SigpipeBlocker() {
+      if (!m_blocked) {
+        return;
+      }
+      if (sigismember(&m_oldSet, SIGPIPE) != 1) {
+        const timespec zero{};
+        while (sigtimedwait(&m_pipeSet, nullptr, &zero) == SIGPIPE) {
+        }
+      }
+      pthread_sigmask(SIG_SETMASK, &m_oldSet, nullptr);
+    }
+    SigpipeBlocker(const SigpipeBlocker&) = delete;
+    SigpipeBlocker& operator=(const SigpipeBlocker&) = delete;
+
+  private:
+    sigset_t m_pipeSet{};
+    sigset_t m_oldSet{};
+    bool m_blocked = false;
+  };
 
   void* bindExtManager(wl_registry* registry, std::uint32_t name, std::uint32_t version) {
     const auto bindVersion = std::min(version, 1U);
@@ -2175,6 +2206,7 @@ void ClipboardService::drainOutgoingWrite(std::size_t index) {
   }
 
   const auto& data = *writeState.data;
+  const SigpipeBlocker sigpipeBlocker;
   while (writeState.offset < data.size()) {
     const auto* bytes = reinterpret_cast<const char*>(data.data() + writeState.offset);
     const std::size_t remaining = data.size() - writeState.offset;

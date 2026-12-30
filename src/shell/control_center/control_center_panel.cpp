@@ -197,7 +197,7 @@ void ControlCenterPanel::create() {
               .paddingV = Style::spaceXs * scale,
               .paddingH = (m_compact ? Style::spaceXs : Style::spaceSm) * scale,
               .gap = Style::spaceSm * scale,
-              .styleRadius = Style::radiusLg,
+              .styleRadius = Style::radiusXl,
               .styleRadiusScale = scale,
               .onClick = onClick,
               .configure = [this, scale](Button& button) {

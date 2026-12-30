@@ -18,6 +18,7 @@
 #include "net/url_open.h"
 #include "render/core/async_texture_cache.h"
 #include "render/core/glass_settings.h"
+#include "shell/panel/panel_surface_style.h"
 #include "render/render_context.h"
 #include "render/text/font_weight_catalog.h"
 #include "scripting/plugin_registry.h"
@@ -240,7 +241,9 @@ void SettingsWindow::initialize(
       const float bgOpacity = glassSettingsWin
           ? std::clamp(glassTintOpacity() + 0.12F, 0.22F, 0.62F)
           : (translucent ? 0.8F : 1.0F);
-      m_panelBackground->setFill(colorSpecFromRole(ColorRole::Surface, bgOpacity));
+      m_panelBackground->setFill(
+          glassSettingsWin ? shell::panel_surface::settingsWindowGlassFill() : colorSpecFromRole(ColorRole::Surface, bgOpacity)
+      );
       m_panelBackground->setSkipGlass(!glassSettingsWin);
     }
     requestRedraw();
