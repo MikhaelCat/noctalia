@@ -32,6 +32,8 @@
 #include "shell/clipboard/clipboard_panel.h"
 #include "shell/clipboard/clipboard_paste.h"
 #include "shell/control_center/control_center_panel.h"
+#include "shell/control_center/tabs/calendar_tab.h"
+#include "shell/control_center/tabs/weather_tab.h"
 #include "shell/dialog_popup_settings.h"
 #include "shell/dialogs/color_picker_dialog.h"
 #include "shell/dialogs/file_dialog.h"
@@ -39,6 +41,7 @@
 #include "shell/greeter/greeter_appearance_sync.h"
 #include "shell/launcher/launcher_panel.h"
 #include "shell/panel/plugin_panel.h"
+#include "shell/panel/tab_host_panel.h"
 #include "shell/performance/performance_panel.h"
 #include "shell/polkit/polkit_panel.h"
 #include "shell/session/session_ipc.h"
@@ -643,6 +646,16 @@ void Application::initPanelManagerAndPanels() {
   syncClipboardService();
   m_panelManager.registerPanel("session", std::make_unique<SessionPanel>(&m_configService, m_sessionActionRunner));
   m_panelManager.registerPanel("performance", std::make_unique<PerformancePanel>(m_systemMonitor.get()));
+  m_panelManager.registerPanel(
+      "calendar",
+      std::make_unique<TabHostPanel>(
+          std::make_unique<CalendarTab>(&m_configService, &m_calendarService, &m_compositorPlatform), 420.0F, 480.0F
+      )
+  );
+  m_panelManager.registerPanel(
+      "weather",
+      std::make_unique<TabHostPanel>(std::make_unique<WeatherTab>(&m_weatherService, &m_configService), 440.0F, 420.0F)
+  );
   m_panelManager.registerPanel("test", std::make_unique<TestPanel>());
   auto controlCenterPanel = std::make_unique<ControlCenterPanel>(ControlCenterServices{
       .notifications = &m_notificationManager,

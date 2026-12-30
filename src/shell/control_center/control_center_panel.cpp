@@ -53,6 +53,8 @@ bool ControlCenterPanel::isSidebarHiddenTab(TabId tab) noexcept {
   case TabId::Power:
   case TabId::Media:
   case TabId::Audio:
+  case TabId::Calendar:
+  case TabId::Weather:
     return true;
   default:
     return false;

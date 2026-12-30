@@ -23,6 +23,7 @@ namespace panel_catalog {
     // panels ship no manifest to read a name/glyph from, so this is the only source
     // of truth for them; keep it in sync if a core panel id is added or renamed.
     constexpr std::array kBuiltinPanels = {
+        BuiltinPanelMeta{"calendar", "control-center.tabs.calendar", "calendar"},
         BuiltinPanelMeta{"clipboard", "launcher.providers.panel.builtin.clipboard", "clipboard"},
         BuiltinPanelMeta{"control-center", "launcher.providers.panel.builtin.control-center", "adjustments"},
         BuiltinPanelMeta{"launcher", "launcher.providers.panel.builtin.launcher", "search"},
@@ -32,6 +33,7 @@ namespace panel_catalog {
         BuiltinPanelMeta{"setup-wizard", "launcher.providers.panel.builtin.setup-wizard", "wand"},
         BuiltinPanelMeta{"test", "launcher.providers.panel.builtin.test", "bug"},
         BuiltinPanelMeta{"tray-drawer", "launcher.providers.panel.builtin.tray-drawer", "apps"},
+        BuiltinPanelMeta{"weather", "control-center.tabs.weather", "cloud"},
         BuiltinPanelMeta{"wallpaper", "launcher.providers.panel.builtin.wallpaper", "wallpaper-selector"},
     };
 
