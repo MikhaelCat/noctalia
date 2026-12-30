@@ -934,12 +934,8 @@ bool ControlCenterPanel::isDirectSectionOpenContext(std::string_view context) co
   return std::ranges::any_of(kTabs, [&](const auto& tab) { return tab.id != TabId::Home && context == tab.key; });
 }
 
-ControlCenterSidebarMode ControlCenterPanel::sidebarModeForOpen(std::string_view context) const {
-  if (m_config == nullptr) {
-    return ControlCenterSidebarMode::Compact;
-  }
-  const auto& cc = m_config->config().controlCenter;
-  return isDirectSectionOpenContext(context) ? cc.sidebarSectionMode : cc.sidebarMode;
+ControlCenterSidebarMode ControlCenterPanel::sidebarModeForOpen(std::string_view /*context*/) const {
+  return ControlCenterSidebarMode::None;
 }
 
 ControlCenterPanel::TabId ControlCenterPanel::tabFromContext(std::string_view context) const {

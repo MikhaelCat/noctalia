@@ -244,7 +244,7 @@ namespace {
         }
       }
     }
-    void onRightClick() override { openTab("audio"); }
+    void onRightClick() override { PanelManager::instance().togglePanel("control-center"); }
 
   private:
     PipeWireService* m_svc;
@@ -274,7 +274,7 @@ namespace {
         }
       }
     }
-    void onRightClick() override { openTab("audio"); }
+    void onRightClick() override { PanelManager::instance().togglePanel("control-center"); }
 
   private:
     PipeWireService* m_svc;
@@ -340,8 +340,8 @@ namespace {
     static constexpr std::string_view kIcon = "weather-cloud-sun";
     std::string_view iconOn() const override { return kIcon; }
     std::string_view iconOff() const override { return kIcon; }
-    void onClick() override { openTab("weather"); }
-    void onRightClick() override { openTab("weather"); }
+    void onClick() override { PanelManager::instance().togglePanel("weather"); }
+    void onRightClick() override { PanelManager::instance().togglePanel("weather"); }
 
   private:
     WeatherService* m_svc;
@@ -416,7 +416,7 @@ namespace {
         m_svc->playPauseActive();
       }
     }
-    void onRightClick() override { openTab("media"); }
+    void onRightClick() override { PanelManager::instance().togglePanel("control-center"); }
 
   private:
     MprisService* m_svc;
@@ -429,8 +429,8 @@ namespace {
     static constexpr std::string_view kIcon = "activity";
     std::string_view iconOn() const override { return kIcon; }
     std::string_view iconOff() const override { return kIcon; }
-    void onClick() override { openTab("system"); }
-    void onRightClick() override { openTab("system"); }
+    void onClick() override { PanelManager::instance().togglePanel("performance"); }
+    void onRightClick() override { PanelManager::instance().togglePanel("performance"); }
   };
 
   class ScreenTimeShortcut final : public Shortcut {

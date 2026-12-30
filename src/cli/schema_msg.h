@@ -696,14 +696,14 @@ namespace noctalia::cli {
         false
     };
     inline constexpr Command panelOpen{
-        "panel-open", "Open a panel by id, optionally with context (e.g. launcher /emo, control-center audio)",
+        "panel-open", "Open a panel by id, optionally with context (e.g. launcher /emo, control-center network)",
         {},           {},
         {},           kMsgPanelOpenPositionals,
         {},           false
     };
     inline constexpr Command panelToggle{
         "panel-toggle",
-        "Toggle a panel by id, optionally with context (e.g. launcher /emo, control-center audio)",
+        "Toggle a panel by id, optionally with context (e.g. launcher /emo, control-center network)",
         {},
         {},
         {},

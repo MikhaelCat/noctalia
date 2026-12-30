@@ -649,7 +649,7 @@ void Application::initPanelManagerAndPanels() {
   m_panelManager.registerPanel(
       "calendar",
       std::make_unique<TabHostPanel>(
-          std::make_unique<CalendarTab>(&m_configService, &m_calendarService, &m_compositorPlatform), 420.0F, 480.0F
+          std::make_unique<CalendarTab>(&m_configService, &m_calendarService, &m_compositorPlatform), 340.0F, 360.0F
       )
   );
   m_panelManager.registerPanel(
