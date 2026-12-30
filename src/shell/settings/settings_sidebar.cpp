@@ -21,41 +21,50 @@
 namespace settings {
   namespace {
 
-    constexpr float kSidebarWidth = 236.0F;
-    constexpr float kSidebarPadding = 10.0F;
-    constexpr float kSidebarGap = 4.0F;
-    constexpr float kPrimaryNavGlyphSize = 16.0F;
-    constexpr float kPrimaryNavGap = 10.0F;
-    constexpr float kPrimaryNavPaddingH = 12.0F;
+    constexpr float kSidebarWidth = 208.0F;
+    constexpr float kSidebarPadding = 8.0F;
+    constexpr float kSidebarGap = 2.0F;
+    constexpr float kPrimaryNavGlyphSize = 15.0F;
+    constexpr float kPrimaryNavGap = 9.0F;
+    constexpr float kPrimaryNavPaddingH = 10.0F;
     constexpr float kPrimaryNavPaddingV = 7.0F;
-    constexpr float kPrimaryNavMinHeight = 36.0F;
-    constexpr float kSecondaryNavMinHeight = 32.0F;
-    constexpr float kPrimaryNavFontSize = 13.5F;
-    constexpr float kNavBadgeSize = 26.0F;
-    constexpr float kNavBadgeRadius = 7.0F;
+    constexpr float kPrimaryNavMinHeight = 34.0F;
+    constexpr float kSecondaryNavMinHeight = 30.0F;
+    constexpr float kPrimaryNavFontSize = 13.0F;
+    constexpr float kNavIndicatorWidth = 3.0F;
+    constexpr float kNavIndicatorHeight = 16.0F;
+    constexpr float kSecondaryIndicatorHeight = 12.0F;
+    constexpr float kNavItemRadius = 10.0F;
+    constexpr float kSidebarRailRadius = 16.0F;
 
-    Color rgb8(int r, int g, int b) {
-      return Color{static_cast<float>(r) / 255.0F, static_cast<float>(g) / 255.0F, static_cast<float>(b) / 255.0F, 1.0F};
+    ColorSpec monochromeText(bool active, bool light) {
+      if (light) {
+        return colorSpecFromRole(active ? ColorRole::OnSurface : ColorRole::OnSurfaceVariant);
+      }
+      return active ? fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 1.0F})
+                    : fixedColorSpec(Color{142.0F / 255.0F, 152.0F / 255.0F, 172.0F / 255.0F, 1.0F});
     }
 
-    Color sectionTint(std::string_view id) {
-      if (id == "appearance") return rgb8(99, 102, 241);
-      if (id == "wallpaper") return rgb8(14, 165, 233);
-      if (id == "lock-screen") return rgb8(245, 158, 11);
-      if (id == "panels") return rgb8(20, 184, 166);
-      if (id == "launcher") return rgb8(6, 182, 212);
-      if (id == "control-center") return rgb8(168, 85, 247);
-      if (id == "notifications") return rgb8(244, 85, 82);
-      if (id == "osd") return rgb8(16, 185, 129);
-      if (id == "screenshot") return rgb8(249, 115, 22);
-      if (id == "shell") return rgb8(59, 130, 246);
-      if (id == "system") return rgb8(71, 105, 128);
-      if (id == "services") return rgb8(34, 197, 94);
-      if (id == "location") return rgb8(37, 140, 235);
-      if (id == "calendar") return rgb8(244, 63, 112);
-      if (id == "plugins") return rgb8(139, 92, 246);
-      if (id == "bar") return rgb8(79, 70, 229);
-      return rgb8(100, 116, 139);
+    ColorSpec monochromeHoverText(bool light) {
+      if (light) {
+        return colorSpecFromRole(ColorRole::OnSurface);
+      }
+      return fixedColorSpec(Color{232.0F / 255.0F, 236.0F / 255.0F, 244.0F / 255.0F, 1.0F});
+    }
+
+    void attachNavIndicator(Button& button, bool selected, float scale, float indicatorHeight) {
+      const bool light = shell::panel_surface::isLightGlassTheme();
+      const float width = kNavIndicatorWidth * scale;
+      const float height = indicatorHeight * scale;
+      auto pill = ui::box({
+          .fill = selected
+              ? (light ? colorSpecFromRole(ColorRole::Primary) : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.96F}))
+              : clearColorSpec(),
+          .radius = width * 0.5F,
+          .width = width,
+          .height = height,
+      });
+      button.insertChildAt(0, std::move(pill));
     }
 
     void addNavButton(RovingListNavHost& nav, std::unique_ptr<Button> button, std::function<void()> onClick) {
@@ -93,109 +102,117 @@ namespace settings {
       }
     }
 
-    Button::ButtonPalette makeGlassNavPalette(bool selected, float scale) {
-      const auto& gs = glassSettings();
-      const float baseBorderAlpha = std::clamp(gs.panelBorderOpacity, 0.12F, 0.36F);
+    Button::ButtonPalette makeGlassNavPalette(bool selected, float /*scale*/) {
+      const bool light = shell::panel_surface::isLightGlassTheme();
       if (selected) {
         return Button::ButtonPalette{
-            .borderWidth = 1.0F * scale,
+            .borderWidth = 0.0F,
             .normal =
                 {
-                    .bg = fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.12F}),
-                    .border = shell::panel_surface::specularRimColor(std::min(1.0F, baseBorderAlpha + 0.12F)),
-                    .label = colorSpecFromRole(ColorRole::OnSurface),
+                    .bg = light ? fixedColorSpec(Color{0.14F, 0.17F, 0.24F, 0.08F})
+                                : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.08F}),
+                    .border = clearColorSpec(),
+                    .label = monochromeText(true, light),
                 },
             .hover =
                 {
-                    .bg = fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.15F}),
-                    .border = shell::panel_surface::specularRimColor(std::min(1.0F, baseBorderAlpha + 0.16F)),
-                    .label = colorSpecFromRole(ColorRole::OnSurface),
+                    .bg = light ? fixedColorSpec(Color{0.14F, 0.17F, 0.24F, 0.11F})
+                                : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.11F}),
+                    .border = clearColorSpec(),
+                    .label = monochromeText(true, light),
                 },
             .pressed =
                 {
-                    .bg = colorSpecFromRole(ColorRole::Primary, 0.34F),
-                    .border = shell::panel_surface::specularRimColor(std::min(1.0F, baseBorderAlpha + 0.20F)),
-                    .label = colorSpecFromRole(ColorRole::OnSurface),
+                    .bg = light ? fixedColorSpec(Color{0.14F, 0.17F, 0.24F, 0.15F})
+                                : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.14F}),
+                    .border = clearColorSpec(),
+                    .label = monochromeText(true, light),
                 },
             .disabled =
                 {
-                    .bg = colorSpecFromRole(ColorRole::Primary, 0.10F),
+                    .bg = clearColorSpec(),
                     .border = clearColorSpec(),
-                    .label = scaleAlpha(colorSpecFromRole(ColorRole::OnSurfaceVariant), 0.5F),
+                    .label = scaleAlpha(monochromeText(false, light), 0.5F),
                 },
             .selected = std::nullopt,
         };
       }
       return Button::ButtonPalette{
-          .borderWidth = 1.0F * scale,
+          .borderWidth = 0.0F,
           .normal =
               {
                   .bg = clearColorSpec(),
                   .border = clearColorSpec(),
-                  .label = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+                  .label = monochromeText(false, light),
               },
           .hover =
               {
-                  .bg = fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.07F}),
+                  .bg = light ? fixedColorSpec(Color{0.14F, 0.17F, 0.24F, 0.05F})
+                              : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.045F}),
                   .border = clearColorSpec(),
-                  .label = colorSpecFromRole(ColorRole::OnSurface),
+                  .label = monochromeHoverText(light),
               },
           .pressed =
               {
-                  .bg = shell::panel_surface::glassHoverFill(gs.panelCardOpacity * 0.90F),
-                  .border = shell::panel_surface::specularRimColor(baseBorderAlpha),
-                  .label = colorSpecFromRole(ColorRole::OnSurface),
+                  .bg = light ? fixedColorSpec(Color{0.14F, 0.17F, 0.24F, 0.10F})
+                              : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.09F}),
+                  .border = clearColorSpec(),
+                  .label = monochromeText(true, light),
               },
           .disabled =
               {
                   .bg = clearColorSpec(),
                   .border = clearColorSpec(),
-                  .label = scaleAlpha(colorSpecFromRole(ColorRole::OnSurfaceVariant), 0.5F),
+                  .label = scaleAlpha(monochromeText(false, light), 0.5F),
               },
           .selected = std::nullopt,
       };
     }
 
     Button::ButtonPalette makeGlassActionButtonPalette(float scale) {
+      const bool light = shell::panel_surface::isLightGlassTheme();
       const auto& gs = glassSettings();
-      const float baseBorderAlpha = std::clamp(gs.panelBorderOpacity, 0.12F, 0.36F);
       return Button::ButtonPalette{
           .borderWidth = 1.0F * scale,
           .normal =
               {
-                  .bg = shell::panel_surface::glassSubtleFill(gs.panelCardOpacity),
-                  .border = shell::panel_surface::specularRimColor(baseBorderAlpha),
-                  .label = colorSpecFromRole(ColorRole::OnSurface),
+                  .bg = light ? shell::panel_surface::glassSubtleFill(gs.panelCardOpacity)
+                              : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.06F}),
+                  .border = light ? shell::panel_surface::specularRimColor(0.18F)
+                                  : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.09F}),
+                  .label = monochromeText(true, light),
               },
           .hover =
               {
-                  .bg = shell::panel_surface::glassHoverFill(gs.panelCardOpacity),
-                  .border = shell::panel_surface::specularRimColor(std::min(1.0F, baseBorderAlpha + 0.14F)),
-                  .label = colorSpecFromRole(ColorRole::OnSurface),
+                  .bg = light ? shell::panel_surface::glassHoverFill(gs.panelCardOpacity)
+                              : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.11F}),
+                  .border = light ? shell::panel_surface::specularRimColor(0.28F)
+                                  : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.16F}),
+                  .label = monochromeText(true, light),
               },
           .pressed =
               {
-                  .bg = colorSpecFromRole(ColorRole::Primary, 0.24F),
-                  .border = shell::panel_surface::specularRimColor(std::min(1.0F, baseBorderAlpha + 0.20F)),
-                  .label = colorSpecFromRole(ColorRole::OnSurface),
+                  .bg = light ? fixedColorSpec(Color{0.14F, 0.17F, 0.24F, 0.16F})
+                              : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.16F}),
+                  .border = light ? shell::panel_surface::specularRimColor(0.32F)
+                                  : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.22F}),
+                  .label = monochromeText(true, light),
               },
           .disabled =
               {
                   .bg = clearColorSpec(),
                   .border = clearColorSpec(),
-                  .label = scaleAlpha(colorSpecFromRole(ColorRole::OnSurfaceVariant), 0.5F),
+                  .label = scaleAlpha(monochromeText(false, light), 0.5F),
               },
           .selected = std::nullopt,
       };
     }
 
-    // Primary sidebar nav style: top-level section rows with medium/semibold label typography.
+    // Primary sidebar nav style: monochrome glyphs + sleek vertical active indicator bar.
     std::unique_ptr<Button> makePrimaryNavButton(
         std::string_view glyph, std::string text, float scale, bool selected, bool glassMode,
-        std::function<void()> onClick, std::string_view tintId = {}
+        std::function<void()> onClick
     ) {
-      const bool badge = !tintId.empty();
-      const Color tint = sectionTint(tintId);
       return ui::button({
           .text = std::move(text),
           .glyph = std::string(glyph),
@@ -209,17 +226,17 @@ namespace settings {
           .paddingTop = kPrimaryNavPaddingV * scale,
           .paddingRight = kPrimaryNavPaddingH * scale,
           .paddingBottom = kPrimaryNavPaddingV * scale,
-          .paddingLeft = (badge ? kPrimaryNavPaddingH + (kNavBadgeSize - kPrimaryNavGlyphSize) * 0.5F - 2.0F
-                                : kPrimaryNavPaddingH) * scale,
-          .gap = (badge ? kPrimaryNavGap + (kNavBadgeSize - kPrimaryNavGlyphSize) * 0.5F + 2.0F : kPrimaryNavGap) * scale,
-          .styleRadius = Style::radiusXl,
+          .paddingLeft = (glassMode ? 6.0F : kPrimaryNavPaddingH) * scale,
+          .gap = kPrimaryNavGap * scale,
+          .radius = glassMode ? std::optional<float>{kNavItemRadius * scale} : std::nullopt,
+          .styleRadius = glassMode ? std::nullopt : std::optional<float>{Style::radiusXl},
           .styleRadiusScale = scale,
           .onClick = std::move(onClick),
-          .configure = [selected, badge, tint, scale](Button& button) {
-            setButtonLabelWeight(button, selected ? FontWeight::Bold : FontWeight::Medium);
+          .configure = [selected, glassMode, scale](Button& button) {
+            setButtonLabelWeight(button, selected ? FontWeight::SemiBold : FontWeight::Medium);
             button.setTabStop(false);
-            if (badge) {
-              button.setGlyphBadge(tint, Color{1.0F, 1.0F, 1.0F, 1.0F}, kNavBadgeSize * scale, kNavBadgeRadius * scale);
+            if (glassMode) {
+              attachNavIndicator(button, selected, scale, kNavIndicatorHeight);
             }
           },
       });
@@ -241,16 +258,20 @@ namespace settings {
                                      : std::nullopt,
           .minHeight = kSecondaryNavMinHeight * scale,
           .paddingTop = Style::spaceXs * scale,
-          .paddingRight = Style::spaceMd * scale,
+          .paddingRight = kPrimaryNavPaddingH * scale,
           .paddingBottom = Style::spaceXs * scale,
-          .paddingLeft = (Style::spaceLg + Style::spaceSm) * scale,
+          .paddingLeft = (glassMode ? 18.0F : (Style::spaceLg + Style::spaceSm)) * scale,
           .gap = Style::spaceSm * scale,
-          .styleRadius = Style::radiusXl,
+          .radius = glassMode ? std::optional<float>{kNavItemRadius * scale} : std::nullopt,
+          .styleRadius = glassMode ? std::nullopt : std::optional<float>{Style::radiusXl},
           .styleRadiusScale = scale,
           .onClick = std::move(onClick),
-          .configure = [selected](Button& button) {
+          .configure = [selected, glassMode, scale](Button& button) {
             setButtonLabelWeight(button, selected ? FontWeight::SemiBold : FontWeight::Medium);
             button.setTabStop(false);
+            if (glassMode) {
+              attachNavIndicator(button, selected, scale, kSecondaryIndicatorHeight);
+            }
           },
       });
     }
@@ -312,6 +333,7 @@ namespace settings {
     const bool glassMode =
         cfg.shell.panel.transparencyMode == PanelTransparencyMode::Glass && cfg.shell.glass.settingsWindow;
 
+    const bool lightGlass = shell::panel_surface::isLightGlassTheme();
     auto sidebarScroll = ui::scrollView({
         .state = &ctx.sidebarScrollState,
         .contentScale = scale,
@@ -319,7 +341,8 @@ namespace settings {
         .viewportPaddingH = 0.0F,
         .viewportPaddingV = 0.0F,
         .fill = glassMode
-            ? fixedColorSpec(Color{8.0F / 255.0F, 10.0F / 255.0F, 16.0F / 255.0F, 0.72F})
+            ? (lightGlass ? fixedColorSpec(Color{0.96F, 0.97F, 0.99F, 0.58F})
+                          : fixedColorSpec(Color{8.0F / 255.0F, 10.0F / 255.0F, 15.0F / 255.0F, 0.55F}))
             : (ctx.config.shell.settingsWindowTranslucent ? clearColorSpec() : colorSpecFromRole(ColorRole::Surface)),
         .styleRadius = Style::radiusXl,
         .styleRadiusScale = scale,
@@ -327,14 +350,13 @@ namespace settings {
         .fillHeight = true,
         .width = kSidebarWidth * scale,
         .height = 0.0F,
-        .configure = [glassMode, scale](ScrollView& scrollView) {
+        .configure = [glassMode, lightGlass, scale](ScrollView& scrollView) {
           if (glassMode) {
-            scrollView.setRadius(shell::panel_surface::cardCornerRadius(nullptr, scale));
-            const float rimWidth = shell::panel_surface::cardBorderWidth(nullptr, scale);
-            if (rimWidth > 0.0F && glassSettings().panelBorderOpacity > 0.0F) {
-              scrollView.setBorder(shell::panel_surface::cardBorderColor(), rimWidth);
+            scrollView.setRadius(kSidebarRailRadius * scale);
+            if (lightGlass) {
+              scrollView.setBorder(shell::panel_surface::cardBorderColor(), 1.0F * scale);
             } else {
-              scrollView.clearBorder();
+              scrollView.setBorder(Color{1.0F, 1.0F, 1.0F, 0.07F}, 1.0F * scale);
             }
           } else {
             scrollView.clearBorder();
@@ -371,7 +393,7 @@ namespace settings {
       addNavButton(
           *nav,
           makePrimaryNavButton(
-              sectionGlyph(section), i18n::tr(settingsSectionLabelKey(section)), scale, selected, glassMode, onClick, sectionId
+              sectionGlyph(section), i18n::tr(settingsSectionLabelKey(section)), scale, selected, glassMode, onClick
           ),
           onClick
       );
@@ -399,7 +421,7 @@ namespace settings {
           *nav,
           makePrimaryNavButton(
               sectionGlyph(SettingsSection::Bar), i18n::tr("settings.entities.bar.label", "name", barName), scale,
-              barSelected, glassMode, onBarClick, "bar"
+              barSelected, glassMode, onBarClick
           ),
           onBarClick
       );
@@ -500,17 +522,22 @@ namespace settings {
             .customPalette =
                 glassMode ? std::optional<Button::ButtonPalette>{makeGlassNavPalette(false, scale)} : std::nullopt,
             .minHeight = kPrimaryNavMinHeight * scale,
-            .paddingV = kPrimaryNavPaddingV * scale,
-            .paddingH = kPrimaryNavPaddingH * scale,
+            .paddingTop = kPrimaryNavPaddingV * scale,
+            .paddingRight = kPrimaryNavPaddingH * scale,
+            .paddingBottom = kPrimaryNavPaddingV * scale,
+            .paddingLeft = (glassMode ? 6.0F : kPrimaryNavPaddingH) * scale,
             .gap = kPrimaryNavGap * scale,
-            .styleRadius = Style::radiusXl,
+            .radius = glassMode ? std::optional<float>{kNavItemRadius * scale} : std::nullopt,
+            .styleRadius = glassMode ? std::nullopt : std::optional<float>{Style::radiusXl},
             .styleRadiusScale = scale,
             .onClick = onNewBarClick,
-            .configure =
-                [](Button& button) {
-                  setButtonLabelWeight(button, FontWeight::Medium);
-                  button.setTabStop(false);
-                },
+            .configure = [glassMode, scale](Button& button) {
+              setButtonLabelWeight(button, FontWeight::Medium);
+              button.setTabStop(false);
+              if (glassMode) {
+                attachNavIndicator(button, false, scale, kNavIndicatorHeight);
+              }
+            },
         }),
         onNewBarClick
     );

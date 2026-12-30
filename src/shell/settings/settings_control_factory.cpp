@@ -43,23 +43,32 @@ namespace settings {
     // Fixed-width slot so unit suffixes (%, °C, MB/s, s) left-align into one column across rows,
     // keeping every slider's value box at the same right edge.
     constexpr float kSuffixSlotWidth = 36.0F;
-    constexpr float kSettingsRowMinHeight = 42.0F;
-    constexpr float kSettingsRowPaddingV = 6.0F;
+    constexpr float kSettingsRowMinHeight = 44.0F;
+    constexpr float kSettingsRowPaddingV = 8.0F;
     constexpr float kSliderTrackHeight = 6.0F;
-    constexpr float kGlassControlOpacity = 0.58F;
-    constexpr float kGlassInputOpacity = 0.52F;
+    constexpr float kGlassControlOpacity = 0.56F;
+    constexpr float kGlassInputOpacity = 0.48F;
 
     bool isSettingsGlassMode(const Config& cfg) noexcept {
       return cfg.shell.panel.transparencyMode == PanelTransparencyMode::Glass && cfg.shell.glass.settingsWindow;
+    }
+
+    ColorSpec rowTitleColor(bool glassMode) {
+      if (glassMode && !shell::panel_surface::isLightGlassTheme()) {
+        return fixedColorSpec(Color{242.0F / 255.0F, 244.0F / 255.0F, 248.0F / 255.0F, 1.0F});
+      }
+      return colorSpecFromRole(ColorRole::OnSurface);
     }
 
     void appendRowDividerIfNeeded(Flex& section, float scale, bool glassMode) {
       if (section.children().empty()) {
         return;
       }
+      const bool light = shell::panel_surface::isLightGlassTheme();
       section.addChild(
           ui::separator({
-              .color = glassMode ? shell::panel_surface::specularRimColor(0.09F)
+              .color = glassMode ? (light ? shell::panel_surface::specularRimColor(0.08F)
+                                          : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.05F}))
                                  : colorSpecFromRole(ColorRole::OutlineVariant, 0.45F),
               .thickness = 1.0F * scale,
               .gradientEdges = false,
@@ -69,7 +78,7 @@ namespace settings {
 
     Button::ButtonPalette makeGlassPillButtonPalette(float scale, bool destructive = false, bool ghost = false) {
       const auto& gs = glassSettings();
-      const float rimAlpha = std::clamp(gs.panelBorderOpacity, 0.12F, 0.34F);
+      const bool light = shell::panel_surface::isLightGlassTheme();
       if (destructive) {
         return Button::ButtonPalette{
             .borderWidth = 1.0F * scale,
@@ -101,24 +110,39 @@ namespace settings {
         };
       }
       return Button::ButtonPalette{
-          .borderWidth = 1.0F * scale,
+          .borderWidth = ghost ? 0.0F : 1.0F * scale,
           .normal =
               {
-                  .bg = ghost ? clearColorSpec() : shell::panel_surface::glassSubtleFill(gs.panelCardOpacity),
-                  .border = ghost ? clearColorSpec() : shell::panel_surface::specularRimColor(rimAlpha),
-                  .label = colorSpecFromRole(ghost ? ColorRole::OnSurfaceVariant : ColorRole::OnSurface),
+                  .bg = ghost ? clearColorSpec()
+                              : (light ? shell::panel_surface::glassSubtleFill(gs.panelCardOpacity)
+                                       : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.06F})),
+                  .border = ghost ? clearColorSpec()
+                                  : (light ? shell::panel_surface::specularRimColor(0.18F)
+                                           : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.09F})),
+                  .label = light
+                      ? colorSpecFromRole(ghost ? ColorRole::OnSurfaceVariant : ColorRole::OnSurface)
+                      : (ghost ? fixedColorSpec(Color{139.0F / 255.0F, 149.0F / 255.0F, 168.0F / 255.0F, 1.0F})
+                               : fixedColorSpec(Color{242.0F / 255.0F, 244.0F / 255.0F, 248.0F / 255.0F, 1.0F})),
               },
           .hover =
               {
-                  .bg = shell::panel_surface::glassHoverFill(gs.panelCardOpacity),
-                  .border = shell::panel_surface::specularRimColor(std::min(1.0F, rimAlpha + 0.14F)),
-                  .label = colorSpecFromRole(ColorRole::OnSurface),
+                  .bg = light ? shell::panel_surface::glassHoverFill(gs.panelCardOpacity)
+                              : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.11F}),
+                  .border = ghost ? clearColorSpec()
+                                  : (light ? shell::panel_surface::specularRimColor(0.28F)
+                                           : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.16F})),
+                  .label = light ? colorSpecFromRole(ColorRole::OnSurface)
+                                 : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 1.0F}),
               },
           .pressed =
               {
-                  .bg = colorSpecFromRole(ColorRole::Primary, 0.24F),
-                  .border = shell::panel_surface::specularRimColor(std::min(1.0F, rimAlpha + 0.20F)),
-                  .label = colorSpecFromRole(ColorRole::OnSurface),
+                  .bg = light ? fixedColorSpec(Color{0.14F, 0.17F, 0.24F, 0.16F})
+                              : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.16F}),
+                  .border = ghost ? clearColorSpec()
+                                  : (light ? shell::panel_surface::specularRimColor(0.32F)
+                                           : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.22F})),
+                  .label = light ? colorSpecFromRole(ColorRole::OnSurface)
+                                 : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 1.0F}),
               },
           .disabled =
               {
@@ -133,9 +157,13 @@ namespace settings {
     template <typename ControlT>
     void applyGlassControlChrome(ControlT& control, float scale, float radiusPx) {
       control.setRadius(radiusPx);
-      const float rimWidth = shell::panel_surface::cardBorderWidth(nullptr, scale);
-      if (rimWidth > 0.0F && glassSettings().panelBorderOpacity > 0.0F) {
-        control.setBorder(shell::panel_surface::cardBorderColor(), rimWidth);
+      if (shell::panel_surface::isLightGlassTheme()) {
+        const float rimWidth = shell::panel_surface::cardBorderWidth(nullptr, scale);
+        if (rimWidth > 0.0F && glassSettings().panelBorderOpacity > 0.0F) {
+          control.setBorder(shell::panel_surface::cardBorderColor(), rimWidth);
+        }
+      } else {
+        control.setBorder(Color{1.0F, 1.0F, 1.0F, 0.09F}, 1.0F * scale);
       }
     }
 
@@ -330,6 +358,12 @@ namespace settings {
   }
 
   std::unique_ptr<Flex> SettingsControlFactory::makeOverrideBadge() {
+    if (isSettingsGlassMode(m_ctx.config) && !shell::panel_surface::isLightGlassTheme()) {
+      return makeStatusBadge(
+          i18n::tr("settings.badges.override"), fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.09F}),
+          fixedColorSpec(Color{242.0F / 255.0F, 244.0F / 255.0F, 248.0F / 255.0F, 1.0F}), false
+      );
+    }
     return makeStatusBadge(
         i18n::tr("settings.badges.override"), colorSpecFromRole(ColorRole::PrimaryContainer),
         colorSpecFromRole(ColorRole::OnPrimaryContainer), false
@@ -337,6 +371,12 @@ namespace settings {
   }
 
   std::unique_ptr<Flex> SettingsControlFactory::makeAdvancedBadge() {
+    if (isSettingsGlassMode(m_ctx.config) && !shell::panel_surface::isLightGlassTheme()) {
+      return makeStatusBadge(
+          i18n::tr("settings.badges.advanced"), fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.05F}),
+          fixedColorSpec(Color{139.0F / 255.0F, 149.0F / 255.0F, 168.0F / 255.0F, 1.0F}), false
+      );
+    }
     return makeStatusBadge(
         i18n::tr("settings.badges.advanced"), colorSpecFromRole(ColorRole::SurfaceContainer),
         colorSpecFromRole(ColorRole::OnSurfaceVariant), false
@@ -373,7 +413,8 @@ namespace settings {
     });
     titleRow->addChild(
         makeLabel(
-            entry.title, Style::fontSizeBody * scale, colorSpecFromRole(ColorRole::OnSurface), FontWeight::SemiBold
+            entry.title, Style::fontSizeBody * scale, rowTitleColor(glassMode),
+            glassMode ? FontWeight::Medium : FontWeight::SemiBold
         )
     );
     if (entry.advanced) {
@@ -1357,8 +1398,8 @@ namespace settings {
         ui::label({
             .text = entry.title,
             .fontSize = Style::fontSizeBody * scale,
-            .fontWeight = FontWeight::SemiBold,
-            .color = colorSpecFromRole(ColorRole::OnSurface),
+            .fontWeight = isSettingsGlassMode(m_ctx.config) ? FontWeight::Medium : FontWeight::SemiBold,
+            .color = rowTitleColor(isSettingsGlassMode(m_ctx.config)),
             .maxLines = titleMaxTwoLines ? std::optional<int>{2} : std::nullopt,
         })
     );

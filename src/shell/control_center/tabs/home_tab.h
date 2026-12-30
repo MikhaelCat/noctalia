@@ -12,7 +12,6 @@
 #include <memory>
 #include <string>
 #include <string_view>
-#include <unordered_set>
 #include <vector>
 
 class AccountsService;
@@ -24,13 +23,11 @@ class Flex;
 class GammaService;
 class Glyph;
 class GridView;
-class HttpClient;
 class Image;
 class INetworkService;
 class InputArea;
 class IpcService;
 class Label;
-class MprisService;
 class NotificationManager;
 class PipeWireService;
 class PowerProfilesService;
@@ -62,6 +59,7 @@ public:
   std::unique_ptr<Flex> createHeaderActions() override;
   void setActive(bool active) override;
   void onClose() override;
+  bool dismissTransientUi() override;
 
 private:
   void doLayout(Renderer& renderer, float contentWidth, float bodyHeight) override;
@@ -72,7 +70,6 @@ private:
   void sync(Renderer& renderer);
   void syncConnectivity();
   void syncQuickStateCards();
-  void syncMedia(Renderer& renderer);
   void syncBrightness();
   void syncAudio();
   void syncShortcuts();
@@ -85,8 +82,6 @@ private:
   BluetoothService* m_bluetooth = nullptr;
   NotificationManager* m_notifications = nullptr;
   noctalia::theme::ThemeService* m_theme = nullptr;
-  MprisService* m_mpris = nullptr;
-  HttpClient* m_httpClient = nullptr;
   BrightnessService* m_brightness = nullptr;
   GammaService* m_nightLight = nullptr;
   PipeWireService* m_audio = nullptr;
@@ -110,20 +105,17 @@ private:
   Flex* m_connectivityCard = nullptr;
   Flex* m_focusCard = nullptr;
   Flex* m_themeCard = nullptr;
-  Flex* m_mediaCard = nullptr;
   Flex* m_brightnessCard = nullptr;
   Flex* m_audioCard = nullptr;
   Flex* m_shortcutsCard = nullptr;
   Flex* m_powerCard = nullptr;
   Flex* m_footerCard = nullptr;
 
-  // Row 1 Left: Connectivity (Wi-Fi, Bluetooth, VPN)
+  // Row 1 Left: Connectivity (Wi-Fi, Bluetooth)
   Button* m_wifiIconBtn = nullptr;
   Label* m_wifiStatus = nullptr;
   Button* m_btIconBtn = nullptr;
   Label* m_btStatus = nullptr;
-  Button* m_vpnIconBtn = nullptr;
-  Label* m_vpnStatus = nullptr;
 
   // Row 1 Right: Focus (DND) & Theme
   Flex* m_focusIconCircle = nullptr;
@@ -133,34 +125,47 @@ private:
   Glyph* m_themeIconGlyph = nullptr;
   Label* m_themeStatus = nullptr;
 
-  // Row 2: Media
-  Flex* m_mediaArtSlot = nullptr;
-  Glyph* m_mediaArtFallback = nullptr;
-  Image* m_mediaArt = nullptr;
-  Label* m_mediaPlayerLabel = nullptr;
-  Label* m_mediaTrackLabel = nullptr;
-  Label* m_mediaArtistLabel = nullptr;
-  Button* m_mediaPrevBtn = nullptr;
-  Button* m_mediaPlayPauseBtn = nullptr;
-  Button* m_mediaNextBtn = nullptr;
-  std::string m_loadedMediaArtUrl;
-  std::unordered_set<std::string> m_pendingArtDownloads;
-  std::shared_ptr<void> m_aliveGuard = std::make_shared<int>(0);
-
-  // Row 3: Brightness (Экран)
+  // Row 2: Brightness (Экран)
   Label* m_brightnessPercent = nullptr;
   Button* m_nightLightPill = nullptr;
   Slider* m_brightnessSlider = nullptr;
   bool m_updatingBrightnessSlider = false;
   std::chrono::steady_clock::time_point m_brightnessHoldoffUntil{};
 
-  // Row 4: Audio (Звук)
+  struct AudioDeviceOption {
+    std::uint32_t id = 0;
+    std::string label;
+    bool isDefault = false;
+
+    bool operator==(const AudioDeviceOption&) const = default;
+  };
+
+  void rebuildAudioDeviceList(
+      Flex* container, const std::vector<AudioDeviceOption>& items, std::vector<AudioDeviceOption>& cache, bool isInput
+  );
+
+  // Row 4: Audio (Звук + Микрофон)
   Label* m_audioPercent = nullptr;
   Button* m_audioSinkPill = nullptr;
   Button* m_audioMuteBtn = nullptr;
   Slider* m_audioSlider = nullptr;
+  Flex* m_audioSinkList = nullptr;
+  bool m_outputListOpen = false;
   bool m_updatingAudioSlider = false;
   std::chrono::steady_clock::time_point m_audioHoldoffUntil{};
+  std::vector<AudioDeviceOption> m_renderedSinks;
+
+  Flex* m_audioDivider = nullptr;
+
+  Label* m_micPercent = nullptr;
+  Button* m_micSourcePill = nullptr;
+  Button* m_micMuteBtn = nullptr;
+  Slider* m_micSlider = nullptr;
+  Flex* m_micSourceList = nullptr;
+  bool m_inputListOpen = false;
+  bool m_updatingMicSlider = false;
+  std::chrono::steady_clock::time_point m_micHoldoffUntil{};
+  std::vector<AudioDeviceOption> m_renderedSources;
 
   // Row 5: Quick Toggles 2x4 Grid
   GridView* m_shortcutsGrid = nullptr;

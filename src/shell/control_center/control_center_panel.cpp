@@ -46,6 +46,19 @@ namespace {
 
 } // namespace
 
+bool ControlCenterPanel::isSidebarHiddenTab(TabId tab) noexcept {
+  switch (tab) {
+  case TabId::Monitor:
+  case TabId::System:
+  case TabId::Power:
+  case TabId::Media:
+  case TabId::Audio:
+    return true;
+  default:
+    return false;
+  }
+}
+
 ControlCenterPanel::ControlCenterPanel(const ControlCenterServices& services) {
   m_hasPowerServices = services.upower != nullptr || services.powerProfiles != nullptr;
   WaylandConnection* wayland = services.platform != nullptr ? &services.platform->wayland() : nullptr;
@@ -188,6 +201,9 @@ void ControlCenterPanel::create() {
     m_sidebarNav = sidebarNav.get();
 
     for (const auto& tab : kTabs) {
+      if (isSidebarHiddenTab(tab.id)) {
+        continue;
+      }
       const std::size_t idx = tabIndex(tab.id);
       const auto onClick = [this, id = tab.id] {
         selectTab(id, true);
@@ -557,7 +573,7 @@ bool ControlCenterPanel::isTabFeatureAvailable(TabId tab) const {
 }
 
 bool ControlCenterPanel::isTabVisible(TabId tab) const {
-  if (!isTabFeatureAvailable(tab)) {
+  if (isSidebarHiddenTab(tab) || !isTabFeatureAvailable(tab)) {
     return false;
   }
   // Home is always shown so the panel never opens to an empty surface.
@@ -579,7 +595,7 @@ std::vector<ControlCenterPanel::TabCatalogEntry> ControlCenterPanel::hideableTab
   std::vector<TabCatalogEntry> out;
   out.reserve(kTabCount - 1);
   for (const auto& meta : kTabs) {
-    if (meta.id == TabId::Home) {
+    if (meta.id == TabId::Home || isSidebarHiddenTab(meta.id)) {
       continue;
     }
     out.push_back({.key = meta.key, .titleKey = meta.titleKey});
@@ -764,10 +780,10 @@ void ControlCenterPanel::startTabTransition(TabId from, TabId to) {
 
   for (const auto& meta : kTabs) {
     const std::size_t idx = tabIndex(meta.id);
-    if (m_tabContainers[idx] == nullptr || !isTabVisible(meta.id)) {
+    if (m_tabContainers[idx] == nullptr) {
       continue;
     }
-    const bool show = meta.id == from || meta.id == to;
+    const bool show = (meta.id == from || meta.id == to) && isTabFeatureAvailable(meta.id);
     m_tabContainers[idx]->setVisible(show);
   }
 

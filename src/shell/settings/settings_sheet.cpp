@@ -18,7 +18,7 @@ namespace settings {
 
     Button::ButtonPalette makeSheetActionPalette(float scale, bool destructive) {
       const auto& gs = glassSettings();
-      const float rimAlpha = std::clamp(gs.panelBorderOpacity, 0.12F, 0.34F) * 0.9F;
+      const bool light = shell::panel_surface::isLightGlassTheme();
       if (destructive) {
         return Button::ButtonPalette{
             .borderWidth = 1.0F * scale,
@@ -53,21 +53,28 @@ namespace settings {
           .borderWidth = 1.0F * scale,
           .normal =
               {
-                  .bg = shell::panel_surface::isLightGlassTheme() ? shell::panel_surface::glassSubtleFill(gs.panelCardOpacity) : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.06F}),
-                  .border = shell::panel_surface::specularRimColor(rimAlpha),
-                  .label = colorSpecFromRole(ColorRole::OnSurface),
+                  .bg = light ? shell::panel_surface::glassSubtleFill(gs.panelCardOpacity)
+                              : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.06F}),
+                  .border = light ? shell::panel_surface::specularRimColor(0.18F)
+                                  : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.09F}),
+                  .label = light ? colorSpecFromRole(ColorRole::OnSurface)
+                                 : fixedColorSpec(Color{242.0F / 255.0F, 244.0F / 255.0F, 248.0F / 255.0F, 1.0F}),
               },
           .hover =
               {
-                  .bg = shell::panel_surface::isLightGlassTheme() ? shell::panel_surface::glassHoverFill(gs.panelCardOpacity) : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.13F}),
-                  .border = shell::panel_surface::specularRimColor(std::min(1.0F, rimAlpha + 0.14F)),
-                  .label = colorSpecFromRole(ColorRole::OnSurface),
+                  .bg = light ? shell::panel_surface::glassHoverFill(gs.panelCardOpacity)
+                              : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.12F}),
+                  .border = light ? shell::panel_surface::specularRimColor(0.28F)
+                                  : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.16F}),
+                  .label = light ? colorSpecFromRole(ColorRole::OnSurface) : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 1.0F}),
               },
           .pressed =
               {
-                  .bg = colorSpecFromRole(ColorRole::Primary, 0.24F),
-                  .border = shell::panel_surface::specularRimColor(std::min(1.0F, rimAlpha + 0.20F)),
-                  .label = colorSpecFromRole(ColorRole::OnSurface),
+                  .bg = light ? fixedColorSpec(Color{0.14F, 0.17F, 0.24F, 0.16F})
+                              : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.18F}),
+                  .border = light ? shell::panel_surface::specularRimColor(0.32F)
+                                  : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.22F}),
+                  .label = light ? colorSpecFromRole(ColorRole::OnSurface) : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 1.0F}),
               },
           .disabled =
               {
@@ -140,7 +147,9 @@ namespace settings {
             .text = m_title,
             .fontSize = Style::fontSizeTitle * m_scale,
             .fontWeight = FontWeight::SemiBold,
-            .color = colorSpecFromRole(ColorRole::OnSurface),
+            .color = (glassMode && !shell::panel_surface::isLightGlassTheme())
+                ? fixedColorSpec(Color{242.0F / 255.0F, 244.0F / 255.0F, 248.0F / 255.0F, 1.0F})
+                : colorSpecFromRole(ColorRole::OnSurface),
         })
     );
     header->addChild(ui::spacer());
@@ -195,7 +204,9 @@ namespace settings {
     root->addChild(std::move(header));
     root->addChild(
         ui::separator({
-            .color = glassMode ? shell::panel_surface::specularRimColor(0.10F)
+            .color = glassMode ? (shell::panel_surface::isLightGlassTheme()
+                                      ? shell::panel_surface::specularRimColor(0.10F)
+                                      : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.06F}))
                                : colorSpecFromRole(ColorRole::OutlineVariant, 0.50F),
             .thickness = 1.0F * m_scale,
             .gradientEdges = false,

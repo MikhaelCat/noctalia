@@ -7,8 +7,6 @@
 #include "cursor-shape-v1-client-protocol.h"
 #include "dbus/accounts/accounts_service.h"
 #include "dbus/bluetooth/bluetooth_service.h"
-#include "dbus/mpris/mpris_art.h"
-#include "dbus/mpris/mpris_service.h"
 #include "dbus/network/inetwork_service.h"
 #include "dbus/power/power_profiles_service.h"
 #include "dbus/upower/upower_service.h"
@@ -400,15 +398,6 @@ namespace {
     }
   }
 
-  std::string toUpperAscii(std::string_view input) {
-    std::string out;
-    out.reserve(input.size());
-    for (const char ch : input) {
-      out.push_back(static_cast<char>(std::toupper(static_cast<unsigned char>(ch))));
-    }
-    return out;
-  }
-
   std::filesystem::path avatarStartDirectory(const AccountsService* accounts, const ConfigService* config) {
     const std::string currentPath =
         config != nullptr ? shell::resolvedAvatarPath(accounts, config->config()) : std::string{};
@@ -439,6 +428,52 @@ namespace {
     return nullptr;
   }
 
+  void applyDeviceListContainerStyle(Flex& list, float scale, float fillOpacity, const ConfigService* config) {
+    list.setRadius(12.0F * scale);
+    if (isDarkGlassMode(config)) {
+      list.setFill(fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.05F}));
+      list.setBorder(fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.10F}), 1.0F);
+    } else if (shell::panel_surface::isGlassMode(config)) {
+      list.setFill(shell::panel_surface::glassSubtleFill(fillOpacity));
+      list.setBorder(shell::panel_surface::cardBorderColor(config), 1.0F);
+    } else {
+      list.setFill(colorSpecFromRole(ColorRole::Surface, std::clamp(fillOpacity, 0.55F, 1.0F)));
+      list.setBorder(colorSpecFromRole(ColorRole::OutlineVariant), Style::borderWidth);
+    }
+  }
+
+  void applyAudioDividerStyle(Flex& divider, const ConfigService* config) {
+    if (isDarkGlassMode(config)) {
+      divider.setFill(fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.09F}));
+    } else if (shell::panel_surface::isGlassMode(config)) {
+      divider.setFill(shell::panel_surface::cardBorderColor(config));
+    } else {
+      divider.setFill(colorSpecFromRole(ColorRole::OutlineVariant, 0.35F));
+    }
+  }
+
+  std::string truncateUtf8(std::string_view text, std::size_t maxCodepoints) {
+    std::size_t count = 0;
+    std::size_t bytePos = 0;
+    while (bytePos < text.size()) {
+      if (count == maxCodepoints) {
+        return std::string(text.substr(0, bytePos)) + "…";
+      }
+      const auto ch = static_cast<unsigned char>(text[bytePos]);
+      std::size_t step = 1;
+      if ((ch & 0xE0U) == 0xC0U) {
+        step = 2;
+      } else if ((ch & 0xF0U) == 0xE0U) {
+        step = 3;
+      } else if ((ch & 0xF8U) == 0xF0U) {
+        step = 4;
+      }
+      bytePos = std::min(text.size(), bytePos + step);
+      ++count;
+    }
+    return std::string(text);
+  }
+
   std::string batteryStatusRu(const UPowerState& state) {
     if (!state.isPresent) {
       return "От сети";
@@ -464,10 +499,10 @@ namespace {
 
 HomeTab::HomeTab(const ControlCenterServices& services)
     : m_network(services.network), m_bluetooth(services.bluetooth), m_notifications(services.notifications),
-      m_theme(services.theme), m_mpris(services.mpris), m_httpClient(services.httpClient),
-      m_brightness(services.brightness), m_nightLight(services.nightLight), m_audio(services.audio),
-      m_upower(services.upower), m_powerProfiles(services.powerProfiles), m_config(services.config),
-      m_accounts(services.accounts), m_ipc(services.ipc), m_services(services.shortcutServices()) {}
+      m_theme(services.theme), m_brightness(services.brightness), m_nightLight(services.nightLight),
+      m_audio(services.audio), m_upower(services.upower), m_powerProfiles(services.powerProfiles),
+      m_config(services.config), m_accounts(services.accounts), m_ipc(services.ipc),
+      m_services(services.shortcutServices()) {}
 
 HomeTab::~HomeTab() = default;
 
@@ -477,7 +512,27 @@ void HomeTab::setOnNavigateTab(std::function<void(std::string_view)> callback) {
 
 bool HomeTab::dragging() const noexcept {
   return (m_brightnessSlider != nullptr && m_brightnessSlider->dragging())
-      || (m_audioSlider != nullptr && m_audioSlider->dragging());
+      || (m_audioSlider != nullptr && m_audioSlider->dragging())
+      || (m_micSlider != nullptr && m_micSlider->dragging());
+}
+
+bool HomeTab::dismissTransientUi() {
+  if (!m_outputListOpen && !m_inputListOpen) {
+    return false;
+  }
+  m_outputListOpen = false;
+  m_inputListOpen = false;
+  if (m_audioSinkList != nullptr) {
+    m_audioSinkList->setVisible(false);
+    m_audioSinkList->setParticipatesInLayout(false);
+  }
+  if (m_micSourceList != nullptr) {
+    m_micSourceList->setVisible(false);
+    m_micSourceList->setParticipatesInLayout(false);
+  }
+  PanelManager::instance().requestLayout();
+  PanelManager::instance().requestRedraw();
+  return true;
 }
 
 void HomeTab::navigateToTab(std::string_view key) {
@@ -529,12 +584,12 @@ std::unique_ptr<Flex> HomeTab::create() {
       .fillWidth = true,
   });
 
-  // Left: Connectivity card (Wi-Fi, Bluetooth, VPN)
+  // Left: Connectivity card (Wi-Fi, Bluetooth)
   auto connectivityCard = ui::column({
       .out = &m_connectivityCard,
       .align = FlexAlign::Stretch,
       .justify = FlexJustify::Center,
-      .gap = 8.0F * scale,
+      .gap = 12.0F * scale,
       .padding = cardPad,
       .flexGrow = 58.0F,
       .configure = [this, scale, opacity](Flex& card) { applyAnoCardStyle(card, scale, opacity, m_config); },
@@ -631,31 +686,6 @@ std::unique_ptr<Flex> HomeTab::create() {
         }
       },
       "bluetooth"
-  ));
-
-  connectivityCard->addChild(makeConnectivityRow(
-      &m_vpnIconBtn, &m_vpnStatus, "shield", "VPN", "Отключён",
-      [this] {
-        if (m_network == nullptr) {
-          navigateToTab("network");
-          return;
-        }
-        const auto& vpns = m_network->vpnConnections();
-        if (vpns.empty()) {
-          navigateToTab("network");
-          return;
-        }
-        for (const auto& vpn : vpns) {
-          if (vpn.active) {
-            (void)m_network->deactivateVpnConnection(vpn);
-            PanelManager::instance().refresh();
-            return;
-          }
-        }
-        (void)m_network->activateVpnConnection(vpns.front());
-        PanelManager::instance().refresh();
-      },
-      "network"
   ));
 
   row1->addChild(std::move(connectivityCard));
@@ -795,155 +825,7 @@ std::unique_ptr<Flex> HomeTab::create() {
   m_cardsStack->addChild(std::move(row1));
 
   // =========================================================================
-  // ROW 2: Media card
-  // =========================================================================
-  const float artSize = 46.0F * scale;
-  const float transportBtnSize = 32.0F * scale;
-
-  auto mediaCard = ui::row({
-      .out = &m_mediaCard,
-      .align = FlexAlign::Center,
-      .gap = 10.0F * scale,
-      .padding = cardPad,
-      .fillWidth = true,
-      .configure = [this, scale, opacity](Flex& card) {
-        applyAnoCardStyle(card, scale, opacity, m_config);
-        card.setDirection(FlexDirection::Horizontal);
-        card.setAlign(FlexAlign::Center);
-      },
-  });
-
-  auto mediaInfoZone = ui::row({
-      .align = FlexAlign::Center,
-      .gap = 10.0F * scale,
-      .flexGrow = 1.0F,
-  });
-
-  mediaInfoZone->addChild(
-      ui::column(
-          {.out = &m_mediaArtSlot,
-           .align = FlexAlign::Center,
-           .justify = FlexJustify::Center,
-           .radius = 10.0F * scale,
-           .width = artSize,
-           .height = artSize,
-           .configure = [this, scale, opacity](Flex& slot) {
-             slot.setRadius(10.0F * scale);
-             if (isDarkGlassMode(m_config)) {
-               slot.setFill(fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.07F}));
-               slot.setBorder(fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.16F}), 1.0F);
-             } else {
-               slot.setFill(shell::panel_surface::glassSubtleFill(opacity));
-               slot.setBorder(shell::panel_surface::cardBorderColor(m_config), 1.0F);
-             }
-           }},
-          ui::glyph({
-              .out = &m_mediaArtFallback,
-              .glyph = "disc",
-              .glyphSize = 22.0F * scale,
-              .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
-          }),
-          ui::image({
-              .out = &m_mediaArt,
-              .fit = ImageFit::Cover,
-              .radius = 9.0F * scale,
-              .width = artSize - 2.0F,
-              .height = artSize - 2.0F,
-              .visible = false,
-              .participatesInLayout = false,
-              .configure = [](Image& img) {
-                img.setZIndex(1);
-                img.setPosition(1.0F, 1.0F);
-                img.setAsyncReadyCallback([] { PanelManager::instance().refresh(); });
-              },
-          })
-      )
-  );
-
-  mediaInfoZone->addChild(
-      ui::column(
-          {.align = FlexAlign::Stretch, .gap = 1.5F * scale, .flexGrow = 1.0F},
-          ui::label({
-              .out = &m_mediaPlayerLabel,
-              .text = "МЕДИА",
-              .fontSize = 9.5F * scale,
-              .fontWeight = FontWeight::Bold,
-              .color = colorSpecFromRole(ColorRole::Primary),
-              .maxLines = 1,
-              .ellipsize = TextEllipsize::End,
-          }),
-          ui::label({
-              .out = &m_mediaTrackLabel,
-              .text = "Нет воспроизведения",
-              .fontSize = 13.0F * scale,
-              .fontWeight = FontWeight::Bold,
-              .color = colorSpecFromRole(ColorRole::OnSurface),
-              .maxLines = 1,
-              .ellipsize = TextEllipsize::End,
-          }),
-          ui::label({
-              .out = &m_mediaArtistLabel,
-              .text = "Плеер не активен",
-              .fontSize = 11.0F * scale,
-              .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
-              .maxLines = 1,
-              .ellipsize = TextEllipsize::End,
-          })
-      )
-  );
-
-  attachClickableOverlay(*mediaInfoZone, [this] { navigateToTab("media"); });
-  mediaCard->addChild(std::move(mediaInfoZone));
-
-  auto transportRow = ui::row({
-      .align = FlexAlign::Center,
-      .gap = 6.0F * scale,
-  });
-
-  const auto makeTransportBtn = [&](Button** out, const char* glyphName, std::function<void()> onClick) {
-    return ui::button({
-        .out = out,
-        .glyph = glyphName,
-        .glyphSize = 15.0F * scale,
-        .contentAlign = ButtonContentAlign::Center,
-        .minWidth = transportBtnSize,
-        .minHeight = transportBtnSize,
-        .padding = 0.0F,
-        .radius = kPillRadiusPx,
-        .width = transportBtnSize,
-        .height = transportBtnSize,
-        .onClick = std::move(onClick),
-        .configure = [this, scale, opacity](Button& b) {
-          b.setCustomPalette(makeCircularGlassPalette(false, opacity, scale, m_config));
-          b.setSurfaceOpacity(1.0F);
-        },
-    });
-  };
-
-  transportRow->addChild(makeTransportBtn(&m_mediaPrevBtn, "media-prev", [this] {
-    if (m_mpris != nullptr) {
-      (void)m_mpris->previousActive();
-      PanelManager::instance().refresh();
-    }
-  }));
-  transportRow->addChild(makeTransportBtn(&m_mediaPlayPauseBtn, "media-play", [this] {
-    if (m_mpris != nullptr) {
-      (void)m_mpris->playPauseActive();
-      PanelManager::instance().refresh();
-    }
-  }));
-  transportRow->addChild(makeTransportBtn(&m_mediaNextBtn, "media-next", [this] {
-    if (m_mpris != nullptr) {
-      (void)m_mpris->nextActive();
-      PanelManager::instance().refresh();
-    }
-  }));
-
-  mediaCard->addChild(std::move(transportRow));
-  m_cardsStack->addChild(std::move(mediaCard));
-
-  // =========================================================================
-  // ROW 3: Экран (Brightness) card
+  // ROW 2: Экран (Brightness) card
   // =========================================================================
   auto brightnessCard = ui::column({
       .out = &m_brightnessCard,
@@ -1047,7 +929,7 @@ std::unique_ptr<Flex> HomeTab::create() {
   m_cardsStack->addChild(std::move(brightnessCard));
 
   // =========================================================================
-  // ROW 4: Звук (Audio) card
+  // ROW 4: Звук (Output + Input Audio) card
   // =========================================================================
   auto audioCard = ui::column({
       .out = &m_audioCard,
@@ -1058,6 +940,7 @@ std::unique_ptr<Flex> HomeTab::create() {
       .configure = [this, scale, opacity](Flex& card) { applyAnoCardStyle(card, scale, opacity, m_config); },
   });
 
+  // --- Output (Вывод) ---
   audioCard->addChild(
       ui::row(
           {.align = FlexAlign::Center, .justify = FlexJustify::SpaceBetween, .gap = 8.0F * scale, .fillWidth = true},
@@ -1079,14 +962,21 @@ std::unique_ptr<Flex> HomeTab::create() {
           ),
           ui::button({
               .out = &m_audioSinkPill,
-              .text = "Выход >",
+              .text = "Выход ▾",
               .fontSize = 10.5F * scale,
               .minHeight = 24.0F * scale,
-              .maxWidth = 190.0F * scale,
+              .maxWidth = 195.0F * scale,
               .paddingV = 3.0F * scale,
               .paddingH = 10.0F * scale,
               .radius = kPillRadiusPx,
-              .onClick = [this] { navigateToTab("audio"); },
+              .onClick =
+                  [this] {
+                    m_outputListOpen = !m_outputListOpen;
+                    if (m_outputListOpen) {
+                      m_inputListOpen = false;
+                    }
+                    PanelManager::instance().refresh();
+                  },
               .configure = [this, scale, opacity](Button& b) {
                 b.setCustomPalette(makeCircularGlassPalette(false, opacity, scale, m_config));
                 b.setSurfaceOpacity(1.0F);
@@ -1157,6 +1047,154 @@ std::unique_ptr<Flex> HomeTab::create() {
                   },
           })
       )
+  );
+
+  audioCard->addChild(
+      ui::column({
+          .out = &m_audioSinkList,
+          .align = FlexAlign::Stretch,
+          .gap = 4.0F * scale,
+          .padding = 6.0F * scale,
+          .fillWidth = true,
+          .visible = false,
+          .participatesInLayout = false,
+          .configure = [this, scale, opacity](Flex& list) {
+            applyDeviceListContainerStyle(list, scale, opacity, m_config);
+          },
+      })
+  );
+
+  // Subtle smoked glass hairline divider between Output and Input
+  audioCard->addChild(
+      ui::column({
+          .out = &m_audioDivider,
+          .fillWidth = true,
+          .height = 1.0F,
+          .configure = [this](Flex& div) { applyAudioDividerStyle(div, m_config); },
+      })
+  );
+
+  // --- Input / Mic (Ввод) ---
+  audioCard->addChild(
+      ui::row(
+          {.align = FlexAlign::Center, .justify = FlexJustify::SpaceBetween, .gap = 8.0F * scale, .fillWidth = true},
+          ui::row(
+              {.align = FlexAlign::Center, .gap = 8.0F * scale},
+              ui::label({
+                  .text = "МИКРОФОН",
+                  .fontSize = 10.5F * scale,
+                  .fontWeight = FontWeight::Bold,
+                  .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+              }),
+              ui::label({
+                  .out = &m_micPercent,
+                  .text = "0%",
+                  .fontSize = 12.0F * scale,
+                  .fontWeight = FontWeight::Bold,
+                  .color = colorSpecFromRole(ColorRole::OnSurface),
+              })
+          ),
+          ui::button({
+              .out = &m_micSourcePill,
+              .text = "Ввод ▾",
+              .fontSize = 10.5F * scale,
+              .minHeight = 24.0F * scale,
+              .maxWidth = 195.0F * scale,
+              .paddingV = 3.0F * scale,
+              .paddingH = 10.0F * scale,
+              .radius = kPillRadiusPx,
+              .onClick =
+                  [this] {
+                    m_inputListOpen = !m_inputListOpen;
+                    if (m_inputListOpen) {
+                      m_outputListOpen = false;
+                    }
+                    PanelManager::instance().refresh();
+                  },
+              .configure = [this, scale, opacity](Button& b) {
+                b.setCustomPalette(makeCircularGlassPalette(false, opacity, scale, m_config));
+                b.setSurfaceOpacity(1.0F);
+                if (b.label() != nullptr) {
+                  b.label()->setMaxLines(1);
+                  b.label()->setEllipsize(TextEllipsize::End);
+                }
+              },
+          })
+      )
+  );
+
+  audioCard->addChild(
+      ui::row(
+          {.align = FlexAlign::Center, .gap = 8.0F * scale, .fillWidth = true},
+          ui::button({
+              .out = &m_micMuteBtn,
+              .glyph = "microphone",
+              .glyphSize = 15.0F * scale,
+              .contentAlign = ButtonContentAlign::Center,
+              .minWidth = muteBtnSize,
+              .minHeight = muteBtnSize,
+              .padding = 0.0F,
+              .radius = kPillRadiusPx,
+              .width = muteBtnSize,
+              .height = muteBtnSize,
+              .onClick =
+                  [this] {
+                    if (m_audio != nullptr) {
+                      const AudioNode* source = m_audio->defaultSource();
+                      const bool currentlyMuted = source != nullptr && source->muted;
+                      m_audio->setMicMuted(!currentlyMuted);
+                      PanelManager::instance().refresh();
+                    }
+                  },
+              .configure = [this, scale, opacity](Button& b) {
+                b.setCustomPalette(makeCircularGlassPalette(false, opacity, scale, m_config));
+                b.setSurfaceOpacity(1.0F);
+              },
+          }),
+          ui::slider({
+              .out = &m_micSlider,
+              .minValue = 0.0,
+              .maxValue = 100.0,
+              .step = 1.0,
+              .value = 50.0,
+              .trackHeight = kSliderTrackHeightPx * scale,
+              .thumbSize = kSliderThumbSizePx * scale,
+              .controlHeight = (kSliderTrackHeightPx + 4.0F) * scale,
+              .flexGrow = 1.0F,
+              .onValueChanged =
+                  [this](double val) {
+                    if (m_updatingMicSlider || m_audio == nullptr) {
+                      return;
+                    }
+                    const float normalized = std::clamp(static_cast<float>(val) / 100.0F, 0.0F, 1.0F);
+                    m_micHoldoffUntil = std::chrono::steady_clock::now() + kSliderHoldoff;
+                    m_audio->setMicVolume(normalized);
+                    if (m_micPercent != nullptr) {
+                      m_micPercent->setText(std::format("{}%", static_cast<int>(std::lround(val))));
+                    }
+                    PanelManager::instance().requestRedraw();
+                  },
+              .onDragEnd =
+                  [this] {
+                    m_micHoldoffUntil = std::chrono::steady_clock::now() + kSliderHoldoff;
+                  },
+          })
+      )
+  );
+
+  audioCard->addChild(
+      ui::column({
+          .out = &m_micSourceList,
+          .align = FlexAlign::Stretch,
+          .gap = 4.0F * scale,
+          .padding = 6.0F * scale,
+          .fillWidth = true,
+          .visible = false,
+          .participatesInLayout = false,
+          .configure = [this, scale, opacity](Flex& list) {
+            applyDeviceListContainerStyle(list, scale, opacity, m_config);
+          },
+      })
   );
 
   m_cardsStack->addChild(std::move(audioCard));
@@ -1633,7 +1671,6 @@ void HomeTab::onClose() {
   m_connectivityCard = nullptr;
   m_focusCard = nullptr;
   m_themeCard = nullptr;
-  m_mediaCard = nullptr;
   m_brightnessCard = nullptr;
   m_audioCard = nullptr;
   m_shortcutsCard = nullptr;
@@ -1644,8 +1681,6 @@ void HomeTab::onClose() {
   m_wifiStatus = nullptr;
   m_btIconBtn = nullptr;
   m_btStatus = nullptr;
-  m_vpnIconBtn = nullptr;
-  m_vpnStatus = nullptr;
 
   m_focusIconCircle = nullptr;
   m_focusIconGlyph = nullptr;
@@ -1653,17 +1688,6 @@ void HomeTab::onClose() {
   m_themeIconCircle = nullptr;
   m_themeIconGlyph = nullptr;
   m_themeStatus = nullptr;
-
-  m_mediaArtSlot = nullptr;
-  m_mediaArtFallback = nullptr;
-  m_mediaArt = nullptr;
-  m_mediaPlayerLabel = nullptr;
-  m_mediaTrackLabel = nullptr;
-  m_mediaArtistLabel = nullptr;
-  m_mediaPrevBtn = nullptr;
-  m_mediaPlayPauseBtn = nullptr;
-  m_mediaNextBtn = nullptr;
-  m_loadedMediaArtUrl.clear();
 
   m_brightnessPercent = nullptr;
   m_nightLightPill = nullptr;
@@ -1674,7 +1698,21 @@ void HomeTab::onClose() {
   m_audioSinkPill = nullptr;
   m_audioMuteBtn = nullptr;
   m_audioSlider = nullptr;
+  m_audioSinkList = nullptr;
+  m_outputListOpen = false;
   m_audioHoldoffUntil = {};
+  m_renderedSinks.clear();
+
+  m_audioDivider = nullptr;
+
+  m_micPercent = nullptr;
+  m_micSourcePill = nullptr;
+  m_micMuteBtn = nullptr;
+  m_micSlider = nullptr;
+  m_micSourceList = nullptr;
+  m_inputListOpen = false;
+  m_micHoldoffUntil = {};
+  m_renderedSources.clear();
 
   m_shortcutsGrid = nullptr;
   for (auto& pad : m_shortcutPads) {
@@ -1725,9 +1763,6 @@ void HomeTab::doLayout(Renderer& renderer, float contentWidth, float bodyHeight)
     m_rootLayout->layout(renderer);
   }
 
-  if (m_mediaArt != nullptr) {
-    m_mediaArt->layout(renderer);
-  }
   if (m_userAvatar != nullptr) {
     m_userAvatar->layout(renderer);
   }
@@ -1746,7 +1781,6 @@ void HomeTab::sync(Renderer& renderer) {
   syncCardStyles();
   syncConnectivity();
   syncQuickStateCards();
-  syncMedia(renderer);
   syncBrightness();
   syncAudio();
   syncShortcuts();
@@ -1757,7 +1791,7 @@ void HomeTab::sync(Renderer& renderer) {
 void HomeTab::syncCardStyles() {
   const float scale = contentScale();
   const float opacity = panelCardOpacity();
-  for (Flex* card : {m_connectivityCard, m_mediaCard, m_brightnessCard, m_audioCard, m_shortcutsCard, m_powerCard,
+  for (Flex* card : {m_connectivityCard, m_brightnessCard, m_audioCard, m_shortcutsCard, m_powerCard,
                      m_footerCard}) {
     if (card != nullptr) {
       const auto dir = card->direction();
@@ -1773,6 +1807,15 @@ void HomeTab::syncCardStyles() {
       card->setDirection(FlexDirection::Horizontal);
       card->setAlign(FlexAlign::Center);
     }
+  }
+  if (m_audioSinkList != nullptr) {
+    applyDeviceListContainerStyle(*m_audioSinkList, scale, opacity, m_config);
+  }
+  if (m_micSourceList != nullptr) {
+    applyDeviceListContainerStyle(*m_micSourceList, scale, opacity, m_config);
+  }
+  if (m_audioDivider != nullptr) {
+    applyAudioDividerStyle(*m_audioDivider, m_config);
   }
   if (m_profilePill != nullptr) {
     applyPillContainerStyle(*m_profilePill, opacity, m_config);
@@ -1839,34 +1882,6 @@ void HomeTab::syncConnectivity() {
   if (m_btStatus != nullptr) {
     m_btStatus->setText(btText);
   }
-
-  // VPN
-  bool vpnOn = false;
-  std::string vpnText = "Отключён";
-  if (m_network != nullptr && m_network->available()) {
-    const auto& st = m_network->state();
-    vpnOn = st.vpnActive || st.vpnConnected;
-    if (vpnOn) {
-      std::string activeName;
-      for (const auto& v : m_network->vpnConnections()) {
-        if (v.active && !v.name.empty()) {
-          activeName = v.name;
-          break;
-        }
-      }
-      if (!activeName.empty()) {
-        vpnText = activeName;
-      } else {
-        vpnText = st.vpnConnected ? "Активен" : "Подключение…";
-      }
-    }
-  }
-  if (m_vpnIconBtn != nullptr) {
-    m_vpnIconBtn->setCustomPalette(makeCircularGlassPalette(vpnOn, opacity, scale, m_config));
-  }
-  if (m_vpnStatus != nullptr) {
-    m_vpnStatus->setText(vpnText);
-  }
 }
 
 void HomeTab::syncQuickStateCards() {
@@ -1891,101 +1906,6 @@ void HomeTab::syncQuickStateCards() {
   }
   if (m_themeStatus != nullptr) {
     m_themeStatus->setText(lightMode ? "Светлая" : "Тёмная");
-  }
-}
-
-void HomeTab::syncMedia(Renderer& renderer) {
-  const float scale = contentScale();
-  const float opacity = panelCardOpacity();
-  const auto active = m_mpris != nullptr ? m_mpris->activePlayer() : std::nullopt;
-
-  if (!active.has_value()) {
-    if (m_mediaPlayerLabel != nullptr) {
-      m_mediaPlayerLabel->setText("МЕДИА");
-    }
-    if (m_mediaTrackLabel != nullptr) {
-      m_mediaTrackLabel->setText("Нет воспроизведения");
-    }
-    if (m_mediaArtistLabel != nullptr) {
-      m_mediaArtistLabel->setText("Плеер не активен");
-    }
-    if (m_mediaPlayPauseBtn != nullptr) {
-      m_mediaPlayPauseBtn->setGlyph("media-play");
-      m_mediaPlayPauseBtn->setCustomPalette(makeCircularGlassPalette(false, opacity, scale, m_config));
-      m_mediaPlayPauseBtn->setEnabled(false);
-    }
-    if (m_mediaPrevBtn != nullptr) {
-      m_mediaPrevBtn->setCustomPalette(makeCircularGlassPalette(false, opacity, scale, m_config));
-      m_mediaPrevBtn->setEnabled(false);
-    }
-    if (m_mediaNextBtn != nullptr) {
-      m_mediaNextBtn->setCustomPalette(makeCircularGlassPalette(false, opacity, scale, m_config));
-      m_mediaNextBtn->setEnabled(false);
-    }
-    if (m_mediaArt != nullptr) {
-      m_mediaArt->clear(renderer);
-      m_mediaArt->setVisible(false);
-    }
-    if (m_mediaArtFallback != nullptr) {
-      m_mediaArtFallback->setVisible(true);
-    }
-    m_loadedMediaArtUrl.clear();
-    return;
-  }
-
-  const bool playing = active->playbackStatus == "Playing";
-  if (m_mediaPlayerLabel != nullptr) {
-    const std::string player = !active->identity.empty() ? toUpperAscii(active->identity) : "МЕДИА";
-    m_mediaPlayerLabel->setText(player);
-  }
-  if (m_mediaTrackLabel != nullptr) {
-    m_mediaTrackLabel->setText(active->title.empty() ? "Без названия" : active->title);
-  }
-  if (m_mediaArtistLabel != nullptr) {
-    const std::string artists = mpris::joinArtists(active->artists);
-    m_mediaArtistLabel->setText(artists.empty() ? active->identity : artists);
-  }
-  if (m_mediaPlayPauseBtn != nullptr) {
-    m_mediaPlayPauseBtn->setGlyph(playing ? "media-pause" : "media-play");
-    m_mediaPlayPauseBtn->setCustomPalette(makeCircularGlassPalette(playing, opacity, scale, m_config));
-    m_mediaPlayPauseBtn->setEnabled(active->canControl || active->canPlay || active->canPause);
-  }
-  if (m_mediaPrevBtn != nullptr) {
-    m_mediaPrevBtn->setCustomPalette(makeCircularGlassPalette(false, opacity, scale, m_config));
-    m_mediaPrevBtn->setEnabled(active->canGoPrevious || active->canControl);
-  }
-  if (m_mediaNextBtn != nullptr) {
-    m_mediaNextBtn->setCustomPalette(makeCircularGlassPalette(false, opacity, scale, m_config));
-    m_mediaNextBtn->setEnabled(active->canGoNext || active->canControl);
-  }
-
-  if (m_mediaArt != nullptr) {
-    const std::string artUrl = mpris::effectiveArtUrl(*active);
-    if (artUrl != m_loadedMediaArtUrl) {
-      const std::string artPath = mpris::resolveArtworkSource(
-          m_httpClient, m_pendingArtDownloads, artUrl,
-          [this] {
-            m_loadedMediaArtUrl.clear();
-            PanelManager::instance().refresh();
-          },
-          m_aliveGuard
-      );
-      if (!artPath.empty()) {
-        const int decodeSize = static_cast<int>(std::round(92.0F * scale));
-        m_mediaArt->setSourceFile(
-            renderer, artPath, {.targetSize = decodeSize, .mipmap = true, .centerSquareCrop = true}
-        );
-      } else {
-        m_mediaArt->clear(renderer);
-      }
-      m_loadedMediaArtUrl = artPath.empty() ? std::string{} : artUrl;
-    }
-    const ImageLoadState artState = m_mediaArt->loadState();
-    const bool showArt = artState == ImageLoadState::Loading || artState == ImageLoadState::Ready;
-    m_mediaArt->setVisible(showArt);
-    if (m_mediaArtFallback != nullptr) {
-      m_mediaArtFallback->setVisible(!showArt);
-    }
   }
 }
 
@@ -2020,41 +1940,191 @@ void HomeTab::syncBrightness() {
   }
 }
 
+void HomeTab::rebuildAudioDeviceList(
+    Flex* container, const std::vector<AudioDeviceOption>& items, std::vector<AudioDeviceOption>& cache, bool isInput
+) {
+  if (container == nullptr || items == cache) {
+    return;
+  }
+  cache = items;
+  while (!container->children().empty()) {
+    (void)container->removeChild(container->children().back().get());
+  }
+
+  const float scale = contentScale();
+  if (items.empty()) {
+    container->addChild(
+        ui::label({
+            .text = isInput ? "Нет доступных микрофонов" : "Нет доступных устройств вывода",
+            .fontSize = 11.0F * scale,
+            .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+            .maxLines = 1,
+            .ellipsize = TextEllipsize::End,
+        })
+    );
+    return;
+  }
+
+  for (const auto& item : items) {
+    container->addChild(
+        ui::button({
+            .text = item.label,
+            .glyph = std::string(item.isDefault ? "check" : (isInput ? "microphone" : "volume-high")),
+            .fontSize = 11.5F * scale,
+            .glyphSize = 14.0F * scale,
+            .contentAlign = ButtonContentAlign::Start,
+            .minHeight = 28.0F * scale,
+            .paddingV = 4.0F * scale,
+            .paddingH = 10.0F * scale,
+            .gap = 8.0F * scale,
+            .radius = 10.0F * scale,
+            .onClick =
+                [this, id = item.id, isInput] {
+                  if (m_audio != nullptr) {
+                    if (isInput) {
+                      m_audio->setDefaultSource(id);
+                      m_inputListOpen = false;
+                    } else {
+                      m_audio->setDefaultSink(id);
+                      m_outputListOpen = false;
+                    }
+                    PanelManager::instance().refresh();
+                  }
+                },
+            .configure = [this, isDefault = item.isDefault](Button& b) {
+              b.setCustomPalette(makeSegmentPillPalette(isDefault, m_config));
+              b.setSurfaceOpacity(1.0F);
+              if (b.label() != nullptr) {
+                b.label()->setFontWeight(isDefault ? FontWeight::Bold : FontWeight::Normal);
+                b.label()->setMaxLines(1);
+                b.label()->setEllipsize(TextEllipsize::End);
+              }
+            },
+        })
+    );
+  }
+}
+
 void HomeTab::syncAudio() {
   const float scale = contentScale();
   const float opacity = panelCardOpacity();
+  const auto now = std::chrono::steady_clock::now();
+
+  // --- Output (Вывод) ---
   const AudioNode* sink = m_audio != nullptr ? m_audio->defaultSink() : nullptr;
-  const bool available = sink != nullptr;
-  const bool muted = available && sink->muted;
-  const int pct = available ? static_cast<int>(std::lround(std::max(0.0F, sink->volume) * 100.0F)) : 0;
+  const bool sinkAvailable = sink != nullptr;
+  const bool sinkMuted = sinkAvailable && sink->muted;
+  const int sinkPct = sinkAvailable ? static_cast<int>(std::lround(std::max(0.0F, sink->volume) * 100.0F)) : 0;
+
+  std::vector<AudioDeviceOption> sinkOptions;
+  if (m_audio != nullptr) {
+    const auto& st = m_audio->state();
+    sinkOptions.reserve(st.sinks.size());
+    for (const auto& node : st.sinks) {
+      if (node.available || node.id == st.defaultSinkId) {
+        sinkOptions.push_back({
+            .id = node.id,
+            .label = audioDeviceLabel(node),
+            .isDefault = node.id == st.defaultSinkId,
+        });
+      }
+    }
+  }
 
   if (m_audioSinkPill != nullptr) {
-    std::string label = available ? audioDeviceLabel(*sink) : "Выход";
-    if (label.size() > 22) {
-      label.resize(21);
-      label += "…";
-    }
-    m_audioSinkPill->setText(label + " >");
-    m_audioSinkPill->setCustomPalette(makeCircularGlassPalette(false, opacity, scale, m_config));
+    const std::string label = truncateUtf8(sinkAvailable ? audioDeviceLabel(*sink) : "Выход", 20);
+    m_audioSinkPill->setText(label + (m_outputListOpen ? " ▴" : " ▾"));
+    m_audioSinkPill->setCustomPalette(makeCircularGlassPalette(m_outputListOpen, opacity, scale, m_config));
+    m_audioSinkPill->setEnabled(!sinkOptions.empty());
   }
 
   if (m_audioMuteBtn != nullptr) {
-    m_audioMuteBtn->setGlyph(muted ? "volume-mute" : "volume-high");
-    m_audioMuteBtn->setCustomPalette(makeCircularGlassPalette(muted, opacity, scale, m_config));
-    m_audioMuteBtn->setEnabled(available);
+    m_audioMuteBtn->setGlyph(audioVolumeGlyph(sinkAvailable ? sink->volume : 0.0F, sinkMuted, false));
+    m_audioMuteBtn->setCustomPalette(makeCircularGlassPalette(sinkMuted, opacity, scale, m_config));
+    m_audioMuteBtn->setEnabled(sinkAvailable);
   }
 
-  const auto now = std::chrono::steady_clock::now();
-  const bool holdoff = (m_audioSlider != nullptr && m_audioSlider->dragging()) || now < m_audioHoldoffUntil;
-  if (!holdoff) {
+  const bool sinkHoldoff = (m_audioSlider != nullptr && m_audioSlider->dragging()) || now < m_audioHoldoffUntil;
+  if (!sinkHoldoff) {
     if (m_audioPercent != nullptr) {
-      m_audioPercent->setText(available ? (muted ? "0%" : std::format("{}%", pct)) : "--");
+      m_audioPercent->setText(sinkAvailable ? (sinkMuted ? "0%" : std::format("{}%", sinkPct)) : "--");
     }
     if (m_audioSlider != nullptr) {
-      m_audioSlider->setEnabled(available);
+      m_audioSlider->setEnabled(sinkAvailable);
       m_updatingAudioSlider = true;
-      m_audioSlider->setValue(static_cast<double>(std::clamp(pct, 0, 100)));
+      m_audioSlider->setValue(static_cast<double>(std::clamp(sinkPct, 0, 100)));
       m_updatingAudioSlider = false;
+    }
+  }
+
+  if (m_audioSinkList != nullptr) {
+    const bool showSinks = m_outputListOpen && !sinkOptions.empty();
+    if (showSinks) {
+      rebuildAudioDeviceList(m_audioSinkList, sinkOptions, m_renderedSinks, false);
+    }
+    if (m_audioSinkList->visible() != showSinks) {
+      m_audioSinkList->setVisible(showSinks);
+      m_audioSinkList->setParticipatesInLayout(showSinks);
+      PanelManager::instance().requestLayout();
+    }
+  }
+
+  // --- Input / Mic (Ввод) ---
+  const AudioNode* source = m_audio != nullptr ? m_audio->defaultSource() : nullptr;
+  const bool sourceAvailable = source != nullptr;
+  const bool micMuted = sourceAvailable && source->muted;
+  const int micPct = sourceAvailable ? static_cast<int>(std::lround(std::max(0.0F, source->volume) * 100.0F)) : 0;
+
+  std::vector<AudioDeviceOption> sourceOptions;
+  if (m_audio != nullptr) {
+    const auto& st = m_audio->state();
+    sourceOptions.reserve(st.sources.size());
+    for (const auto& node : st.sources) {
+      if (node.available || node.id == st.defaultSourceId) {
+        sourceOptions.push_back({
+            .id = node.id,
+            .label = audioDeviceLabel(node),
+            .isDefault = node.id == st.defaultSourceId,
+        });
+      }
+    }
+  }
+
+  if (m_micSourcePill != nullptr) {
+    const std::string label = truncateUtf8(sourceAvailable ? audioDeviceLabel(*source) : "Ввод", 20);
+    m_micSourcePill->setText(label + (m_inputListOpen ? " ▴" : " ▾"));
+    m_micSourcePill->setCustomPalette(makeCircularGlassPalette(m_inputListOpen, opacity, scale, m_config));
+    m_micSourcePill->setEnabled(!sourceOptions.empty());
+  }
+
+  if (m_micMuteBtn != nullptr) {
+    m_micMuteBtn->setGlyph(audioVolumeGlyph(sourceAvailable ? source->volume : 0.0F, micMuted, true));
+    m_micMuteBtn->setCustomPalette(makeCircularGlassPalette(micMuted, opacity, scale, m_config));
+    m_micMuteBtn->setEnabled(sourceAvailable);
+  }
+
+  const bool micHoldoff = (m_micSlider != nullptr && m_micSlider->dragging()) || now < m_micHoldoffUntil;
+  if (!micHoldoff) {
+    if (m_micPercent != nullptr) {
+      m_micPercent->setText(sourceAvailable ? (micMuted ? "0%" : std::format("{}%", micPct)) : "--");
+    }
+    if (m_micSlider != nullptr) {
+      m_micSlider->setEnabled(sourceAvailable);
+      m_updatingMicSlider = true;
+      m_micSlider->setValue(static_cast<double>(std::clamp(micPct, 0, 100)));
+      m_updatingMicSlider = false;
+    }
+  }
+
+  if (m_micSourceList != nullptr) {
+    const bool showSources = m_inputListOpen && !sourceOptions.empty();
+    if (showSources) {
+      rebuildAudioDeviceList(m_micSourceList, sourceOptions, m_renderedSources, true);
+    }
+    if (m_micSourceList->visible() != showSources) {
+      m_micSourceList->setVisible(showSources);
+      m_micSourceList->setParticipatesInLayout(showSources);
+      PanelManager::instance().requestLayout();
     }
   }
 }

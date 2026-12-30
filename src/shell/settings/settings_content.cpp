@@ -46,28 +46,33 @@ namespace settings {
       return path.size() == 2 && path[0] == "dock" && path[1] == "launcher_icon";
     }
 
-    Button::ButtonPalette makeGlassGroupPillPalette(float scale) {
-      const auto& gs = glassSettings();
-      const float rimAlpha = std::clamp(gs.panelBorderOpacity, 0.12F, 0.34F) * 0.9F;
+    Button::ButtonPalette makeGlassGroupPillPalette(float /*scale*/) {
+      const bool light = shell::panel_surface::isLightGlassTheme();
       return Button::ButtonPalette{
-          .borderWidth = 1.0F * scale,
+          .borderWidth = 0.0F,
           .normal =
               {
-                  .bg = shell::panel_surface::isLightGlassTheme() ? shell::panel_surface::glassSubtleFill(gs.panelCardOpacity) : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.06F}),
-                  .border = shell::panel_surface::specularRimColor(rimAlpha),
-                  .label = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+                  .bg = light ? fixedColorSpec(Color{0.14F, 0.17F, 0.24F, 0.05F})
+                              : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.045F}),
+                  .border = clearColorSpec(),
+                  .label = light ? colorSpecFromRole(ColorRole::OnSurfaceVariant)
+                                 : fixedColorSpec(Color{139.0F / 255.0F, 149.0F / 255.0F, 168.0F / 255.0F, 1.0F}),
               },
           .hover =
               {
-                  .bg = shell::panel_surface::isLightGlassTheme() ? shell::panel_surface::glassHoverFill(gs.panelCardOpacity) : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.13F}),
-                  .border = shell::panel_surface::specularRimColor(std::min(1.0F, rimAlpha + 0.14F)),
-                  .label = colorSpecFromRole(ColorRole::OnSurface),
+                  .bg = light ? fixedColorSpec(Color{0.14F, 0.17F, 0.24F, 0.09F})
+                              : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.09F}),
+                  .border = clearColorSpec(),
+                  .label = light ? colorSpecFromRole(ColorRole::OnSurface)
+                                 : fixedColorSpec(Color{242.0F / 255.0F, 244.0F / 255.0F, 248.0F / 255.0F, 1.0F}),
               },
           .pressed =
               {
-                  .bg = colorSpecFromRole(ColorRole::Primary, 0.28F),
-                  .border = shell::panel_surface::specularRimColor(std::min(1.0F, rimAlpha + 0.20F)),
-                  .label = colorSpecFromRole(ColorRole::OnSurface),
+                  .bg = light ? fixedColorSpec(Color{0.14F, 0.17F, 0.24F, 0.14F})
+                              : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.15F}),
+                  .border = clearColorSpec(),
+                  .label = light ? colorSpecFromRole(ColorRole::OnSurface)
+                                 : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 1.0F}),
               },
           .disabled =
               {
@@ -77,9 +82,11 @@ namespace settings {
               },
           .selected =
               Button::ButtonStateColors{
-                  .bg = colorSpecFromRole(ColorRole::Primary, 0.24F),
-                  .border = shell::panel_surface::specularRimColor(std::min(1.0F, rimAlpha + 0.12F)),
-                  .label = colorSpecFromRole(ColorRole::OnSurface),
+                  .bg = light ? fixedColorSpec(Color{0.14F, 0.17F, 0.24F, 0.13F})
+                              : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.14F}),
+                  .border = clearColorSpec(),
+                  .label = light ? colorSpecFromRole(ColorRole::OnSurface)
+                                 : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 1.0F}),
               },
       };
     }
@@ -180,21 +187,39 @@ namespace settings {
       return i18n::tr("settings.navigation.groups." + std::string(group));
     };
 
+    const bool glassMode =
+        ctx.config.shell.panel.transparencyMode == PanelTransparencyMode::Glass && ctx.config.shell.glass.settingsWindow;
+    const bool darkGlass = glassMode && !shell::panel_surface::isLightGlassTheme();
+
     const auto makeSection = [&](std::string_view title, SettingsSection sectionKey) -> Flex* {
       auto titleRow = ui::row(
-          {.align = FlexAlign::Center, .gap = Style::spaceSm * scale},
+          {.align = FlexAlign::Center, .gap = (glassMode ? 10.0F : Style::spaceSm) * scale},
           ui::glyph({
               .glyph = std::string(sectionGlyph(sectionKey)),
-              .glyphSize = Style::fontSizeHeader * scale,
-              .color = colorSpecFromRole(ColorRole::Primary),
+              .glyphSize = (glassMode ? 20.0F : Style::fontSizeHeader) * scale,
+              .color = glassMode
+                  ? (darkGlass ? fixedColorSpec(Color{242.0F / 255.0F, 244.0F / 255.0F, 248.0F / 255.0F, 0.72F})
+                               : colorSpecFromRole(ColorRole::OnSurfaceVariant))
+                  : colorSpecFromRole(ColorRole::Primary),
           }),
-          makeLabel(title, Style::fontSizeHeader * scale, colorSpecFromRole(ColorRole::Primary), FontWeight::Bold)
+          makeLabel(
+              title, (glassMode ? 24.0F : Style::fontSizeHeader) * scale,
+              glassMode ? (darkGlass ? fixedColorSpec(Color{244.0F / 255.0F, 246.0F / 255.0F, 250.0F / 255.0F, 1.0F})
+                                     : colorSpecFromRole(ColorRole::OnSurface))
+                        : colorSpecFromRole(ColorRole::Primary),
+              glassMode ? FontWeight::SemiBold : FontWeight::Bold
+          )
       );
       auto section = ui::column({
           .align = FlexAlign::Stretch,
-          .gap = Style::spaceSm * scale,
-          .padding = Style::spaceLg * scale,
+          .gap = (glassMode ? 12.0F : Style::spaceSm) * scale,
           .fill = clearColorSpec(),
+          .configure = [glassMode, scale](Flex& flex) {
+            flex.setPadding(
+                (glassMode ? Style::spaceXs : Style::spaceLg) * scale, Style::spaceLg * scale,
+                Style::spaceLg * scale, Style::spaceLg * scale
+            );
+          },
       });
       if (ctx.pageTitleRow != nullptr && ctx.searchQuery.empty() && ctx.pageTitleRow->children().empty()) {
         ctx.pageTitleRow->addChild(std::move(titleRow));
@@ -1289,8 +1314,6 @@ namespace settings {
       expandedGroups = &pageIt->second;
     }
 
-    const bool glassMode =
-        ctx.config.shell.panel.transparencyMode == PanelTransparencyMode::Glass && ctx.config.shell.glass.settingsWindow;
     std::unordered_map<std::string, Button*> pillByGroup;
     if (collapsibleGroups && ctx.groupJumpRow != nullptr) {
       for (const auto& group : pageGroupKeys) {
@@ -1305,10 +1328,10 @@ namespace settings {
                 .variant = isExpanded ? ButtonVariant::Primary : ButtonVariant::Default,
                 .customPalette =
                     glassMode ? std::optional<Button::ButtonPalette>{makeGlassGroupPillPalette(scale)} : std::nullopt,
-                .minHeight = 30.0F * scale,
+                .minHeight = (glassMode ? 28.0F : 30.0F) * scale,
                 .paddingV = Style::spaceXs * scale,
                 .paddingH = Style::spaceMd * scale,
-                .radius = 15.0F * scale,
+                .radius = (glassMode ? 14.0F : 15.0F) * scale,
                 .configure = [](Button& button) {
                   if (button.label() != nullptr) {
                     button.label()->setFontWeight(FontWeight::Medium);
@@ -1459,9 +1482,15 @@ namespace settings {
            .fillWidth = true,
            .flexGrow = 2.0F,
            .configure =
-               [glassMode, scale](Flex& box) {
+               [glassMode, darkGlass, scale](Flex& box) {
                  if (glassMode) {
-                   shell::panel_surface::applyGlassCardChrome(box, nullptr, scale, glassSettings().panelCardOpacity);
+                   if (darkGlass) {
+                     box.setFill(fixedColorSpec(Color{12.0F / 255.0F, 15.0F / 255.0F, 22.0F / 255.0F, 0.58F}));
+                     box.setRadius(16.0F * scale);
+                     box.setBorder(Color{1.0F, 1.0F, 1.0F, 0.09F}, 1.0F * scale);
+                   } else {
+                     shell::panel_surface::applyGlassCardChrome(box, nullptr, scale, glassSettings().panelCardOpacity);
+                   }
                  }
                }},
           makeLabel(

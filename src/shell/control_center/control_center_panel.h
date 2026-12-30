@@ -162,6 +162,7 @@ private:
   void applyTabTransitionLayout();
   int visibleTabOrdinal(TabId tab) const;
   void syncTabVisibility();
+  static bool isSidebarHiddenTab(TabId tab) noexcept;
   bool isTabFeatureAvailable(TabId tab) const;
   bool isTabVisible(TabId tab) const;
   bool isTabShown(TabId tab) const;

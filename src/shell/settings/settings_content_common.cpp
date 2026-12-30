@@ -25,22 +25,36 @@ namespace settings {
     // opacity, so a full-strength card fill would match them. Mixing the theme's own elevated tone
     // partway toward Surface keeps the palette hue and still reads distinct from those controls.
     constexpr float kCardFillOpacity = 0.4F;
-    constexpr float kGlassCardRadius = 18.0F;
+    constexpr float kGlassCardRadius = 16.0F;
+    constexpr float kGlassCardPadding = 18.0F;
+
+    ColorSpec cardTitleColor() {
+      if (shell::panel_surface::isGlassMode() && !shell::panel_surface::isLightGlassTheme()) {
+        return fixedColorSpec(Color{242.0F / 255.0F, 244.0F / 255.0F, 248.0F / 255.0F, 1.0F});
+      }
+      return colorSpecFromRole(ColorRole::OnSurface);
+    }
+
+    ColorSpec cardDescriptionColor() {
+      if (shell::panel_surface::isGlassMode() && !shell::panel_surface::isLightGlassTheme()) {
+        return fixedColorSpec(Color{139.0F / 255.0F, 149.0F / 255.0F, 168.0F / 255.0F, 1.0F});
+      }
+      return colorSpecFromRole(ColorRole::OnSurfaceVariant);
+    }
 
     void applySettingsCardChrome(Flex& container, float scale) {
       if (shell::panel_surface::isGlassMode()) {
         const auto& gs = glassSettings();
         const bool light = shell::panel_surface::isLightGlassTheme();
-        // Dark smoked glass: deep tinted fill keeps text razor-sharp on any wallpaper.
         container.setFill(
             light ? shell::panel_surface::glassCardFill(gs.panelCardOpacity)
-                  : fixedColorSpec(Color{14.0F / 255.0F, 17.0F / 255.0F, 26.0F / 255.0F, 0.62F})
+                  : fixedColorSpec(Color{12.0F / 255.0F, 15.0F / 255.0F, 22.0F / 255.0F, 0.58F})
         );
         container.setRadius(kGlassCardRadius * scale);
         if (light) {
           container.setBorder(shell::panel_surface::cardBorderColor(), 1.0F * scale);
         } else {
-          container.setBorder(Color{1.0F, 1.0F, 1.0F, 0.12F}, 1.0F * scale);
+          container.setBorder(Color{1.0F, 1.0F, 1.0F, 0.09F}, 1.0F * scale);
         }
         return;
       }
@@ -244,11 +258,15 @@ namespace settings {
             .gap = Style::spaceSm * scale,
             .configure =
                 [scale](Flex& container) {
-                  container.setPadding((Style::spaceMd + 4.0F) * scale, (Style::spaceLg + 4.0F) * scale);
+                  if (shell::panel_surface::isGlassMode()) {
+                    container.setPadding(kGlassCardPadding * scale);
+                  } else {
+                    container.setPadding((Style::spaceMd + 4.0F) * scale, (Style::spaceLg + 4.0F) * scale);
+                  }
                   applySettingsCardChrome(container, scale);
                 },
         },
-        makeLabel(title, Style::fontSizeTitle * scale, colorSpecFromRole(ColorRole::OnSurface), FontWeight::SemiBold),
+        makeLabel(title, Style::fontSizeTitle * scale, cardTitleColor(), FontWeight::SemiBold),
         ui::column({
             .out = &bodyRaw,
             .align = FlexAlign::Stretch,
@@ -260,8 +278,13 @@ namespace settings {
   }
 
   Flex* addSettingsGroupCard(SettingsGroupCardProps props) {
-    auto card = ui::column({.align = FlexAlign::Stretch, .configure = [scale = props.scale](Flex& container) {
-                              container.setPadding((Style::spaceMd + 4.0F) * scale, (Style::spaceLg + 4.0F) * scale);
+    const bool glassMode = shell::panel_surface::isGlassMode();
+    auto card = ui::column({.align = FlexAlign::Stretch, .configure = [scale = props.scale, glassMode](Flex& container) {
+                              if (glassMode) {
+                                container.setPadding(kGlassCardPadding * scale);
+                              } else {
+                                container.setPadding((Style::spaceMd + 4.0F) * scale, (Style::spaceLg + 4.0F) * scale);
+                              }
                               applySettingsCardChrome(container, scale);
                             }});
     auto body = ui::column({
@@ -276,7 +299,7 @@ namespace settings {
     collapsible->setScale(props.scale);
     collapsible->setHeaderPadding(Style::spaceXs, 0.0F);
     collapsible->setHeader(makeLabel(
-        props.title, Style::fontSizeTitle * props.scale, colorSpecFromRole(ColorRole::OnSurface), FontWeight::SemiBold
+        props.title, Style::fontSizeTitle * props.scale, cardTitleColor(), FontWeight::SemiBold
     ));
     collapsible->setBody(std::move(body));
     collapsible->setExpandedImmediate(props.expandedGroups.contains(props.group));
@@ -286,24 +309,28 @@ namespace settings {
     const std::string group = std::move(props.group);
     if (props.pill != nullptr) {
       props.pill->setOnClick([expandedGroups, group, pill = props.pill, collapsibleRaw,
-                              scrollToTop = props.scrollToTop] {
+                              scrollToTop = props.scrollToTop, glassMode] {
         if (expandedGroups->contains(group)) {
           expandedGroups->erase(group);
           pill->setSelected(false);
-          pill->setVariant(ButtonVariant::Default);
+          if (!glassMode) {
+            pill->setVariant(ButtonVariant::Default);
+          }
           collapsibleRaw->setExpanded(false);
           return;
         }
         expandedGroups->insert(group);
         pill->setSelected(true);
-        pill->setVariant(ButtonVariant::Primary);
+        if (!glassMode) {
+          pill->setVariant(ButtonVariant::Primary);
+        }
         collapsibleRaw->setExpandedImmediate(true);
         if (scrollToTop) {
           scrollToTop(*collapsibleRaw);
         }
       });
     }
-    collapsible->setOnToggle([expandedGroups, group, pill = props.pill](bool expanded) {
+    collapsible->setOnToggle([expandedGroups, group, pill = props.pill, glassMode](bool expanded) {
       if (expanded) {
         expandedGroups->insert(group);
       } else {
@@ -311,7 +338,9 @@ namespace settings {
       }
       if (pill != nullptr) {
         pill->setSelected(expanded);
-        pill->setVariant(expanded ? ButtonVariant::Primary : ButtonVariant::Default);
+        if (!glassMode) {
+          pill->setVariant(expanded ? ButtonVariant::Primary : ButtonVariant::Default);
+        }
       }
     });
     card->addChild(std::move(collapsible));
@@ -482,7 +511,7 @@ namespace settings {
     return ui::label({
         .text = std::string(text),
         .fontSize = Style::fontSizeCaption * scale,
-        .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+        .color = cardDescriptionColor(),
         .maxLines = kSettingDescriptionMaxLines,
     });
   }
