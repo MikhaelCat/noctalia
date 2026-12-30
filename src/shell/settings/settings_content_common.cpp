@@ -45,16 +45,13 @@ namespace settings {
     void applySettingsCardChrome(Flex& container, float scale) {
       if (shell::panel_surface::isGlassMode()) {
         const auto& gs = glassSettings();
-        const bool light = shell::panel_surface::isLightGlassTheme();
-        container.setFill(
-            light ? shell::panel_surface::glassCardFill(gs.panelCardOpacity)
-                  : fixedColorSpec(Color{12.0F / 255.0F, 15.0F / 255.0F, 22.0F / 255.0F, 0.58F})
-        );
+        container.setFill(shell::panel_surface::glassCardFill(gs.panelCardOpacity));
         container.setRadius(kGlassCardRadius * scale);
-        if (light) {
-          container.setBorder(shell::panel_surface::cardBorderColor(), 1.0F * scale);
+        const float rimWidth = shell::panel_surface::cardBorderWidth(nullptr, scale);
+        if (rimWidth > 0.0F && gs.panelBorderOpacity > 0.0F) {
+          container.setBorder(shell::panel_surface::specularRimColor(gs.panelBorderOpacity), rimWidth);
         } else {
-          container.setBorder(Color{1.0F, 1.0F, 1.0F, 0.09F}, 1.0F * scale);
+          container.clearBorder();
         }
         return;
       }

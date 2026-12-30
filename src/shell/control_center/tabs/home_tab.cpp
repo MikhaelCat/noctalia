@@ -71,6 +71,14 @@ namespace {
   constexpr std::array<std::string_view, 3> kProfileKeys = {"power-saver", "balanced", "performance"};
   constexpr std::array<const char*, 3> kProfileLabels = {"ЭКО", "БАЛАНС", "МАКС"};
 
+  bool isDedicatedHomeTabShortcut(std::string_view type) noexcept {
+    return type == "wifi" || type == "network" || type == "bluetooth" || type == "notification"
+        || type == "notifications" || type == "dnd" || type == "dark_mode" || type == "dark-mode"
+        || type == "theme" || type == "nightlight" || type == "night-light" || type == "night_light"
+        || type == "audio" || type == "mic_mute" || type == "mic-mute" || type == "power_profile"
+        || type == "power-profile" || type == "session";
+  }
+
   bool isDarkGlassMode(const ConfigService* config) noexcept {
     return shell::panel_surface::isGlassMode(config) && !shell::panel_surface::isLightGlassTheme();
   }
@@ -78,11 +86,8 @@ namespace {
   void applyAnoCardStyle(Flex& card, float scale, float fillOpacity, const ConfigService* config) {
     applySectionCardStyle(card, scale, fillOpacity);
     shell::panel_surface::applyGlassCardChrome(card, config, scale, fillOpacity);
-    if (isDarkGlassMode(config)) {
-      // Ano Shell dark smoked liquid glass: rgba(14,17,26,0.64), r18, 1px rgba(255,255,255,0.13) specular rim.
-      card.setFill(fixedColorSpec(Color{14.0F / 255.0F, 17.0F / 255.0F, 26.0F / 255.0F, 0.64F}));
+    if (shell::panel_surface::isGlassMode(config)) {
       card.setRadius(kCardRadiusPx * scale);
-      card.setBorder(fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.13F}), 1.0F);
     }
   }
 
@@ -316,12 +321,9 @@ namespace {
 
   void applyPillContainerStyle(Flex& pill, float fillOpacity, const ConfigService* config) {
     pill.setRadius(kPillRadiusPx);
-    if (isDarkGlassMode(config)) {
-      pill.setFill(fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.06F}));
-      pill.setBorder(fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.12F}), 1.0F);
-    } else if (shell::panel_surface::isGlassMode(config)) {
+    if (shell::panel_surface::isGlassMode(config)) {
       pill.setFill(shell::panel_surface::glassSubtleFill(fillOpacity));
-      pill.setBorder(shell::panel_surface::cardBorderColor(config), 1.0F);
+      pill.setBorder(shell::panel_surface::specularRimColor(glassSettings().panelBorderOpacity), 1.0F);
     } else {
       pill.setFill(colorSpecFromRole(ColorRole::Surface, std::clamp(fillOpacity, 0.55F, 1.0F)));
       pill.setBorder(colorSpecFromRole(ColorRole::OutlineVariant), Style::borderWidth);
@@ -340,14 +342,10 @@ namespace {
     InputArea* areaPtr = area.get();
     if (hoverBorder) {
       const auto updateHover = [hostPtr, config](bool hovered) {
-        if (isDarkGlassMode(config)) {
+        if (shell::panel_surface::isGlassMode(config)) {
           hostPtr->setBorder(
-              fixedColorSpec(Color{1.0F, 1.0F, 1.0F, hovered ? 0.28F : 0.13F}),
-              1.0F
-          );
-        } else if (shell::panel_surface::isGlassMode(config)) {
-          hostPtr->setBorder(
-              hovered ? shell::panel_surface::hoverBorderColor(config) : shell::panel_surface::cardBorderColor(config),
+              hovered ? shell::panel_surface::hoverBorderColor(config)
+                      : shell::panel_surface::specularRimColor(glassSettings().panelBorderOpacity),
               1.0F
           );
         } else if (hovered) {
@@ -430,12 +428,9 @@ namespace {
 
   void applyDeviceListContainerStyle(Flex& list, float scale, float fillOpacity, const ConfigService* config) {
     list.setRadius(12.0F * scale);
-    if (isDarkGlassMode(config)) {
-      list.setFill(fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.05F}));
-      list.setBorder(fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.10F}), 1.0F);
-    } else if (shell::panel_surface::isGlassMode(config)) {
+    if (shell::panel_surface::isGlassMode(config)) {
       list.setFill(shell::panel_surface::glassSubtleFill(fillOpacity));
-      list.setBorder(shell::panel_surface::cardBorderColor(config), 1.0F);
+      list.setBorder(shell::panel_surface::specularRimColor(glassSettings().panelBorderOpacity), 1.0F);
     } else {
       list.setFill(colorSpecFromRole(ColorRole::Surface, std::clamp(fillOpacity, 0.55F, 1.0F)));
       list.setBorder(colorSpecFromRole(ColorRole::OutlineVariant), Style::borderWidth);
@@ -1200,14 +1195,13 @@ std::unique_ptr<Flex> HomeTab::create() {
   m_cardsStack->addChild(std::move(audioCard));
 
   // =========================================================================
-  // ROW 5: Quick Toggles 2x4 circular grid card
+  // ROW 5: Quick Toggles grid card (unique shortcuts not already on HomeTab)
   // =========================================================================
   const std::vector<ShortcutConfig> fallbackShortcuts = defaultControlCenterShortcuts();
   const auto& shortcuts =
       (m_config != nullptr && !m_config->config().controlCenter.shortcuts.empty())
           ? m_config->config().controlCenter.shortcuts
           : fallbackShortcuts;
-  const std::size_t count = std::min(shortcuts.size(), kMaxQuickToggles);
 
   std::vector<std::unique_ptr<Shortcut>> previous;
   previous.reserve(m_shortcutPads.size());
@@ -1253,8 +1247,15 @@ std::unique_ptr<Flex> HomeTab::create() {
   m_shortcutsGrid = grid.get();
 
   const float toggleBtnSize = 42.0F * scale;
-  for (std::size_t i = 0; i < count; ++i) {
-    const auto& sc = shortcuts[i];
+  std::vector<std::string_view> seenShortcutTypes;
+  seenShortcutTypes.reserve(kMaxQuickToggles);
+  for (const auto& sc : shortcuts) {
+    if (m_shortcutPads.size() >= kMaxQuickToggles) {
+      break;
+    }
+    if (isDedicatedHomeTabShortcut(sc.type) || std::ranges::contains(seenShortcutTypes, std::string_view(sc.type))) {
+      continue;
+    }
     auto shortcut = takeReusable(sc.type);
     if (shortcut != nullptr && pluginsChanged && scripting::isValidPluginEntryId(sc.type)) {
       shortcut.reset();
@@ -1266,6 +1267,7 @@ std::unique_ptr<Flex> HomeTab::create() {
     if (shortcut == nullptr) {
       continue;
     }
+    seenShortcutTypes.push_back(sc.type);
     if (reused) {
       shortcut->onPanelOpen();
     }
@@ -1345,6 +1347,8 @@ std::unique_ptr<Flex> HomeTab::create() {
   }
 
   if (!m_shortcutPads.empty()) {
+    // 1-4 unique shortcuts: clean single row; 5-8: clean 2x4 grid.
+    grid->setColumns(std::clamp<std::size_t>(m_shortcutPads.size(), 1, kQuickToggleColumns));
     shortcutsCard->addChild(std::move(grid));
     m_cardsStack->addChild(std::move(shortcutsCard));
   } else {
@@ -1399,22 +1403,14 @@ std::unique_ptr<Flex> HomeTab::create() {
   batteryZone->addChild(
       ui::column(
           {.align = FlexAlign::Stretch, .gap = 1.0F * scale, .flexGrow = 1.0F},
-          ui::row(
-              {.align = FlexAlign::Center, .gap = 4.0F * scale},
-              ui::label({
-                  .out = &m_batteryPercent,
-                  .text = "AC",
-                  .fontSize = 13.0F * scale,
-                  .fontWeight = FontWeight::Bold,
-                  .color = colorSpecFromRole(ColorRole::OnSurface),
-                  .maxLines = 1,
-              }),
-              ui::glyph({
-                  .glyph = "chevron-right",
-                  .glyphSize = 13.0F * scale,
-                  .color = scaleAlpha(colorSpecFromRole(ColorRole::OnSurfaceVariant), 0.72F),
-              })
-          ),
+          ui::label({
+              .out = &m_batteryPercent,
+              .text = "AC",
+              .fontSize = 13.0F * scale,
+              .fontWeight = FontWeight::Bold,
+              .color = colorSpecFromRole(ColorRole::OnSurface),
+              .maxLines = 1,
+          }),
           ui::label({
               .out = &m_batteryStatus,
               .text = "От сети",
@@ -1426,7 +1422,6 @@ std::unique_ptr<Flex> HomeTab::create() {
       )
   );
 
-  attachClickableOverlay(*batteryZone, [this] { navigateToTab("power"); });
   powerCard->addChild(std::move(batteryZone));
 
   auto profilePill = ui::row({

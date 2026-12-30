@@ -1482,14 +1482,16 @@ namespace settings {
            .fillWidth = true,
            .flexGrow = 2.0F,
            .configure =
-               [glassMode, darkGlass, scale](Flex& box) {
+               [glassMode, scale](Flex& box) {
                  if (glassMode) {
-                   if (darkGlass) {
-                     box.setFill(fixedColorSpec(Color{12.0F / 255.0F, 15.0F / 255.0F, 22.0F / 255.0F, 0.58F}));
-                     box.setRadius(16.0F * scale);
-                     box.setBorder(Color{1.0F, 1.0F, 1.0F, 0.09F}, 1.0F * scale);
+                   const auto& gs = glassSettings();
+                   box.setFill(shell::panel_surface::glassCardFill(gs.panelCardOpacity));
+                   box.setRadius(16.0F * scale);
+                   const float rimWidth = shell::panel_surface::cardBorderWidth(nullptr, scale);
+                   if (rimWidth > 0.0F && gs.panelBorderOpacity > 0.0F) {
+                     box.setBorder(shell::panel_surface::specularRimColor(gs.panelBorderOpacity), rimWidth);
                    } else {
-                     shell::panel_surface::applyGlassCardChrome(box, nullptr, scale, glassSettings().panelCardOpacity);
+                     box.clearBorder();
                    }
                  }
                }},

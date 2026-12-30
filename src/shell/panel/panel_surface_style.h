@@ -94,24 +94,14 @@ namespace shell::panel_surface {
     return Style::scaledRadiusXl(scale);
   }
 
-  // Canonical Dark Smoked Liquid Glass opacity curve for outer floating surfaces,
-  // driven live by glassSettings().tint (0.0 -> 0.0, default 0.35 -> 0.62, 1.0 -> 0.90).
-  inline float glassOuterOpacity(float tintValue) noexcept {
-    const float t = std::clamp(tintValue, 0.0F, 1.0F);
-    if (t <= 0.35F) {
-      return (t / 0.35F) * 0.62F;
-    }
-    return 0.62F + ((t - 0.35F) / 0.65F) * 0.28F;
-  }
+  // Canonical crystalline Liquid Glass opacity curve for outer floating surfaces,
+  // driven directly by glassSettings().tint (matching PerformancePanel).
+  inline float glassOuterOpacity(float tintValue) noexcept { return std::clamp(tintValue, 0.0F, 0.85F); }
 
-  // Canonical Dark Smoked Liquid Glass opacity curve for inner cards,
-  // driven live by glassSettings().panelCardOpacity (0.0 -> 0.0, default 0.24 -> 0.64, 1.0 -> 0.92).
+  // Canonical crystalline Liquid Glass opacity curve for inner cards,
+  // driven live by glassSettings().panelCardOpacity (at default 0.24 -> ~0.11).
   inline float glassCardOpacity(float cardOpacityValue) noexcept {
-    const float c = std::clamp(cardOpacityValue, 0.0F, 1.0F);
-    if (c <= 0.24F) {
-      return (c / 0.24F) * 0.64F;
-    }
-    return 0.64F + ((c - 0.24F) / 0.76F) * 0.28F;
+    return std::clamp(cardOpacityValue * 0.45F, 0.0F, 0.50F);
   }
 
   // Canonical outer panel / floating surface smoked fill: rgba(10, 12, 18, alpha) in dark theme,
@@ -128,34 +118,35 @@ namespace shell::panel_surface {
     return glassOuterFillWithAlpha(glassOuterOpacity(tintValue));
   }
 
-  // Canonical inner card smoked fill: rgba(14, 17, 26, alpha) in dark theme,
-  // frosted white in light theme.
+  // Canonical inner card crystalline fill: luminous translucent lift rgba(1, 1, 1, alpha).
   inline ColorSpec glassCardFillWithAlpha(float alpha) noexcept {
     const float a = std::clamp(alpha, 0.0F, 1.0F);
-    if (isLightGlassTheme()) {
-      return fixedColorSpec(Color{1.0F, 1.0F, 1.0F, a});
-    }
-    return fixedColorSpec(Color{14.0F / 255.0F, 17.0F / 255.0F, 26.0F / 255.0F, a});
+    return fixedColorSpec(Color{1.0F, 1.0F, 1.0F, a});
   }
 
-  // Dark Smoked Liquid Glass inner card fill driven live by panelCardOpacity.
+  // Crystalline Liquid Glass inner card fill driven live by panelCardOpacity.
+  // In dark glass mode, uses luminous white translucent lift (~0.08 at default 0.24)
+  // matching PerformancePanel's inner glass tiles.
   inline ColorSpec glassCardFill(float fillOpacity) noexcept {
     const float clamped = std::clamp(fillOpacity, 0.0F, 1.0F);
     if (isLightGlassTheme()) {
       const float alpha = std::clamp(clamped * 0.55F, 0.0F, 0.55F);
       return fixedColorSpec(Color{1.0F, 1.0F, 1.0F, alpha});
     }
-    return fixedColorSpec(Color{14.0F / 255.0F, 17.0F / 255.0F, 26.0F / 255.0F, glassCardOpacity(clamped)});
+    const float alpha = std::clamp(clamped * 0.35F, 0.0F, 0.35F);
+    return fixedColorSpec(Color{1.0F, 1.0F, 1.0F, alpha});
   }
 
-  // Subtler smoked glass wash for list rows, nested expandable rows, and pill containers.
+  // Subtler crystalline glass wash for list rows, sidebars, nested expandable rows, and pill containers.
+  // In dark glass mode, uses ~0.06 luminous lift at default panelCardOpacity = 0.24.
   inline ColorSpec glassSubtleFill(float fillOpacity) noexcept {
     const float clamped = std::clamp(fillOpacity, 0.0F, 1.0F);
     if (isLightGlassTheme()) {
       const float alpha = std::clamp(clamped * 0.40F, 0.0F, 0.42F);
       return fixedColorSpec(Color{1.0F, 1.0F, 1.0F, alpha});
     }
-    return fixedColorSpec(Color{14.0F / 255.0F, 17.0F / 255.0F, 26.0F / 255.0F, glassCardOpacity(clamped) * 0.68F});
+    const float alpha = std::clamp(clamped * 0.25F, 0.0F, 0.25F);
+    return fixedColorSpec(Color{1.0F, 1.0F, 1.0F, alpha});
   }
 
   // Luminous crystalline lift for hovered glass rows, tiles, and buttons.
@@ -169,15 +160,8 @@ namespace shell::panel_surface {
     return fixedColorSpec(Color{1.0F, 1.0F, 1.0F, alpha});
   }
 
-  // Settings window backing: dark smoked charcoal in dark themes so light text stays readable
-  // over bright wallpapers; themed Surface role in light glass themes.
-  inline ColorSpec settingsWindowGlassFill() noexcept {
-    const float tint = std::clamp(glassSettings().tint, 0.0F, 1.0F);
-    if (isLightGlassTheme()) {
-      return colorSpecFromRole(ColorRole::Surface, std::clamp(tint + 0.25F, 0.60F, 0.88F));
-    }
-    return fixedColorSpec(Color{10.0F / 255.0F, 12.0F / 255.0F, 18.0F / 255.0F, std::clamp(tint + 0.25F, 0.60F, 0.88F)});
-  }
+  // Settings window backing: matches PerformancePanel crystalline Liquid Glass directly.
+  inline ColorSpec settingsWindowGlassFill() noexcept { return glassOuterFill(); }
 
   inline ColorSpec cardFillColor(const ConfigService* configService, float fillOpacity) noexcept {
     if (isGlassMode(configService)) {

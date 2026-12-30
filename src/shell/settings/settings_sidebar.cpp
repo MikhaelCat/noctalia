@@ -176,26 +176,21 @@ namespace settings {
           .borderWidth = 1.0F * scale,
           .normal =
               {
-                  .bg = light ? shell::panel_surface::glassSubtleFill(gs.panelCardOpacity)
-                              : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.06F}),
-                  .border = light ? shell::panel_surface::specularRimColor(0.18F)
-                                  : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.09F}),
+                  .bg = shell::panel_surface::glassSubtleFill(gs.panelCardOpacity),
+                  .border = shell::panel_surface::specularRimColor(gs.panelBorderOpacity),
                   .label = monochromeText(true, light),
               },
           .hover =
               {
-                  .bg = light ? shell::panel_surface::glassHoverFill(gs.panelCardOpacity)
-                              : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.11F}),
-                  .border = light ? shell::panel_surface::specularRimColor(0.28F)
-                                  : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.16F}),
+                  .bg = shell::panel_surface::glassHoverFill(gs.panelCardOpacity),
+                  .border = shell::panel_surface::specularRimColor(std::min(1.0F, gs.panelBorderOpacity + 0.10F)),
                   .label = monochromeText(true, light),
               },
           .pressed =
               {
                   .bg = light ? fixedColorSpec(Color{0.14F, 0.17F, 0.24F, 0.16F})
                               : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.16F}),
-                  .border = light ? shell::panel_surface::specularRimColor(0.32F)
-                                  : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.22F}),
+                  .border = shell::panel_surface::specularRimColor(std::min(1.0F, gs.panelBorderOpacity + 0.16F)),
                   .label = monochromeText(true, light),
               },
           .disabled =
@@ -333,7 +328,6 @@ namespace settings {
     const bool glassMode =
         cfg.shell.panel.transparencyMode == PanelTransparencyMode::Glass && cfg.shell.glass.settingsWindow;
 
-    const bool lightGlass = shell::panel_surface::isLightGlassTheme();
     auto sidebarScroll = ui::scrollView({
         .state = &ctx.sidebarScrollState,
         .contentScale = scale,
@@ -341,8 +335,7 @@ namespace settings {
         .viewportPaddingH = 0.0F,
         .viewportPaddingV = 0.0F,
         .fill = glassMode
-            ? (lightGlass ? fixedColorSpec(Color{0.96F, 0.97F, 0.99F, 0.58F})
-                          : fixedColorSpec(Color{8.0F / 255.0F, 10.0F / 255.0F, 15.0F / 255.0F, 0.55F}))
+            ? shell::panel_surface::glassSubtleFill(glassSettings().panelCardOpacity)
             : (ctx.config.shell.settingsWindowTranslucent ? clearColorSpec() : colorSpecFromRole(ColorRole::Surface)),
         .styleRadius = Style::radiusXl,
         .styleRadiusScale = scale,
@@ -350,13 +343,16 @@ namespace settings {
         .fillHeight = true,
         .width = kSidebarWidth * scale,
         .height = 0.0F,
-        .configure = [glassMode, lightGlass, scale](ScrollView& scrollView) {
+        .configure = [glassMode, scale](ScrollView& scrollView) {
           if (glassMode) {
             scrollView.setRadius(kSidebarRailRadius * scale);
-            if (lightGlass) {
-              scrollView.setBorder(shell::panel_surface::cardBorderColor(), 1.0F * scale);
+            const float rimWidth = shell::panel_surface::cardBorderWidth(nullptr, scale);
+            if (rimWidth > 0.0F && glassSettings().panelBorderOpacity > 0.0F) {
+              scrollView.setBorder(
+                  shell::panel_surface::specularRimColor(glassSettings().panelBorderOpacity), rimWidth
+              );
             } else {
-              scrollView.setBorder(Color{1.0F, 1.0F, 1.0F, 0.07F}, 1.0F * scale);
+              scrollView.clearBorder();
             }
           } else {
             scrollView.clearBorder();

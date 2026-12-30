@@ -65,26 +65,11 @@ namespace {
 
   bool launcherDarkGlass() { return glassSettings().glassModeActive && !shell::panel_surface::isLightGlassTheme(); }
 
-  ColorSpec launcherSmokedFill(float alpha) { return fixedColorSpec(Color{14.0F / 255.0F, 17.0F / 255.0F, 26.0F / 255.0F, alpha}); }
-
   ColorSpec launcherWhite(float alpha) { return fixedColorSpec(Color{1.0F, 1.0F, 1.0F, alpha}); }
-
-  template <typename ControlT>
-  void applyLauncherSmokedChrome(
-      ControlT& control, const ConfigService* config, float scale, float opacity, float fillAlpha
-  ) {
-    if (!launcherDarkGlass()) {
-      shell::panel_surface::applyGlassCardChrome(control, config, scale, opacity);
-      return;
-    }
-    control.setFill(launcherSmokedFill(fillAlpha));
-    control.setRadius(18.0F * scale);
-    control.setBorder(launcherWhite(0.13F), std::max(1.0F, std::round(scale)));
-  }
 
   void applyLauncherToolbarStyle(Flex& toolbar, float scale, float opacity, const ConfigService* config) {
     toolbar.setCardStyle(scale, opacity);
-    applyLauncherSmokedChrome(toolbar, config, scale, opacity, 0.68F);
+    shell::panel_surface::applyGlassCardChrome(toolbar, config, scale, opacity);
     toolbar.setPadding(std::round((launcherDarkGlass() ? Style::cardPadding + 2.0F : Style::cardPadding) * scale));
   }
 
@@ -2302,7 +2287,7 @@ void LauncherPanel::onPanelCardOpacityChanged(float opacity) {
   }
   if (m_detailScroll != nullptr) {
     m_detailScroll->setCardStyle(contentScale(), opacity);
-    applyLauncherSmokedChrome(*m_detailScroll, m_config, contentScale(), opacity, 0.64F);
+    shell::panel_surface::applyGlassCardChrome(*m_detailScroll, m_config, contentScale(), opacity);
   }
 }
 
