@@ -526,7 +526,9 @@ void DesktopSysmonWidget::layoutGaugeMode(Renderer& renderer) {
     const float stackH = m_glyph->height() + innerGap + m_label->height();
     const float stackY = dialY + std::round((dialSize - stackH) * 0.5F);
     m_glyph->setPosition(dialX + std::round((dialSize - m_glyph->width()) * 0.5F), stackY);
-    m_label->setPosition(dialX + std::round((dialSize - m_label->width()) * 0.5F), stackY + m_glyph->height() + innerGap);
+    m_label->setPosition(
+        dialX + std::round((dialSize - m_label->width()) * 0.5F), stackY + m_glyph->height() + innerGap
+    );
   } else {
     m_glyph->setPosition(
         dialX + std::round((dialSize - m_glyph->width()) * 0.5F),

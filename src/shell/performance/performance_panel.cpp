@@ -123,12 +123,11 @@ namespace {
                 .border = fixedColorSpec(rgba(0.0F, 0.0F, 0.0F, 0.0F)),
                 .label = scaleAlpha(colorSpecFromRole(ColorRole::OnSurfaceVariant), 0.5F),
             },
-        .selected =
-            Button::ButtonStateColors{
-                .bg = fixedColorSpec(withAlpha(kCyanAccent, 0.24F)),
-                .border = fixedColorSpec(withAlpha(kCyanAccent, 0.48F)),
-                .label = colorSpecFromRole(ColorRole::OnSurface),
-            },
+        .selected = Button::ButtonStateColors{
+            .bg = fixedColorSpec(withAlpha(kCyanAccent, 0.24F)),
+            .border = fixedColorSpec(withAlpha(kCyanAccent, 0.48F)),
+            .label = colorSpecFromRole(ColorRole::OnSurface),
+        },
     };
   }
 
@@ -273,9 +272,8 @@ namespace {
   }
 
   template <typename TileStruct>
-  std::unique_ptr<Flex> buildRingTile(
-      TileStruct& out, std::string_view glyphName, std::string_view title, Color initialTint, float scale
-  ) {
+  std::unique_ptr<Flex>
+  buildRingTile(TileStruct& out, std::string_view glyphName, std::string_view title, Color initialTint, float scale) {
     auto dial = ui::node({.width = kDialSize * scale, .height = kDialSize * scale});
 
     // Outer circular gauge ring
@@ -578,15 +576,14 @@ void PerformancePanel::create() {
             .paddingV = 1.5F * sc,
             .paddingH = 7.0F * sc,
             .radius = 8.0F * sc,
-            .onClick =
-                [this] {
-                  if (m_procSortMode != ProcessSortMode::Ram) {
-                    m_procSortMode = ProcessSortMode::Ram;
-                    updateSortButtons();
-                    m_lastProcSampleAt = {};
-                    PanelManager::instance().refreshPanel("performance");
-                  }
-                },
+            .onClick = [this] {
+              if (m_procSortMode != ProcessSortMode::Ram) {
+                m_procSortMode = ProcessSortMode::Ram;
+                updateSortButtons();
+                m_lastProcSampleAt = {};
+                PanelManager::instance().refreshPanel("performance");
+              }
+            },
         })
     );
 
@@ -631,9 +628,7 @@ void PerformancePanel::create() {
             .color = colorSpecFromRole(ColorRole::OnSurface),
             .maxLines = 1,
         }),
-        std::move(metaPill),
-        ui::spacer(),
-        std::move(sortPill),
+        std::move(metaPill), ui::spacer(), std::move(sortPill),
         ui::button({
             .glyph = "close",
             .glyphSize = 10.5F * sc,
@@ -864,8 +859,10 @@ void PerformancePanel::doLayout(Renderer& renderer, float width, float height) {
     m_netTxLabel->setMaxWidth(netLabelMaxW);
   }
 
-  const float procCardWidth =
-      std::max(60.0F * sc, (width - kTileGap * sc * static_cast<float>(kTopProcessCount - 1)) / static_cast<float>(kTopProcessCount));
+  const float procCardWidth = std::max(
+      60.0F * sc,
+      (width - kTileGap * sc * static_cast<float>(kTopProcessCount - 1)) / static_cast<float>(kTopProcessCount)
+  );
   const float procBarWidth = std::max(30.0F * sc, procCardWidth - 20.0F * sc);
   const float procNameMaxW = std::max(1.0F, procBarWidth - 52.0F * sc);
   const float procMetaMaxW = std::max(1.0F, procBarWidth - 58.0F * sc);
@@ -1051,8 +1048,9 @@ void PerformancePanel::syncMetrics() {
       double gpuPct = 0.0;
       if (stats.gpuUsagePercent.has_value()) {
         gpuPct = *stats.gpuUsagePercent;
-      } else if (stats.gpuVramUsedBytes.has_value() && stats.gpuVramTotalBytes.has_value()
-                 && *stats.gpuVramTotalBytes > 0) {
+      } else if (
+          stats.gpuVramUsedBytes.has_value() && stats.gpuVramTotalBytes.has_value() && *stats.gpuVramTotalBytes > 0
+      ) {
         gpuPct = (static_cast<double>(*stats.gpuVramUsedBytes) / static_cast<double>(*stats.gpuVramTotalBytes)) * 100.0;
       }
       const double gpuRatio = std::clamp(gpuPct / 100.0, 0.0, 1.0);
@@ -1162,8 +1160,8 @@ void PerformancePanel::sampleTopProcesses() {
 
       double cpuPct = 0.0;
       if (elapsedSec > 0.05) {
-        if (const auto it = m_prevProcSamples.find(pid);
-            it != m_prevProcSamples.end() && it->second.startTime == parsed.startTime
+        if (const auto it = m_prevProcSamples.find(pid); it != m_prevProcSamples.end()
+            && it->second.startTime == parsed.startTime
             && parsed.ticks >= it->second.ticks) {
           const double deltaTicks = static_cast<double>(parsed.ticks - it->second.ticks);
           cpuPct = std::clamp((deltaTicks / clkTck) / (elapsedSec * numCpus) * 100.0, 0.0, 100.0);

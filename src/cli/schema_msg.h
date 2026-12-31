@@ -888,14 +888,7 @@ namespace noctalia::cli {
                                              {},
                                              false};
     inline constexpr Command wallpaperStrip{
-        "wallpaper-strip",
-        "Show the wallpaper switcher strip overlay",
-        {},
-        {},
-        {},
-        {},
-        {},
-        false
+        "wallpaper-strip", "Show the wallpaper switcher strip overlay", {}, {}, {}, {}, {}, false
     };
     inline constexpr Command wallpaperSet{
         "wallpaper-set",

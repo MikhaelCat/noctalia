@@ -1403,26 +1403,26 @@ struct ShellConfig {
   std::string clipboardImageActionCommand;
   ShadowStyle shadow;
   struct GlassConfig {
-    float strength = 1.0F;         // rim, sheen and volume intensity; 0 turns the glass look off
-    float tint = 0.35F;            // dimming layer behind glass surfaces (0.0 fully clear, ~0.35 Apple default)
-    float refraction = 1.0F;       // lens-edge bending band and caustic ring; 0 turns it off
-    float bevel = 1.0F;            // physical meniscus bevel width multiplier (0.25 .. 2.0)
-    float dispersion = 1.0F;       // three-channel chromatic dispersion at grazing edges (0.0 .. 2.0)
-    float specular = 1.0F;         // Blinn-Phong specular rim & counter-reflection intensity (0.0 .. 2.0)
-    bool adaptiveContrast = true;  // automatic light/dark polarity & contrast adaptation
-    bool dock = true;              // dock follows the clear glass panel mode
+    float strength = 1.0F;        // rim, sheen and volume intensity; 0 turns the glass look off
+    float tint = 0.35F;           // dimming layer behind glass surfaces (0.0 fully clear, ~0.35 Apple default)
+    float refraction = 1.0F;      // lens-edge bending band and caustic ring; 0 turns it off
+    float bevel = 1.0F;           // physical meniscus bevel width multiplier (0.25 .. 2.0)
+    float dispersion = 1.0F;      // three-channel chromatic dispersion at grazing edges (0.0 .. 2.0)
+    float specular = 1.0F;        // Blinn-Phong specular rim & counter-reflection intensity (0.0 .. 2.0)
+    bool adaptiveContrast = true; // automatic light/dark polarity & contrast adaptation
+    bool dock = true;             // dock follows the clear glass panel mode
     bool notifications = true;
     bool osd = true;
-    bool popups = true;            // context menus, dropdowns, tray menus and tooltips use Liquid Glass
-    bool settingsWindow = true;    // Settings window uses Liquid Glass when panel mode is glass
-    float islandOpacity = 0.18F;        // floating bar glass island fill alpha (0.0 .. 1.0)
-    float islandBorderOpacity = 0.09F;  // floating bar glass island border alpha (0.0 .. 1.0)
-    float islandBorderWidth = 0.85F;    // floating bar glass island border width in px
-    float islandRadius = 15.0F;         // floating bar glass island corner radius in px
-    float panelCardOpacity = 0.24F;     // translucency of cards, inputs & rows inside glass panels (0.0 .. 1.0)
-    float panelBorderOpacity = 0.14F;   // crisp 1px specular border highlight alpha on glass panels/cards (0.0 .. 1.0)
-    float panelBorderWidth = 1.0F;      // glass panel border stroke width in px (0.0 .. 4.0)
-    float panelRadius = 18.0F;          // floating glass panel corner radius in px (0.0 .. 36.0)
+    bool popups = true;                // context menus, dropdowns, tray menus and tooltips use Liquid Glass
+    bool settingsWindow = true;        // Settings window uses Liquid Glass when panel mode is glass
+    float islandOpacity = 0.18F;       // floating bar glass island fill alpha (0.0 .. 1.0)
+    float islandBorderOpacity = 0.09F; // floating bar glass island border alpha (0.0 .. 1.0)
+    float islandBorderWidth = 0.85F;   // floating bar glass island border width in px
+    float islandRadius = 15.0F;        // floating bar glass island corner radius in px
+    float panelCardOpacity = 0.24F;    // translucency of cards, inputs & rows inside glass panels (0.0 .. 1.0)
+    float panelBorderOpacity = 0.14F;  // crisp 1px specular border highlight alpha on glass panels/cards (0.0 .. 1.0)
+    float panelBorderWidth = 1.0F;     // glass panel border stroke width in px (0.0 .. 4.0)
+    float panelRadius = 18.0F;         // floating glass panel corner radius in px (0.0 .. 36.0)
     bool operator==(const GlassConfig&) const = default;
   };
   GlassConfig glass;

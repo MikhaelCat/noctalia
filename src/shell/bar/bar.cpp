@@ -64,9 +64,8 @@ namespace {
         ? 0.0F
         : (clampedHover > 0.0F ? std::clamp(baseRimAlpha + 0.16F * clampedHover, 0.0F, 1.0F) : baseRimAlpha);
     const float rimWidth = shell::panel_surface::borderWidth(nullptr);
-    const float pillRadius = (box.width() > 0.0F && box.height() > 0.0F)
-        ? std::min(box.width(), box.height()) * 0.5F
-        : std::clamp(gs.islandRadius, 0.0F, 36.0F);
+    const float pillRadius = (box.width() > 0.0F && box.height() > 0.0F) ? std::min(box.width(), box.height()) * 0.5F
+                                                                         : std::clamp(gs.islandRadius, 0.0F, 36.0F);
     box.setFill(shell::panel_surface::glassOuterFillWithAlpha(baseAlpha));
     if (rimWidth > 0.0F && rimAlpha > 0.0F) {
       box.setBorder(shell::panel_surface::specularRimColor(rimAlpha), rimWidth);
@@ -705,7 +704,9 @@ namespace {
       }
     }
 
-    spec.exclusiveZone = barConfig.reserveSpace ? reservedBarExclusiveZone(barConfig, shadowConfig) : 0;
+    const bool startsHidden = barConfig.autoHide && !barConfig.smartAutoHide;
+    spec.exclusiveZone =
+        (barConfig.reserveSpace && !startsHidden) ? reservedBarExclusiveZone(barConfig, shadowConfig) : 0;
     return spec;
   }
 
@@ -1390,12 +1391,11 @@ namespace {
         instance.startIslandHover
     );
     updateIsland(
-        instance.centerIslandBg, instance.centerSlot, instance.centerSection, instance.centerWidgets,
-        0.0F, instance.centerIslandHover
+        instance.centerIslandBg, instance.centerSlot, instance.centerSection, instance.centerWidgets, 0.0F,
+        instance.centerIslandHover
     );
     updateIsland(
-        instance.endIslandBg, instance.endSlot, instance.endSection, instance.endWidgets, 0.0F,
-        instance.endIslandHover
+        instance.endIslandBg, instance.endSlot, instance.endSection, instance.endWidgets, 0.0F, instance.endIslandHover
     );
 
     // Subtle vertical hairline dividers between logical clusters inside the central floating island.
@@ -1637,7 +1637,17 @@ namespace {
 
 } // namespace
 
-Bar::Bar() = default;
+Bar* Bar::s_instance = nullptr;
+
+Bar::Bar() { s_instance = this; }
+
+Bar::~Bar() {
+  if (s_instance == this) {
+    s_instance = nullptr;
+  }
+}
+
+Bar* Bar::current() noexcept { return s_instance; }
 
 bool Bar::initialize(const BarServices& services) {
   m_platform = &services.platform;
@@ -1847,6 +1857,7 @@ void Bar::reload() {
       if (m_hoveredInstance == &inst) {
         m_hoveredInstance = nullptr;
       }
+      m_lastReportedVisible.erase(&inst);
       destroyedAny = true;
       return true;
     };
@@ -1890,6 +1901,7 @@ void Bar::reload() {
 void Bar::closeAllInstances() {
   m_surfaceMap.clear();
   m_hoveredInstance = nullptr;
+  m_lastReportedVisible.clear();
   m_instances.clear();
 }
 
@@ -2068,6 +2080,10 @@ void Bar::setAutoHideSuppressionCallback(std::function<bool(const BarInstance&)>
   m_autoHideSuppressionCallback = std::move(callback);
 }
 
+void Bar::setVisibilityChangedCallback(std::function<void()> callback) {
+  m_visibilityChangedCallback = std::move(callback);
+}
+
 void Bar::reevaluateAutoHide() {
   for (const auto& instance : m_instances) {
     if (instance == nullptr
@@ -2146,6 +2162,25 @@ bool Bar::instanceAcceptsPointerInput(const BarInstance& instance) const noexcep
 
 bool Bar::isVisible() const noexcept {
   return std::ranges::any_of(m_instances, [this](const auto& inst) { return instanceEffectivelyVisible(*inst); });
+}
+
+bool Bar::isBarVisibleOnOutput(wl_output* output, std::string_view barName) const noexcept {
+  if (!barName.empty()) {
+    const BarInstance* inst = instanceForBar(output, barName);
+    return inst != nullptr && inst->barConfig.enabled && !inst->ipcLayoutReleased && barContentVisuallyShown(*inst);
+  }
+  for (const auto& inst : m_instances) {
+    if (inst == nullptr || !inst->barConfig.enabled) {
+      continue;
+    }
+    if (output != nullptr && inst->output != output) {
+      continue;
+    }
+    if (!inst->ipcLayoutReleased && barContentVisuallyShown(*inst)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 void Bar::clearInstancePointerState(BarInstance& instance) {
@@ -2228,9 +2263,10 @@ bool Bar::barContentVisuallyShown(const BarInstance& instance) const noexcept {
 }
 
 bool Bar::shouldReserveExclusiveZone(const BarInstance& instance) const noexcept {
-  return barShouldReserveExclusiveZone(
-      instance.barConfig, instance.ipcLayoutReleased, barContentVisuallyShown(instance)
-  );
+  if (instance.ipcLayoutReleased || !instance.barConfig.reserveSpace) {
+    return false;
+  }
+  return barContentVisuallyShown(instance);
 }
 
 void Bar::syncBarExclusiveZone(BarInstance& instance) {
@@ -2241,6 +2277,15 @@ void Bar::syncBarExclusiveZone(BarInstance& instance) {
       ? reservedBarExclusiveZone(instance.barConfig, m_config->config().shell.shadow)
       : 0;
   instance.surface->setExclusiveZone(zone);
+  const bool nowVisible =
+      instance.barConfig.enabled && !instance.ipcLayoutReleased && barContentVisuallyShown(instance);
+  auto [it, inserted] = m_lastReportedVisible.emplace(&instance, nowVisible);
+  if (!inserted && it->second != nowVisible) {
+    it->second = nowVisible;
+    if (m_visibilityChangedCallback) {
+      m_visibilityChangedCallback();
+    }
+  }
 }
 
 void Bar::syncBarSurfaceChrome(BarInstance& instance) {
@@ -2646,6 +2691,7 @@ void Bar::syncInstances() {
       if (m_hoveredInstance == inst.get()) {
         m_hoveredInstance = nullptr;
       }
+      m_lastReportedVisible.erase(inst.get());
     }
     return !found || recreate;
   });
@@ -2702,9 +2748,9 @@ void Bar::createInstance(const WaylandOutput& output, std::size_t barIndex, cons
         );
   const auto fallbackHeight = surfaceSpec.surfaceHeight > 0
       ? surfaceSpec.surfaceHeight
-      : static_cast<std::uint32_t>(
-            std::max<std::int32_t>(1, output.effectiveLogicalHeight() - surfaceSpec.marginTop - surfaceSpec.marginBottom)
-        );
+      : static_cast<std::uint32_t>(std::max<std::int32_t>(
+            1, output.effectiveLogicalHeight() - surfaceSpec.marginTop - surfaceSpec.marginBottom
+        ));
 
   auto surfaceConfig = LayerSurfaceConfig{
       .nameSpace = "noctalia-bar-" + barConfig.name,
@@ -2924,12 +2970,11 @@ void Bar::attachWidgetsToSections(BarInstance& instance) {
             .out = &boxPtr,
             .fill = scaleAlpha(widget.widgetForegroundOr(colorSpecFromRole(ColorRole::OnSurface)), 0.0F),
             .visible = false,
-            .configure =
-                [](Box& box) {
-                  box.setZIndex(-1);
-                  box.setSkipGlass(true);
-                  box.clearBorder();
-                },
+            .configure = [](Box& box) {
+              box.setZIndex(-1);
+              box.setSkipGlass(true);
+              box.clearBorder();
+            },
         })
     );
     widget.setBarHoverBox(boxPtr);
@@ -3699,8 +3744,7 @@ void Bar::applyBarCompositorBlur(BarInstance& instance) const {
   }
   const bool glassMode =
       m_config != nullptr && m_config->config().shell.panel.transparencyMode == PanelTransparencyMode::Glass;
-  if (instance.surface != nullptr && instance.lastBlurRegion.has_value()
-      && instance.lastBlurRegion->empty()) {
+  if (instance.surface != nullptr && instance.lastBlurRegion.has_value() && instance.lastBlurRegion->empty()) {
     // already cleared
   }
   if (!instance.barConfig.compositorBlur && !glassMode) {
@@ -3752,12 +3796,14 @@ void Bar::applyBarCompositorBlur(BarInstance& instance) const {
       if (rw <= 1 || rh <= 1) {
         return;
       }
-      islandRects.push_back(InputRect{
-          .x = x1,
-          .y = y1,
-          .width = rw,
-          .height = rh,
-      });
+      islandRects.push_back(
+          InputRect{
+              .x = x1,
+              .y = y1,
+              .width = rw,
+              .height = rh,
+          }
+      );
     };
 
     pushNodeRect(instance.startIslandBg);
@@ -3930,10 +3976,12 @@ void Bar::buildScene(BarInstance& instance, std::uint32_t width, std::uint32_t h
     instance.hoverUnderlay = instance.slideRoot->addChild(std::move(hoverUnderlay));
 
     auto makeIslandBg = [&instance]() -> Box* {
-      return static_cast<Box*>(instance.contentClip->addChild(ui::box({
-          .visible = false,
-          .configure = [](Box& box) { styleGlassIsland(box); },
-      })));
+      return static_cast<Box*>(instance.contentClip->addChild(
+          ui::box({
+              .visible = false,
+              .configure = [](Box& box) { styleGlassIsland(box); },
+          })
+      ));
     };
     instance.startIslandBg = makeIslandBg();
     instance.centerIslandBg = makeIslandBg();
@@ -4018,12 +4066,10 @@ void Bar::buildScene(BarInstance& instance, std::uint32_t width, std::uint32_t h
     const auto& gs = glassSettings();
     const float glassAlpha = shell::panel_surface::glassOuterOpacity(gs.tint);
     const RoundedRectStyle bgStyle{
-        .fill = useGlassBarBg
-            ? resolveColorSpec(shell::panel_surface::glassOuterFill())
-            : colorForRole(ColorRole::Surface, instance.barConfig.backgroundOpacity),
-        .border = useGlassBarBg
-            ? resolveColorSpec(shell::panel_surface::borderColor(m_config, glassAlpha))
-            : resolveColorSpec(instance.barConfig.border),
+        .fill = useGlassBarBg ? resolveColorSpec(shell::panel_surface::glassOuterFill())
+                              : colorForRole(ColorRole::Surface, instance.barConfig.backgroundOpacity),
+        .border = useGlassBarBg ? resolveColorSpec(shell::panel_surface::borderColor(m_config, glassAlpha))
+                                : resolveColorSpec(instance.barConfig.border),
         .fillMode = FillMode::Solid,
         .corners = concave.corners,
         .logicalInset = concave.logicalInset,

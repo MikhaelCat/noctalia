@@ -1,4 +1,3 @@
-#include "render/core/glass_settings.h"
 #include "shell/switcher/window_switcher.h"
 
 #include "capture/toplevel_thumbnail_capture.h"
@@ -16,6 +15,7 @@
 #include "ipc/ipc_arg_parse.h"
 #include "ipc/ipc_service.h"
 #include "render/animation/animation_manager.h"
+#include "render/core/glass_settings.h"
 #include "render/core/renderer.h"
 #include "render/render_context.h"
 #include "render/scene/input_area.h"
@@ -2074,12 +2074,10 @@ void WindowSwitcher::buildScene(Instance& instance, std::uint32_t width, std::ui
   panel->addChild(
       ui::box({
           .out = &instance.panelBackground,
-          .fill = glassSwitcher ? shell::panel_surface::glassOuterFill()
-                                : colorSpecFromRole(ColorRole::Surface, 1.0F),
+          .fill = glassSwitcher ? shell::panel_surface::glassOuterFill() : colorSpecFromRole(ColorRole::Surface, 1.0F),
           .border = switcherBorder,
           .borderWidth = switcherBorderWidth,
-          .radius = glassSwitcher ? shell::panel_surface::cornerRadius(m_config, scale)
-                                  : Style::scaledRadiusXl(scale),
+          .radius = glassSwitcher ? shell::panel_surface::cornerRadius(m_config, scale) : Style::scaledRadiusXl(scale),
           .visible = layout.boxed,
           .participatesInLayout = false,
       })

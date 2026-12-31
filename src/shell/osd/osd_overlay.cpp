@@ -1,4 +1,3 @@
-#include "render/core/glass_settings.h"
 #include "shell/osd/osd_overlay.h"
 
 #include "compositors/compositor_platform.h"
@@ -9,10 +8,12 @@
 #include "core/ui_phase.h"
 #include "ipc/ipc_arg_parse.h"
 #include "ipc/ipc_service.h"
+#include "render/core/glass_settings.h"
 #include "render/core/renderer.h"
 #include "render/render_context.h"
 #include "render/scene/node.h"
 #include "render/scene/rect_node.h"
+#include "shell/bar/bar.h"
 #include "shell/bar/bar_reserved_zone.h"
 #include "shell/panel/panel_surface_style.h"
 #include "shell/surface/edge_inset.h"
@@ -113,9 +114,7 @@ namespace {
 
   ColorSpec osdBorderColor(const ConfigService* config) {
     if (isOsdGlass(config)) {
-      return shell::panel_surface::borderColor(
-          config, shell::panel_surface::glassOuterOpacity(glassSettings().tint)
-      );
+      return shell::panel_surface::borderColor(config, shell::panel_surface::glassOuterOpacity(glassSettings().tint));
     }
     if (config == nullptr) {
       return colorSpecFromRole(ColorRole::OutlineVariant);
@@ -178,7 +177,11 @@ namespace {
       if (!resolved.enabled || resolved.position != "top") {
         continue;
       }
-      if (resolved.isAutoHideEnabled() && !resolved.autoHideReserveSpace) {
+      if (Bar::current() != nullptr) {
+        if (!Bar::current()->isBarVisibleOnOutput(output.output, resolved.name)) {
+          continue;
+        }
+      } else if (resolved.isAutoHideEnabled() && !resolved.autoHideReserveSpace) {
         continue;
       }
       const auto& shadow = config->config().shell.shadow;
@@ -556,9 +559,8 @@ void OsdOverlay::ensureSurfaces() {
   const std::string configOrientation = (m_config != nullptr && !m_config->config().osd.orientation.empty())
       ? m_config->config().osd.orientation
       : "horizontal";
-  const std::string horizontalPosition = (m_config != nullptr && !m_config->config().osd.position.empty())
-      ? m_config->config().osd.position
-      : "top_right";
+  const std::string horizontalPosition =
+      (m_config != nullptr && !m_config->config().osd.position.empty()) ? m_config->config().osd.position : "top_right";
   const std::string verticalPosition = (m_config != nullptr && !m_config->config().osd.positionVertical.empty())
       ? m_config->config().osd.positionVertical
       : "top_right";

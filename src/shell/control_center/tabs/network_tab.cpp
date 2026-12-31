@@ -211,8 +211,9 @@ namespace {
         .radius = glass ? std::optional<float>{999.0F} : std::nullopt,
         .styleRadius = glass ? std::nullopt : std::optional<float>{Style::radiusSm},
         .styleRadiusScale = glass ? std::nullopt : std::optional<float>{scale},
-        .border = glass ? std::optional<ColorSpec>{shell::panel_surface::specularRimColor(glassSettings().panelBorderOpacity)}
-                        : std::nullopt,
+        .border = glass
+            ? std::optional<ColorSpec>{shell::panel_surface::specularRimColor(glassSettings().panelBorderOpacity)}
+            : std::nullopt,
         .borderWidth = glass ? std::optional<float>{1.0F} : std::nullopt,
     });
     pill->addChild(
@@ -490,10 +491,13 @@ namespace {
       }
       if (shell::panel_surface::isGlassMode()) {
         const auto& gs = glassSettings();
-        setFill(hov ? shell::panel_surface::glassHoverFill(gs.panelCardOpacity)
-                    : shell::panel_surface::glassSubtleFill(gs.panelCardOpacity));
+        setFill(
+            hov ? shell::panel_surface::glassHoverFill(gs.panelCardOpacity)
+                : shell::panel_surface::glassSubtleFill(gs.panelCardOpacity)
+        );
         setBorder(
-            hov ? shell::panel_surface::hoverBorderColor() : shell::panel_surface::specularRimColor(gs.panelBorderOpacity),
+            hov ? shell::panel_surface::hoverBorderColor()
+                : shell::panel_surface::specularRimColor(gs.panelBorderOpacity),
             1.0F
         );
       } else {

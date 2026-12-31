@@ -62,23 +62,23 @@ namespace {
         break;
       }
       switch (fmt[i]) {
-        case 'a':
-        case 'A':
-        case 'b':
-        case 'B':
-        case 'h':
-        case 'd':
-        case 'e':
-        case 'm':
-        case 'y':
-        case 'Y':
-        case 'D':
-        case 'F':
-        case 'x':
-        case 'c':
-          return true;
-        default:
-          break;
+      case 'a':
+      case 'A':
+      case 'b':
+      case 'B':
+      case 'h':
+      case 'd':
+      case 'e':
+      case 'm':
+      case 'y':
+      case 'Y':
+      case 'D':
+      case 'F':
+      case 'x':
+      case 'c':
+        return true;
+      default:
+        break;
       }
     }
     return false;
@@ -98,18 +98,18 @@ namespace {
     out.reserve(text.size());
     for (char ch : text) {
       switch (ch) {
-        case '&':
-          out += "&amp;";
-          break;
-        case '<':
-          out += "&lt;";
-          break;
-        case '>':
-          out += "&gt;";
-          break;
-        default:
-          out.push_back(ch);
-          break;
+      case '&':
+        out += "&amp;";
+        break;
+      case '<':
+        out += "&lt;";
+        break;
+      case '>':
+        out += "&gt;";
+        break;
+      default:
+        out.push_back(ch);
+        break;
       }
     }
     return out;

@@ -50,7 +50,8 @@ private:
   void showLocationPrompt(bool show);
   void hideEffect();
   static std::string todayIso(std::int32_t utcOffsetSeconds);
-  static std::string formattedDateSubtitle(std::int32_t utcOffsetSeconds, const WeatherSnapshot& snapshot, bool showLocation);
+  static std::string
+  formattedDateSubtitle(std::int32_t utcOffsetSeconds, const WeatherSnapshot& snapshot, bool showLocation);
   static std::string hourLabel(const std::string& isoTime, const std::string& timeFormat);
   static std::string weekdayLabel(const std::string& isoDate);
   static WeatherEffectType effectForWeatherCode(std::int32_t code, bool isDay);

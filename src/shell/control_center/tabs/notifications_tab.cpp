@@ -511,8 +511,9 @@ namespace {
       setPadding(0.0F, 0.0F, 0.0F, childIndent);
 
       if (shell::panel_surface::isGlassMode()) {
-        const float cardOpacity =
-            item.kind == NotificationDisplayItemKind::GroupHeader ? std::min(1.0F, m_fillOpacity * 1.25F) : m_fillOpacity;
+        const float cardOpacity = item.kind == NotificationDisplayItemKind::GroupHeader
+            ? std::min(1.0F, m_fillOpacity * 1.25F)
+            : m_fillOpacity;
         shell::panel_surface::applyGlassCardChrome(*m_card, nullptr, m_scale, cardOpacity);
         m_iconSlot->setFill(shell::panel_surface::glassSubtleFill(m_fillOpacity));
         m_iconSlot->setBorder(shell::panel_surface::specularRimColor(glassSettings().panelBorderOpacity), 1.0F);

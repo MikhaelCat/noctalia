@@ -77,12 +77,11 @@ namespace {
                 .border = ColorSpec{},
                 .label = activeLabelColor,
             },
-        .disabled =
-            {
-                .bg = ColorSpec{},
-                .border = ColorSpec{},
-                .label = scaleAlpha(labelColor, Style::disabledAlpha),
-            },
+        .disabled = {
+            .bg = ColorSpec{},
+            .border = ColorSpec{},
+            .label = scaleAlpha(labelColor, Style::disabledAlpha),
+        },
     };
   }
 
@@ -233,19 +232,18 @@ std::unique_ptr<Flex> CalendarTab::create() {
           .out = &m_dateHeroInput,
           .zIndex = 1,
           .participatesInLayout = false,
-          .onClick =
-              [this](const InputArea::PointerData&) {
-                const calendar_view::State state = calendar_view::stateForOffset(m_monthOffset);
-                const bool focusedOnToday = m_monthOffset == 0
-                    && m_selectedYear == state.current.year
-                    && m_selectedMonth == state.current.month
-                    && m_selectedDay == state.current.day;
-                if (focusedOnToday) {
-                  return;
-                }
-                focusToday();
-                PanelManager::instance().refresh();
-              },
+          .onClick = [this](const InputArea::PointerData&) {
+            const calendar_view::State state = calendar_view::stateForOffset(m_monthOffset);
+            const bool focusedOnToday = m_monthOffset == 0
+                && m_selectedYear == state.current.year
+                && m_selectedMonth == state.current.month
+                && m_selectedDay == state.current.day;
+            if (focusedOnToday) {
+              return;
+            }
+            focusToday();
+            PanelManager::instance().refresh();
+          },
       })
   );
   header->addChild(std::move(dateHero));

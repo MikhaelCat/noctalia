@@ -138,8 +138,8 @@ namespace settings {
                   .border = ghost ? clearColorSpec()
                                   : (light ? shell::panel_surface::specularRimColor(0.28F)
                                            : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.16F})),
-                  .label = light ? colorSpecFromRole(ColorRole::OnSurface)
-                                 : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 1.0F}),
+                  .label =
+                      light ? colorSpecFromRole(ColorRole::OnSurface) : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 1.0F}),
               },
           .pressed =
               {
@@ -148,8 +148,8 @@ namespace settings {
                   .border = ghost ? clearColorSpec()
                                   : (light ? shell::panel_surface::specularRimColor(0.32F)
                                            : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.22F})),
-                  .label = light ? colorSpecFromRole(ColorRole::OnSurface)
-                                 : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 1.0F}),
+                  .label =
+                      light ? colorSpecFromRole(ColorRole::OnSurface) : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 1.0F}),
               },
           .disabled =
               {
@@ -161,8 +161,7 @@ namespace settings {
       };
     }
 
-    template <typename ControlT>
-    void applyGlassControlChrome(ControlT& control, float scale, float radiusPx) {
+    template <typename ControlT> void applyGlassControlChrome(ControlT& control, float scale, float radiusPx) {
       control.setSkipGlass(true);
       control.setRadius(radiusPx);
       if (shell::panel_surface::isLightGlassTheme()) {
@@ -543,31 +542,32 @@ namespace settings {
           .selectedIndex = optionIndex(setting.options, setting.selectedValue),
           .scale = scale,
           .surfaceOpacity = glassMode ? std::optional<float>{kGlassControlOpacity} : std::nullopt,
-          .onChange = [setOverride = ctx.setOverride, setOverrides = ctx.setOverrides,
-                       clearOverride = ctx.clearOverride, requestRebuild = ctx.requestRebuild, path, options, valueType,
-                       groupedCommit](std::size_t index) {
-            if (index < options.size()) {
-              if (groupedCommit) {
-                setOverrides(groupedCommit(options[index].value, path));
-              } else if (options[index].value.empty() && valueType == SelectValueType::Integer) {
-                clearOverride(path);
-              } else if (valueType == SelectValueType::Integer) {
-                setOverride(path, static_cast<std::int64_t>(std::stoll(options[index].value)));
-              } else if (valueType == SelectValueType::Boolean) {
-                setOverride(path, options[index].value == "true");
-              } else {
-                setOverride(path, options[index].value);
-              }
-              if (requestRebuild) {
-                requestRebuild();
-              }
-            }
-          },
-          .configure = [glassMode, scale](Segmented& seg) {
-            if (glassMode) {
-              applyGlassControlChrome(seg, scale, Style::radiusXl * scale);
-            }
-          },
+          .onChange =
+              [setOverride = ctx.setOverride, setOverrides = ctx.setOverrides, clearOverride = ctx.clearOverride,
+               requestRebuild = ctx.requestRebuild, path, options, valueType, groupedCommit](std::size_t index) {
+                if (index < options.size()) {
+                  if (groupedCommit) {
+                    setOverrides(groupedCommit(options[index].value, path));
+                  } else if (options[index].value.empty() && valueType == SelectValueType::Integer) {
+                    clearOverride(path);
+                  } else if (valueType == SelectValueType::Integer) {
+                    setOverride(path, static_cast<std::int64_t>(std::stoll(options[index].value)));
+                  } else if (valueType == SelectValueType::Boolean) {
+                    setOverride(path, options[index].value == "true");
+                  } else {
+                    setOverride(path, options[index].value);
+                  }
+                  if (requestRebuild) {
+                    requestRebuild();
+                  }
+                }
+              },
+          .configure =
+              [glassMode, scale](Segmented& seg) {
+                if (glassMode) {
+                  applyGlassControlChrome(seg, scale, Style::radiusXl * scale);
+                }
+              },
       });
     }
 
@@ -596,32 +596,33 @@ namespace settings {
         .surfaceOpacity = glassMode ? std::optional<float>{kGlassControlOpacity} : std::nullopt,
         .width = selectWidth * scale,
         .height = Style::controlHeight * scale,
-        .onSelectionChanged = [clearOverride = ctx.clearOverride, setOverride = ctx.setOverride,
-                               setOverrides = ctx.setOverrides, path, options, clearOnEmpty, valueType,
-                               groupedCommit](std::size_t index, std::string_view /*label*/) {
-          if (index < options.size()) {
-            if (groupedCommit) {
-              setOverrides(groupedCommit(options[index].value, path));
-              return;
-            }
-            if (options[index].value.empty() && (clearOnEmpty || valueType == SelectValueType::Integer)) {
-              clearOverride(path);
-              return;
-            }
-            if (valueType == SelectValueType::Integer) {
-              setOverride(path, static_cast<std::int64_t>(std::stoll(options[index].value)));
-            } else if (valueType == SelectValueType::Boolean) {
-              setOverride(path, options[index].value == "true");
-            } else {
-              setOverride(path, options[index].value);
-            }
-          }
-        },
-        .configure = [glassMode, scale](Select& select) {
-          if (glassMode) {
-            applyGlassControlChrome(select, scale, Style::radiusXl * scale);
-          }
-        },
+        .onSelectionChanged =
+            [clearOverride = ctx.clearOverride, setOverride = ctx.setOverride, setOverrides = ctx.setOverrides, path,
+             options, clearOnEmpty, valueType, groupedCommit](std::size_t index, std::string_view /*label*/) {
+              if (index < options.size()) {
+                if (groupedCommit) {
+                  setOverrides(groupedCommit(options[index].value, path));
+                  return;
+                }
+                if (options[index].value.empty() && (clearOnEmpty || valueType == SelectValueType::Integer)) {
+                  clearOverride(path);
+                  return;
+                }
+                if (valueType == SelectValueType::Integer) {
+                  setOverride(path, static_cast<std::int64_t>(std::stoll(options[index].value)));
+                } else if (valueType == SelectValueType::Boolean) {
+                  setOverride(path, options[index].value == "true");
+                } else {
+                  setOverride(path, options[index].value);
+                }
+              }
+            },
+        .configure =
+            [glassMode, scale](Select& select) {
+              if (glassMode) {
+                applyGlassControlChrome(select, scale, Style::radiusXl * scale);
+              }
+            },
     });
   }
 
@@ -1232,14 +1233,14 @@ namespace settings {
         .scale = scale,
         .valueSuffix = setting.valueSuffix.empty() ? std::nullopt : std::optional<std::string>{setting.valueSuffix},
         .surfaceOpacity = glassMode ? std::optional<float>{kGlassControlOpacity} : std::nullopt,
-        .onValueCommitted = [setOverride = ctx.setOverride, path](int value) {
-          setOverride(path, static_cast<std::int64_t>(value));
-        },
-        .configure = [glassMode, scale](Stepper& stepper) {
-          if (glassMode) {
-            applyGlassControlChrome(stepper, scale, Style::radiusXl * scale);
-          }
-        },
+        .onValueCommitted = [setOverride = ctx.setOverride,
+                             path](int value) { setOverride(path, static_cast<std::int64_t>(value)); },
+        .configure =
+            [glassMode, scale](Stepper& stepper) {
+              if (glassMode) {
+                applyGlassControlChrome(stepper, scale, Style::radiusXl * scale);
+              }
+            },
     });
   }
 
@@ -1264,18 +1265,20 @@ namespace settings {
         .selectedIndex = static_cast<std::size_t>(setting.value.has_value() ? 1 : 0),
         .scale = scale,
         .surfaceOpacity = glassMode ? std::optional<float>{kGlassControlOpacity} : std::nullopt,
-        .onChange = [setOverride = ctx.setOverride, path, currentValue](std::size_t index) {
-          if (index == 0) {
-            setOverride(path, std::string("auto"));
-            return;
-          }
-          setOverride(path, static_cast<std::int64_t>(currentValue));
-        },
-        .configure = [glassMode, scale](Segmented& seg) {
-          if (glassMode) {
-            applyGlassControlChrome(seg, scale, Style::radiusXl * scale);
-          }
-        },
+        .onChange =
+            [setOverride = ctx.setOverride, path, currentValue](std::size_t index) {
+              if (index == 0) {
+                setOverride(path, std::string("auto"));
+                return;
+              }
+              setOverride(path, static_cast<std::int64_t>(currentValue));
+            },
+        .configure =
+            [glassMode, scale](Segmented& seg) {
+              if (glassMode) {
+                applyGlassControlChrome(seg, scale, Style::radiusXl * scale);
+              }
+            },
     });
 
     auto stepper = ui::stepper({
@@ -1286,14 +1289,14 @@ namespace settings {
         .enabled = setting.value.has_value(),
         .scale = scale,
         .surfaceOpacity = glassMode ? std::optional<float>{kGlassControlOpacity} : std::nullopt,
-        .onValueCommitted = [setOverride = ctx.setOverride, path](int value) {
-          setOverride(path, static_cast<std::int64_t>(value));
-        },
-        .configure = [glassMode, scale](Stepper& st) {
-          if (glassMode) {
-            applyGlassControlChrome(st, scale, Style::radiusXl * scale);
-          }
-        },
+        .onValueCommitted = [setOverride = ctx.setOverride,
+                             path](int value) { setOverride(path, static_cast<std::int64_t>(value)); },
+        .configure =
+            [glassMode, scale](Stepper& st) {
+              if (glassMode) {
+                applyGlassControlChrome(st, scale, Style::radiusXl * scale);
+              }
+            },
     });
 
     wrap->addChild(std::move(segmented));
@@ -1329,14 +1332,14 @@ namespace settings {
             .scale = scale,
             .valueSuffix = std::string(percent ? "%" : "px"),
             .surfaceOpacity = glassMode ? std::optional<float>{kGlassControlOpacity} : std::nullopt,
-            .onValueCommitted = [commit, unit = setting.value.unit](int value) {
-              commit(LengthSpec{.value = value, .unit = unit});
-            },
-            .configure = [glassMode, scale](Stepper& st) {
-              if (glassMode) {
-                applyGlassControlChrome(st, scale, Style::radiusXl * scale);
-              }
-            },
+            .onValueCommitted =
+                [commit, unit = setting.value.unit](int value) { commit(LengthSpec{.value = value, .unit = unit}); },
+            .configure =
+                [glassMode, scale](Stepper& st) {
+                  if (glassMode) {
+                    applyGlassControlChrome(st, scale, Style::radiusXl * scale);
+                  }
+                },
         })
     );
     wrap->addChild(
@@ -1349,18 +1352,20 @@ namespace settings {
             .selectedIndex = static_cast<std::size_t>(percent ? 1 : 0),
             .scale = scale,
             .surfaceOpacity = glassMode ? std::optional<float>{kGlassControlOpacity} : std::nullopt,
-            .onChange = [commit, currentValue, maxPixels, maxPercent](std::size_t index) {
-              if (index == 1) {
-                commit(LengthSpec::fromPercent(std::min(currentValue, maxPercent)));
-              } else {
-                commit(LengthSpec::fromPixels(std::min(currentValue, maxPixels)));
-              }
-            },
-            .configure = [glassMode, scale](Segmented& seg) {
-              if (glassMode) {
-                applyGlassControlChrome(seg, scale, Style::radiusXl * scale);
-              }
-            },
+            .onChange =
+                [commit, currentValue, maxPixels, maxPercent](std::size_t index) {
+                  if (index == 1) {
+                    commit(LengthSpec::fromPercent(std::min(currentValue, maxPercent)));
+                  } else {
+                    commit(LengthSpec::fromPixels(std::min(currentValue, maxPixels)));
+                  }
+                },
+            .configure =
+                [glassMode, scale](Segmented& seg) {
+                  if (glassMode) {
+                    applyGlassControlChrome(seg, scale, Style::radiusXl * scale);
+                  }
+                },
         })
     );
     return wrap;
@@ -1652,10 +1657,9 @@ namespace settings {
               .fontSize = Style::fontSizeCaption * scale,
               .glyphSize = Style::fontSizeCaption * scale,
               .variant = ButtonVariant::Ghost,
-              .customPalette = glassMode ? std::optional<Button::ButtonPalette>{makeGlassPillButtonPalette(
-                                               scale, false, true
-                                           )}
-                                         : std::nullopt,
+              .customPalette = glassMode
+                  ? std::optional<Button::ButtonPalette>{makeGlassPillButtonPalette(scale, false, true)}
+                  : std::nullopt,
               .minWidth = Style::controlHeight * scale,
               .minHeight = Style::controlHeight * scale,
               .radius = glassMode ? std::optional<float>{Style::controlHeight * 0.5F * scale} : std::nullopt,
@@ -1722,10 +1726,9 @@ namespace settings {
               .fontSize = Style::fontSizeCaption * scale,
               .glyphSize = Style::fontSizeCaption * scale,
               .variant = ButtonVariant::Ghost,
-              .customPalette = glassMode ? std::optional<Button::ButtonPalette>{makeGlassPillButtonPalette(
-                                               scale, false, true
-                                           )}
-                                         : std::nullopt,
+              .customPalette = glassMode
+                  ? std::optional<Button::ButtonPalette>{makeGlassPillButtonPalette(scale, false, true)}
+                  : std::nullopt,
               .minWidth = Style::controlHeight * scale,
               .minHeight = Style::controlHeight * scale,
               .radius = glassMode ? std::optional<float>{Style::controlHeight * 0.5F * scale} : std::nullopt,
@@ -1784,10 +1787,9 @@ namespace settings {
             .fontSize = Style::fontSizeCaption * scale,
             .glyphSize = Style::fontSizeCaption * scale,
             .variant = ButtonVariant::Ghost,
-            .customPalette = glassMode ? std::optional<Button::ButtonPalette>{makeGlassPillButtonPalette(
-                                             scale, false, true
-                                         )}
-                                       : std::nullopt,
+            .customPalette = glassMode
+                ? std::optional<Button::ButtonPalette>{makeGlassPillButtonPalette(scale, false, true)}
+                : std::nullopt,
             .minWidth = Style::controlHeight * scale,
             .minHeight = Style::controlHeight * scale,
             .radius = glassMode ? std::optional<float>{Style::controlHeight * 0.5F * scale} : std::nullopt,

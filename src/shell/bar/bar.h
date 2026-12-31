@@ -58,6 +58,9 @@ struct wl_surface;
 class Bar {
 public:
   Bar();
+  ~Bar();
+
+  static Bar* current() noexcept;
 
   bool initialize(const BarServices& services);
   void reload();
@@ -69,6 +72,8 @@ public:
   void suppressDisplay();
   void unsuppressDisplay();
   bool isVisible() const noexcept;
+  bool isBarVisibleOnOutput(wl_output* output, std::string_view barName = {}) const noexcept;
+  void setVisibilityChangedCallback(std::function<void()> callback);
   void onOutputChange();
   void onWorkspaceChanged();
   void scheduleSmartAutoHideReevaluation();
@@ -180,6 +185,7 @@ private:
   BarInstance* instanceForOutput(wl_output* output) const noexcept;
   BarInstance* instanceForBar(wl_output* output, std::string_view barName) const noexcept;
 
+  static Bar* s_instance;
   CompositorPlatform* m_platform = nullptr;
   ConfigService* m_config = nullptr;
   NotificationManager* m_notifications = nullptr;
@@ -229,6 +235,8 @@ private:
   std::unordered_map<wl_surface*, BarInstance*> m_surfaceMap;
   BarInstance* m_hoveredInstance = nullptr;
   std::function<bool(const BarInstance&)> m_autoHideSuppressionCallback;
+  std::function<void()> m_visibilityChangedCallback;
+  std::unordered_map<const BarInstance*, bool> m_lastReportedVisible;
   noctalia::bar::WidgetActionDispatcher m_actionDispatcher;
   Timer m_workspaceRevealDebounce;
   Timer m_workspacePeekHideTimer;

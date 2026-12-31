@@ -1,8 +1,8 @@
-#include "render/core/glass_settings.h"
 #include "shell/desktop/desktop_widgets_host.h"
 
 #include "config/config_service.h"
 #include "core/log.h"
+#include "render/core/glass_settings.h"
 #include "render/core/shared_texture_cache.h"
 #include "render/render_context.h"
 #include "render/render_target.h"

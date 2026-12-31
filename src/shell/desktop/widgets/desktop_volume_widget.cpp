@@ -346,7 +346,8 @@ void DesktopVolumeWidget::doLayout(Renderer& renderer) {
 
   // Thick macOS/iOS 26 Liquid Glass pill slider geometry
   const float sliderH = std::clamp(
-      std::round(layoutH * 0.44F), std::round(kMinSliderHeight * layoutScale), std::round(kMaxSliderHeight * layoutScale)
+      std::round(layoutH * 0.44F), std::round(kMinSliderHeight * layoutScale),
+      std::round(kMaxSliderHeight * layoutScale)
   );
   const float sliderW = layoutW;
   const float sliderRadius = sliderH * 0.5F;
@@ -359,8 +360,7 @@ void DesktopVolumeWidget::doLayout(Renderer& renderer) {
   // Place header row
   m_percentLabel->setPosition(edgeInset, topY + std::round((headerH - m_percentLabel->height()) * 0.5F));
   m_statusLabel->setPosition(
-      edgeInset + m_percentLabel->width() + leftGap,
-      topY + std::round((headerH - m_statusLabel->height()) * 0.5F)
+      edgeInset + m_percentLabel->width() + leftGap, topY + std::round((headerH - m_statusLabel->height()) * 0.5F)
   );
 
   if (fitsDevicePill) {
@@ -394,10 +394,7 @@ void DesktopVolumeWidget::doLayout(Renderer& renderer) {
 
   m_glyphHit->setPosition(0.0F, 0.0F);
   m_glyphHit->setFrameSize(sliderH, sliderH);
-  m_sliderGlyph->setPosition(
-      std::round((sliderH - glyphSize) * 0.5F),
-      std::round((sliderH - glyphSize) * 0.5F)
-  );
+  m_sliderGlyph->setPosition(std::round((sliderH - glyphSize) * 0.5F), std::round((sliderH - glyphSize) * 0.5F));
 
   updateFillClip();
 
@@ -506,11 +503,8 @@ void DesktopVolumeWidget::updateFillClip() {
   }
   m_sliderFill->setVisible(true);
   // Keep at least a circular left cap so the speaker/mic icon sits inside the filled pill.
-  const float fillW = std::clamp(
-      m_sliderHeight + (m_sliderWidth - m_sliderHeight) * progress,
-      m_sliderHeight,
-      m_sliderWidth
-  );
+  const float fillW =
+      std::clamp(m_sliderHeight + (m_sliderWidth - m_sliderHeight) * progress, m_sliderHeight, m_sliderWidth);
   m_sliderFill->setSize(fillW, m_sliderHeight);
   m_sliderFill->setRadius(m_sliderHeight * 0.5F);
 }

@@ -51,10 +51,10 @@ namespace {
     }
     button.setRadius(999.0F);
     const bool darkGlass = !shell::panel_surface::isLightGlassTheme();
-    const ColorSpec normalBg = darkGlass ? fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.08F})
-                                         : shell::panel_surface::glassSubtleFill(opacity);
-    const ColorSpec hoverBg = darkGlass ? fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.16F})
-                                        : shell::panel_surface::glassHoverFill(opacity);
+    const ColorSpec normalBg =
+        darkGlass ? fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.08F}) : shell::panel_surface::glassSubtleFill(opacity);
+    const ColorSpec hoverBg =
+        darkGlass ? fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.16F}) : shell::panel_surface::glassHoverFill(opacity);
     const ColorSpec border = shell::panel_surface::specularRimColor(glassSettings().panelBorderOpacity);
     const ColorSpec hoverBorder = shell::panel_surface::hoverBorderColor(config);
     button.setCustomPalette(
@@ -320,9 +320,9 @@ void ControlCenterPanel::create() {
                 selectTab(TabId::Home, true);
                 PanelManager::instance().refresh();
               },
-          .configure = [this, scale](Button& button) {
-            applyHeaderGlassButtonStyle(button, m_config, scale, panelCardOpacity());
-          },
+          .configure = [this, scale](
+                           Button& button
+                       ) { applyHeaderGlassButtonStyle(button, m_config, scale, panelCardOpacity()); },
       })
   );
 
@@ -360,9 +360,9 @@ void ControlCenterPanel::create() {
             .out = &m_closeButton,
             .glyph = "close",
             .onClick = [] { PanelManager::instance().close(); },
-            .configure = [this, scale](Button& button) {
-              applyHeaderGlassButtonStyle(button, m_config, scale, panelCardOpacity());
-            },
+            .configure = [this, scale](
+                             Button& button
+                         ) { applyHeaderGlassButtonStyle(button, m_config, scale, panelCardOpacity()); },
         })
     );
   }
@@ -1048,8 +1048,7 @@ void ControlCenterPanel::scrollSidebarNodeIntoView(const Node* node) {
 
 float ControlCenterPanel::measureContentHeight(Renderer& renderer, float contentWidth) {
   if (m_activeTab == TabId::Home && !m_tabTransitionActive) {
-    if (const auto* homeTab = dynamic_cast<const HomeTab*>(m_tabs[tabIndex(TabId::Home)].get());
-        homeTab != nullptr) {
+    if (const auto* homeTab = dynamic_cast<const HomeTab*>(m_tabs[tabIndex(TabId::Home)].get()); homeTab != nullptr) {
       const float homeHeight = homeTab->measureContentHeight(renderer, contentWidth);
       if (homeHeight > 0.0F) {
         return homeHeight + kTabViewportClipInset;

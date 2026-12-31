@@ -1802,8 +1802,7 @@ SystemMonitorService::NvidiaDisplayDeviceState SystemMonitorService::detectNvidi
     }
 
     const auto deviceClass = FileUtils::readSmallTextFile(entry.path() / "class");
-    if (!deviceClass.has_value()
-        || (!deviceClass->starts_with("0x03") && !deviceClass->starts_with("0X03"))) {
+    if (!deviceClass.has_value() || (!deviceClass->starts_with("0x03") && !deviceClass->starts_with("0X03"))) {
       continue;
     }
 

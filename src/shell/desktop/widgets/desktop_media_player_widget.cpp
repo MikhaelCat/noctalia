@@ -68,18 +68,18 @@ namespace {
     out.reserve(text.size());
     for (char ch : text) {
       switch (ch) {
-        case '&':
-          out += "&amp;";
-          break;
-        case '<':
-          out += "&lt;";
-          break;
-        case '>':
-          out += "&gt;";
-          break;
-        default:
-          out.push_back(ch);
-          break;
+      case '&':
+        out += "&amp;";
+        break;
+      case '<':
+        out += "&lt;";
+        break;
+      case '>':
+        out += "&gt;";
+        break;
+      default:
+        out.push_back(ch);
+        break;
       }
     }
     return out;
@@ -117,12 +117,11 @@ namespace {
                 .border = shell::panel_surface::specularRimColor(0.40F),
                 .label = labelColor,
             },
-        .disabled =
-            {
-                .bg = shell::panel_surface::specularRimColor(0.04F),
-                .border = shell::panel_surface::specularRimColor(0.08F),
-                .label = scaleAlpha(labelColor, Style::disabledAlpha),
-            },
+        .disabled = {
+            .bg = shell::panel_surface::specularRimColor(0.04F),
+            .border = shell::panel_surface::specularRimColor(0.08F),
+            .label = scaleAlpha(labelColor, Style::disabledAlpha),
+        },
     };
   }
 
@@ -147,12 +146,11 @@ namespace {
                 .border = shell::panel_surface::specularRimColor(0.52F),
                 .label = labelColor,
             },
-        .disabled =
-            {
-                .bg = shell::panel_surface::specularRimColor(0.06F),
-                .border = shell::panel_surface::specularRimColor(0.10F),
-                .label = scaleAlpha(labelColor, Style::disabledAlpha),
-            },
+        .disabled = {
+            .bg = shell::panel_surface::specularRimColor(0.06F),
+            .border = shell::panel_surface::specularRimColor(0.10F),
+            .label = scaleAlpha(labelColor, Style::disabledAlpha),
+        },
     };
   }
 

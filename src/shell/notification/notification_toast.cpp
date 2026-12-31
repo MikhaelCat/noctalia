@@ -1,4 +1,3 @@
-#include "render/core/glass_settings.h"
 #include "shell/notification/notification_toast.h"
 
 #include "compositors/compositor_platform.h"
@@ -13,6 +12,7 @@
 #include "net/uri.h"
 #include "notification/notification_display_name.h"
 #include "notification/notification_manager.h"
+#include "render/core/glass_settings.h"
 #include "render/core/texture_manager.h"
 #include "render/render_context.h"
 #include "render/render_target.h"
@@ -140,9 +140,7 @@ namespace {
       return colorSpecFromRole(ColorRole::Error);
     }
     if (isToastGlass(config)) {
-      return shell::panel_surface::borderColor(
-          config, shell::panel_surface::glassOuterOpacity(glassSettings().tint)
-      );
+      return shell::panel_surface::borderColor(config, shell::panel_surface::glassOuterOpacity(glassSettings().tint));
     }
     if (config == nullptr) {
       return colorSpecFromRole(ColorRole::OutlineVariant);
@@ -2562,7 +2560,8 @@ void NotificationToast::updateInputRegion(Instance& inst) const {
     if (glassSettings().glassModeActive) {
       blurRects.push_back(InputRect{bx, by, bw, bh});
     } else {
-      auto strips = Surface::tessellateRoundedRect(bx, by, bw, bh, Style::scaledRadiusXl(notificationUiScale(m_config)));
+      auto strips =
+          Surface::tessellateRoundedRect(bx, by, bw, bh, Style::scaledRadiusXl(notificationUiScale(m_config)));
       blurRects.insert(blurRects.end(), strips.begin(), strips.end());
     }
   }

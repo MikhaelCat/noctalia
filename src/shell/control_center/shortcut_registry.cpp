@@ -307,8 +307,7 @@ namespace {
         }
       }
       if (dir.empty()) {
-        if (const char* xdgPictures = std::getenv("XDG_PICTURES_DIR");
-            xdgPictures != nullptr && *xdgPictures != '\0') {
+        if (const char* xdgPictures = std::getenv("XDG_PICTURES_DIR"); xdgPictures != nullptr && *xdgPictures != '\0') {
           dir = std::filesystem::path(xdgPictures);
         } else {
           const char* home = std::getenv("HOME");
@@ -337,8 +336,8 @@ namespace {
       std::tm tm{};
       ::localtime_r(&now, &tm);
       const std::string filename = std::format(
-          "recording_{:04d}-{:02d}-{:02d}_{:02d}-{:02d}-{:02d}.mp4",
-          tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec
+          "recording_{:04d}-{:02d}-{:02d}_{:02d}-{:02d}-{:02d}.mp4", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday,
+          tm.tm_hour, tm.tm_min, tm.tm_sec
       );
       const std::string outputPath = (dir / filename).string();
 

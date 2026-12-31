@@ -289,13 +289,11 @@ void DesktopButtonWidget::syncButtonStyle() {
   const ColorSpec pressedGlassBg = glassMode
       ? shell::panel_surface::glassHoverFill(std::min(1.0F, glassSettings().panelCardOpacity + 0.16F))
       : scaleAlpha(colorSpecFromRole(ColorRole::SurfaceContainerHighest), 0.82F);
-  const ColorSpec disabledGlassBg = glassMode
-      ? shell::panel_surface::glassSubtleFill(glassSettings().panelCardOpacity)
-      : scaleAlpha(colorSpecFromRole(ColorRole::SurfaceContainer), 0.28F);
+  const ColorSpec disabledGlassBg = glassMode ? shell::panel_surface::glassSubtleFill(glassSettings().panelCardOpacity)
+                                              : scaleAlpha(colorSpecFromRole(ColorRole::SurfaceContainer), 0.28F);
 
-  const ColorSpec normalRim = shell::panel_surface::specularRimColor(
-      glassMode ? glassSettings().panelBorderOpacity : 0.18F
-  );
+  const ColorSpec normalRim =
+      shell::panel_surface::specularRimColor(glassMode ? glassSettings().panelBorderOpacity : 0.18F);
   const ColorSpec hoverRim = shell::panel_surface::specularRimColor(
       glassMode ? std::min(1.0F, glassSettings().panelBorderOpacity + 0.16F) : 0.38F
   );
@@ -304,8 +302,7 @@ void DesktopButtonWidget::syncButtonStyle() {
   );
   const ColorSpec disabledRim = shell::panel_surface::specularRimColor(0.08F);
 
-  buttonPalette.borderWidth =
-      glassMode ? std::clamp(glassSettings().panelBorderWidth, 0.0F, 4.0F) : 1.0F;
+  buttonPalette.borderWidth = glassMode ? std::clamp(glassSettings().panelBorderWidth, 0.0F, 4.0F) : 1.0F;
 
   if (!m_showBackground) {
     buttonPalette.normal = {

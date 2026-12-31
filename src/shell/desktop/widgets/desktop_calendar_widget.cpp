@@ -58,12 +58,11 @@ namespace {
                 .border = shell::panel_surface::specularRimColor(0.24F),
                 .label = labelColor,
             },
-        .disabled =
-            {
-                .bg = shell::panel_surface::specularRimColor(0.03F),
-                .border = shell::panel_surface::specularRimColor(0.06F),
-                .label = scaleAlpha(labelColor, Style::disabledAlpha),
-            },
+        .disabled = {
+            .bg = shell::panel_surface::specularRimColor(0.03F),
+            .border = shell::panel_surface::specularRimColor(0.06F),
+            .label = scaleAlpha(labelColor, Style::disabledAlpha),
+        },
     };
   }
 

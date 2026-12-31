@@ -18,7 +18,7 @@
 //     Mod+P       repeat=false hotkey-overlay-title="Switch Display Mode" { spawn "sh" "-c" "$HOME/.local/bin/display-mode-toggle.sh"; }
 // }
 
-// --- Unified Apple Liquid Glass Optical Rules (0.22 blur / 0.65 inner-rim / 0.24 adaptive-dim) ---
+// --- Unified Apple Liquid Glass Optical Rules (0.22 blur / 0.65 inner-rim / 0.18-0.20 adaptive-dim) ---
 // IMPORTANT: Do NOT force `blur true` on Noctalia layer-rules — Noctalia dynamically sets and clears
 // its exact `ext-background-effect-v1` blur regions per surface (so auto-hidden bars, OSD, and hidden
 // widgets leave zero glass strip when hidden). `liquid-glass` + `xray false` apply whenever a region is active.
@@ -37,14 +37,14 @@ layer-rule {
             refraction-strength 4.6
             edge-thickness 0.12
             corner-fan 1.5
-            depth-effect 0.58
+            depth-effect 0.28
             glow-weight 1.08
             inner-rim 0.65
             edge-lighting 1.15
             saturation 1.05
             vibrancy 0.20
             sheen 0.03
-            adaptive-dim 0.24
+            adaptive-dim 0.18
             adaptive-boost 0.06
         }
     }
@@ -61,14 +61,14 @@ layer-rule {
                 refraction-strength 4.6
                 edge-thickness 0.12
                 corner-fan 1.5
-                depth-effect 0.58
+                depth-effect 0.42
                 glow-weight 1.08
                 inner-rim 0.65
                 edge-lighting 1.15
                 saturation 1.05
                 vibrancy 0.20
                 sheen 0.03
-                adaptive-dim 0.24
+                adaptive-dim 0.20
                 adaptive-boost 0.06
             }
         }
@@ -89,14 +89,14 @@ layer-rule {
             refraction-strength 4.6
             edge-thickness 0.12
             corner-fan 1.5
-            depth-effect 0.58
+            depth-effect 0.42
             glow-weight 1.08
             inner-rim 0.65
             edge-lighting 1.15
             saturation 1.05
             vibrancy 0.20
             sheen 0.03
-            adaptive-dim 0.24
+            adaptive-dim 0.20
             adaptive-boost 0.06
         }
     }
@@ -113,14 +113,14 @@ layer-rule {
                 refraction-strength 4.6
                 edge-thickness 0.12
                 corner-fan 1.5
-                depth-effect 0.58
+                depth-effect 0.42
                 glow-weight 1.08
                 inner-rim 0.65
                 edge-lighting 1.15
                 saturation 1.05
                 vibrancy 0.20
                 sheen 0.03
-                adaptive-dim 0.24
+                adaptive-dim 0.20
                 adaptive-boost 0.06
             }
         }
@@ -139,14 +139,14 @@ layer-rule {
             refraction-strength 4.6
             edge-thickness 0.12
             corner-fan 1.5
-            depth-effect 0.58
+            depth-effect 0.42
             glow-weight 1.08
             inner-rim 0.65
             edge-lighting 1.15
             saturation 1.05
             vibrancy 0.20
             sheen 0.03
-            adaptive-dim 0.24
+            adaptive-dim 0.20
             adaptive-boost 0.06
         }
     }
@@ -163,14 +163,14 @@ layer-rule {
                 refraction-strength 4.6
                 edge-thickness 0.12
                 corner-fan 1.5
-                depth-effect 0.58
+                depth-effect 0.42
                 glow-weight 1.08
                 inner-rim 0.65
                 edge-lighting 1.15
                 saturation 1.05
                 vibrancy 0.20
                 sheen 0.03
-                adaptive-dim 0.24
+                adaptive-dim 0.20
                 adaptive-boost 0.06
             }
         }
@@ -191,14 +191,14 @@ layer-rule {
             refraction-strength 4.6
             edge-thickness 0.12
             corner-fan 1.5
-            depth-effect 0.58
+            depth-effect 0.42
             glow-weight 1.08
             inner-rim 0.65
             edge-lighting 1.15
             saturation 1.05
             vibrancy 0.20
             sheen 0.03
-            adaptive-dim 0.24
+            adaptive-dim 0.20
             adaptive-boost 0.06
         }
     }
@@ -218,14 +218,14 @@ layer-rule {
             refraction-strength 4.6
             edge-thickness 0.12
             corner-fan 1.5
-            depth-effect 0.58
+            depth-effect 0.42
             glow-weight 1.08
             inner-rim 0.65
             edge-lighting 1.15
             saturation 1.05
             vibrancy 0.20
             sheen 0.03
-            adaptive-dim 0.24
+            adaptive-dim 0.20
             adaptive-boost 0.06
         }
     }
@@ -242,14 +242,14 @@ layer-rule {
                 refraction-strength 4.6
                 edge-thickness 0.12
                 corner-fan 1.5
-                depth-effect 0.58
+                depth-effect 0.42
                 glow-weight 1.08
                 inner-rim 0.65
                 edge-lighting 1.15
                 saturation 1.05
                 vibrancy 0.20
                 sheen 0.03
-                adaptive-dim 0.24
+                adaptive-dim 0.20
                 adaptive-boost 0.06
             }
         }
@@ -279,14 +279,14 @@ window-rule {
             refraction-strength 4.6
             edge-thickness 0.12
             corner-fan 1.5
-            depth-effect 0.58
+            depth-effect 0.42
             glow-weight 1.08
             inner-rim 0.65
             edge-lighting 1.15
             saturation 1.05
             vibrancy 0.20
             sheen 0.03
-            adaptive-dim 0.24
+            adaptive-dim 0.20
             adaptive-boost 0.06
         }
     }
@@ -303,14 +303,14 @@ window-rule {
                 refraction-strength 4.6
                 edge-thickness 0.12
                 corner-fan 1.5
-                depth-effect 0.58
+                depth-effect 0.42
                 glow-weight 1.08
                 inner-rim 0.65
                 edge-lighting 1.15
                 saturation 1.05
                 vibrancy 0.20
                 sheen 0.03
-                adaptive-dim 0.24
+                adaptive-dim 0.20
                 adaptive-boost 0.06
             }
         }

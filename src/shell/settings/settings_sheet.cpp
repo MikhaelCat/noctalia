@@ -66,7 +66,8 @@ namespace settings {
                               : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.12F}),
                   .border = light ? shell::panel_surface::specularRimColor(0.28F)
                                   : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.16F}),
-                  .label = light ? colorSpecFromRole(ColorRole::OnSurface) : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 1.0F}),
+                  .label =
+                      light ? colorSpecFromRole(ColorRole::OnSurface) : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 1.0F}),
               },
           .pressed =
               {
@@ -74,7 +75,8 @@ namespace settings {
                               : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.18F}),
                   .border = light ? shell::panel_surface::specularRimColor(0.32F)
                                   : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.22F}),
-                  .label = light ? colorSpecFromRole(ColorRole::OnSurface) : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 1.0F}),
+                  .label =
+                      light ? colorSpecFromRole(ColorRole::OnSurface) : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 1.0F}),
               },
           .disabled =
               {
@@ -206,10 +208,10 @@ namespace settings {
     root->addChild(std::move(header));
     root->addChild(
         ui::separator({
-            .color = glassMode ? (shell::panel_surface::isLightGlassTheme()
-                                      ? shell::panel_surface::specularRimColor(0.10F)
-                                      : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.06F}))
-                               : colorSpecFromRole(ColorRole::OutlineVariant, 0.50F),
+            .color = glassMode
+                ? (shell::panel_surface::isLightGlassTheme() ? shell::panel_surface::specularRimColor(0.10F)
+                                                             : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.06F}))
+                : colorSpecFromRole(ColorRole::OutlineVariant, 0.50F),
             .thickness = 1.0F * m_scale,
             .gradientEdges = false,
         })

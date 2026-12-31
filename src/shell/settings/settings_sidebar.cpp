@@ -216,8 +216,8 @@ namespace settings {
           .glyphSize = kPrimaryNavGlyphSize * scale,
           .contentAlign = ButtonContentAlign::Start,
           .variant = selected ? ButtonVariant::TabActive : ButtonVariant::Tab,
-          .customPalette = glassMode ? std::optional<Button::ButtonPalette>{makeGlassNavPalette(selected, scale)}
-                                     : std::nullopt,
+          .customPalette =
+              glassMode ? std::optional<Button::ButtonPalette>{makeGlassNavPalette(selected, scale)} : std::nullopt,
           .minHeight = kPrimaryNavMinHeight * scale,
           .maxWidth = kSidebarItemMaxWidth * scale,
           .paddingTop = kPrimaryNavPaddingV * scale,
@@ -251,8 +251,8 @@ namespace settings {
           .glyphSize = Style::fontSizeCaption * scale,
           .contentAlign = ButtonContentAlign::Start,
           .variant = selected ? ButtonVariant::TabActive : ButtonVariant::Tab,
-          .customPalette = glassMode ? std::optional<Button::ButtonPalette>{makeGlassNavPalette(selected, scale)}
-                                     : std::nullopt,
+          .customPalette =
+              glassMode ? std::optional<Button::ButtonPalette>{makeGlassNavPalette(selected, scale)} : std::nullopt,
           .minHeight = kSecondaryNavMinHeight * scale,
           .maxWidth = kSidebarItemMaxWidth * scale,
           .paddingTop = Style::spaceXs * scale,
@@ -538,13 +538,14 @@ namespace settings {
             .styleRadius = glassMode ? std::nullopt : std::optional<float>{Style::radiusXl},
             .styleRadiusScale = scale,
             .onClick = onNewBarClick,
-            .configure = [glassMode, scale](Button& button) {
-              setButtonLabelWeight(button, FontWeight::Medium);
-              button.setTabStop(false);
-              if (glassMode) {
-                attachNavIndicator(button, false, scale, kNavIndicatorHeight);
-              }
-            },
+            .configure =
+                [glassMode, scale](Button& button) {
+                  setButtonLabelWeight(button, FontWeight::Medium);
+                  button.setTabStop(false);
+                  if (glassMode) {
+                    attachNavIndicator(button, false, scale, kNavIndicatorHeight);
+                  }
+                },
         }),
         onNewBarClick
     );

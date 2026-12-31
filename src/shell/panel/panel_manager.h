@@ -97,6 +97,8 @@ public:
   void onAttachedBarRevealSettled(wl_output* output, std::string_view barName);
   // Keeps an open attached panel in sync with a runtime bar-layer-set change.
   void onAttachedBarLayerChanged(wl_output* output, std::string_view barName, std::string_view layerPolicy);
+  // Repositions an already-open floating panel when a bar transitions hidden <-> visible.
+  void onBarVisibilityChanged();
 
   void registerPanel(const std::string& id, std::unique_ptr<Panel> content);
   // Drops a previously registered panel, closing it first if it is open. Used to
@@ -297,6 +299,26 @@ private:
     std::uint32_t targetHeight = 0;
     AnimationManager::Id animation = 0;
   };
+  struct DetachedBarMarginContext {
+    bool tracksBarVisibility = false;
+    bool useScreenPosition = false;
+    bool useBarRelativeDetached = false;
+    bool isBottom = false;
+    bool isLeft = false;
+    bool isRight = false;
+    std::int32_t outputWidth = 0;
+    std::int32_t outputHeight = 0;
+    std::uint32_t panelWidth = 0;
+    std::uint32_t panelHeight = 0;
+    std::uint32_t detachedSurfaceWidth = 0;
+    std::uint32_t detachedSurfaceHeight = 0;
+    std::int32_t panelGap = 0;
+    std::int32_t screenPadding = 0;
+    std::int32_t bleedLeft = 0;
+    std::int32_t bleedUp = 0;
+    std::string panelPosition;
+  };
+  DetachedBarMarginContext m_detachedMarginCtx;
   ContentFit m_contentFit;
   // Fill axes derive their visual size from the compositor-configured surface
   // size in buildScene; that math also needs the trailing shadow bleed.

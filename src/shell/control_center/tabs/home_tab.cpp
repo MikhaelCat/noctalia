@@ -77,11 +77,24 @@ namespace {
   };
 
   bool isDedicatedHomeTabShortcut(std::string_view type) noexcept {
-    return type == "wifi" || type == "network" || type == "bluetooth" || type == "notification"
-        || type == "notifications" || type == "dnd" || type == "dark_mode" || type == "dark-mode"
-        || type == "theme" || type == "nightlight" || type == "night-light" || type == "night_light"
-        || type == "audio" || type == "mic_mute" || type == "mic-mute" || type == "power_profile"
-        || type == "power-profile" || type == "session";
+    return type == "wifi"
+        || type == "network"
+        || type == "bluetooth"
+        || type == "notification"
+        || type == "notifications"
+        || type == "dnd"
+        || type == "dark_mode"
+        || type == "dark-mode"
+        || type == "theme"
+        || type == "nightlight"
+        || type == "night-light"
+        || type == "night_light"
+        || type == "audio"
+        || type == "mic_mute"
+        || type == "mic-mute"
+        || type == "power_profile"
+        || type == "power-profile"
+        || type == "session";
   }
 
   bool isDarkGlassMode(const ConfigService* config) noexcept {
@@ -97,9 +110,8 @@ namespace {
     card.setClipChildren(true);
   }
 
-  Button::ButtonPalette makeCircularGlassPalette(
-      bool active, float fillOpacity, float scale, const ConfigService* config
-  ) {
+  Button::ButtonPalette
+  makeCircularGlassPalette(bool active, float fillOpacity, float scale, const ConfigService* config) {
     const bool darkGlass = isDarkGlassMode(config);
     const bool lightGlass = shell::panel_surface::isGlassMode(config) && shell::panel_surface::isLightGlassTheme();
     const float borderW = (darkGlass || lightGlass) ? 1.0F : Style::borderWidth;
@@ -360,9 +372,7 @@ namespace {
     };
   }
 
-  void applyIconCircleStyle(
-      Flex& circle, Glyph* glyph, bool active, float fillOpacity, const ConfigService* config
-  ) {
+  void applyIconCircleStyle(Flex& circle, Glyph* glyph, bool active, float fillOpacity, const ConfigService* config) {
     circle.setSkipGlass(true);
     if (active) {
       circle.setFill(colorSpecFromRole(ColorRole::Primary, 0.90F));
@@ -404,8 +414,9 @@ namespace {
     }
   }
 
-  void attachClickableOverlay(Flex& host, std::function<void()> onActivate, bool hoverBorder = false,
-                              const ConfigService* config = nullptr) {
+  void attachClickableOverlay(
+      Flex& host, std::function<void()> onActivate, bool hoverBorder = false, const ConfigService* config = nullptr
+  ) {
     auto area = ui::inputArea({});
     area->setParticipatesInLayout(false);
     area->setZIndex(2);
@@ -588,9 +599,7 @@ namespace {
       return i18n::tr("control-center.home.battery.empty");
     case BatteryState::Unknown:
     default:
-      return i18n::tr(
-          state.onBattery ? "control-center.home.battery.on-battery" : "control-center.home.battery.on-ac"
-      );
+      return i18n::tr(state.onBattery ? "control-center.home.battery.on-battery" : "control-center.home.battery.on-ac");
     }
   }
 
@@ -600,9 +609,8 @@ HomeTab::HomeTab(const ControlCenterServices& services)
     : m_network(services.network), m_bluetooth(services.bluetooth), m_notifications(services.notifications),
       m_theme(services.theme), m_brightness(services.brightness), m_nightLight(services.nightLight),
       m_audio(services.audio), m_upower(services.upower), m_powerProfiles(services.powerProfiles),
-      m_config(services.config), m_accounts(services.accounts), m_ipc(services.ipc),
-      m_mpris(services.mpris), m_httpClient(services.httpClient),
-      m_services(services.shortcutServices()) {}
+      m_config(services.config), m_accounts(services.accounts), m_ipc(services.ipc), m_mpris(services.mpris),
+      m_httpClient(services.httpClient), m_services(services.shortcutServices()) {}
 
 HomeTab::~HomeTab() = default;
 
@@ -772,8 +780,7 @@ std::unique_ptr<Flex> HomeTab::create() {
   };
 
   connectivityCard->addChild(makeConnectivityRow(
-      &m_wifiIconBtn, &m_wifiStatus, "wifi", i18n::tr("control-center.shortcuts.wifi"),
-      i18n::tr("common.states.off"),
+      &m_wifiIconBtn, &m_wifiStatus, "wifi", i18n::tr("control-center.shortcuts.wifi"), i18n::tr("common.states.off"),
       [this] {
         if (m_network != nullptr) {
           m_network->setWirelessEnabled(!m_network->state().wirelessEnabled);
@@ -955,16 +962,17 @@ std::unique_ptr<Flex> HomeTab::create() {
        .clipChildren = true,
        .width = artSize,
        .height = artSize,
-       .configure = [this, opacity](Flex& f) {
-         f.setSkipGlass(true);
-         if (isDarkGlassMode(m_config)) {
-           f.setFill(fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.08F}));
-           f.setBorder(fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.16F}), 1.0F);
-         } else {
-           f.setFill(shell::panel_surface::glassSubtleFill(opacity));
-           f.setBorder(shell::panel_surface::cardBorderColor(m_config), 1.0F);
-         }
-       }},
+       .configure =
+           [this, opacity](Flex& f) {
+             f.setSkipGlass(true);
+             if (isDarkGlassMode(m_config)) {
+               f.setFill(fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.08F}));
+               f.setBorder(fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.16F}), 1.0F);
+             } else {
+               f.setFill(shell::panel_surface::glassSubtleFill(opacity));
+               f.setBorder(shell::panel_surface::cardBorderColor(m_config), 1.0F);
+             }
+           }},
       ui::glyph({
           .out = &m_playerArtFallback,
           .glyph = "disc",
@@ -1039,10 +1047,11 @@ std::unique_ptr<Flex> HomeTab::create() {
                   PanelManager::instance().refresh();
                 }
               },
-          .configure = [this, scale, opacity](Button& b) {
-            b.setCustomPalette(makeCircularGlassPalette(false, opacity, scale, m_config));
-            b.setSurfaceOpacity(1.0F);
-          },
+          .configure =
+              [this, scale, opacity](Button& b) {
+                b.setCustomPalette(makeCircularGlassPalette(false, opacity, scale, m_config));
+                b.setSurfaceOpacity(1.0F);
+              },
       }),
       ui::button({
           .out = &m_playerPlayPauseBtn,
@@ -1062,10 +1071,11 @@ std::unique_ptr<Flex> HomeTab::create() {
                   PanelManager::instance().refresh();
                 }
               },
-          .configure = [this, scale, opacity](Button& b) {
-            b.setCustomPalette(makeCircularGlassPalette(true, opacity, scale, m_config));
-            b.setSurfaceOpacity(1.0F);
-          },
+          .configure =
+              [this, scale, opacity](Button& b) {
+                b.setCustomPalette(makeCircularGlassPalette(true, opacity, scale, m_config));
+                b.setSurfaceOpacity(1.0F);
+              },
       }),
       ui::button({
           .out = &m_playerNextBtn,
@@ -1085,17 +1095,20 @@ std::unique_ptr<Flex> HomeTab::create() {
                   PanelManager::instance().refresh();
                 }
               },
-          .configure = [this, scale, opacity](Button& b) {
-            b.setCustomPalette(makeCircularGlassPalette(false, opacity, scale, m_config));
-            b.setSurfaceOpacity(1.0F);
-          },
+          .configure =
+              [this, scale, opacity](Button& b) {
+                b.setCustomPalette(makeCircularGlassPalette(false, opacity, scale, m_config));
+                b.setSurfaceOpacity(1.0F);
+              },
       })
   );
 
-  playerCard->addChild(ui::row(
-      {.align = FlexAlign::Center, .gap = 10.0F * scale, .fillWidth = true},
-      std::move(artFrame), std::move(playerInfo), std::move(playerControls)
-  ));
+  playerCard->addChild(
+      ui::row(
+          {.align = FlexAlign::Center, .gap = 10.0F * scale, .fillWidth = true}, std::move(artFrame),
+          std::move(playerInfo), std::move(playerControls)
+      )
+  );
 
   auto progressTrack = ui::column({
       .out = &m_playerProgressTrack,
@@ -1111,40 +1124,44 @@ std::unique_ptr<Flex> HomeTab::create() {
         );
       },
   });
-  progressTrack->addChild(ui::column({
-      .out = &m_playerProgressFill,
-      .radius = kPillRadiusPx,
-      .height = 4.0F * scale,
-      .participatesInLayout = false,
-      .configure = [](Flex& fill) {
-        fill.setSkipGlass(true);
-        fill.setFill(colorSpecFromRole(ColorRole::Primary));
-      },
-  }));
-
-  playerCard->addChild(ui::row(
-      {.out = &m_playerProgressRow,
-       .align = FlexAlign::Center,
-       .gap = 6.0F * scale,
-       .fillWidth = true,
-       .visible = false,
-       .participatesInLayout = false},
-      ui::label({
-          .out = &m_playerPosLabel,
-          .text = "0:00",
-          .fontSize = 8.5F * scale,
-          .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
-          .maxLines = 1,
-      }),
-      std::move(progressTrack),
-      ui::label({
-          .out = &m_playerLenLabel,
-          .text = "0:00",
-          .fontSize = 8.5F * scale,
-          .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
-          .maxLines = 1,
+  progressTrack->addChild(
+      ui::column({
+          .out = &m_playerProgressFill,
+          .radius = kPillRadiusPx,
+          .height = 4.0F * scale,
+          .participatesInLayout = false,
+          .configure = [](Flex& fill) {
+            fill.setSkipGlass(true);
+            fill.setFill(colorSpecFromRole(ColorRole::Primary));
+          },
       })
-  ));
+  );
+
+  playerCard->addChild(
+      ui::row(
+          {.out = &m_playerProgressRow,
+           .align = FlexAlign::Center,
+           .gap = 6.0F * scale,
+           .fillWidth = true,
+           .visible = false,
+           .participatesInLayout = false},
+          ui::label({
+              .out = &m_playerPosLabel,
+              .text = "0:00",
+              .fontSize = 8.5F * scale,
+              .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+              .maxLines = 1,
+          }),
+          std::move(progressTrack),
+          ui::label({
+              .out = &m_playerLenLabel,
+              .text = "0:00",
+              .fontSize = 8.5F * scale,
+              .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+              .maxLines = 1,
+          })
+      )
+  );
 
   m_cardsStack->addChild(std::move(playerCard));
 
@@ -1195,14 +1212,15 @@ std::unique_ptr<Flex> HomeTab::create() {
                       PanelManager::instance().refresh();
                     }
                   },
-              .configure = [this, scale, opacity](Button& b) {
-                b.setCustomPalette(makeCircularGlassPalette(false, opacity, scale, m_config));
-                b.setSurfaceOpacity(1.0F);
-                if (b.label() != nullptr) {
-                  b.label()->setMaxLines(1);
-                  b.label()->setEllipsize(TextEllipsize::End);
-                }
-              },
+              .configure =
+                  [this, scale, opacity](Button& b) {
+                    b.setCustomPalette(makeCircularGlassPalette(false, opacity, scale, m_config));
+                    b.setSurfaceOpacity(1.0F);
+                    if (b.label() != nullptr) {
+                      b.label()->setMaxLines(1);
+                      b.label()->setEllipsize(TextEllipsize::End);
+                    }
+                  },
           })
       )
   );
@@ -1247,10 +1265,7 @@ std::unique_ptr<Flex> HomeTab::create() {
                     }
                     PanelManager::instance().requestRedraw();
                   },
-              .onDragEnd =
-                  [this] {
-                    m_brightnessHoldoffUntil = std::chrono::steady_clock::now() + kSliderHoldoff;
-                  },
+              .onDragEnd = [this] { m_brightnessHoldoffUntil = std::chrono::steady_clock::now() + kSliderHoldoff; },
           })
       )
   );
@@ -1306,14 +1321,15 @@ std::unique_ptr<Flex> HomeTab::create() {
                     }
                     PanelManager::instance().refresh();
                   },
-              .configure = [this, scale, opacity](Button& b) {
-                b.setCustomPalette(makeCircularGlassPalette(false, opacity, scale, m_config));
-                b.setSurfaceOpacity(1.0F);
-                if (b.label() != nullptr) {
-                  b.label()->setMaxLines(1);
-                  b.label()->setEllipsize(TextEllipsize::End);
-                }
-              },
+              .configure =
+                  [this, scale, opacity](Button& b) {
+                    b.setCustomPalette(makeCircularGlassPalette(false, opacity, scale, m_config));
+                    b.setSurfaceOpacity(1.0F);
+                    if (b.label() != nullptr) {
+                      b.label()->setMaxLines(1);
+                      b.label()->setEllipsize(TextEllipsize::End);
+                    }
+                  },
           })
       )
   );
@@ -1342,10 +1358,11 @@ std::unique_ptr<Flex> HomeTab::create() {
                       PanelManager::instance().refresh();
                     }
                   },
-              .configure = [this, scale, opacity](Button& b) {
-                b.setCustomPalette(makeCircularGlassPalette(false, opacity, scale, m_config));
-                b.setSurfaceOpacity(1.0F);
-              },
+              .configure =
+                  [this, scale, opacity](Button& b) {
+                    b.setCustomPalette(makeCircularGlassPalette(false, opacity, scale, m_config));
+                    b.setSurfaceOpacity(1.0F);
+                  },
           }),
           ui::slider({
               .out = &m_audioSlider,
@@ -1370,10 +1387,7 @@ std::unique_ptr<Flex> HomeTab::create() {
                     }
                     PanelManager::instance().requestRedraw();
                   },
-              .onDragEnd =
-                  [this] {
-                    m_audioHoldoffUntil = std::chrono::steady_clock::now() + kSliderHoldoff;
-                  },
+              .onDragEnd = [this] { m_audioHoldoffUntil = std::chrono::steady_clock::now() + kSliderHoldoff; },
           })
       )
   );
@@ -1440,14 +1454,15 @@ std::unique_ptr<Flex> HomeTab::create() {
                     }
                     PanelManager::instance().refresh();
                   },
-              .configure = [this, scale, opacity](Button& b) {
-                b.setCustomPalette(makeCircularGlassPalette(false, opacity, scale, m_config));
-                b.setSurfaceOpacity(1.0F);
-                if (b.label() != nullptr) {
-                  b.label()->setMaxLines(1);
-                  b.label()->setEllipsize(TextEllipsize::End);
-                }
-              },
+              .configure =
+                  [this, scale, opacity](Button& b) {
+                    b.setCustomPalette(makeCircularGlassPalette(false, opacity, scale, m_config));
+                    b.setSurfaceOpacity(1.0F);
+                    if (b.label() != nullptr) {
+                      b.label()->setMaxLines(1);
+                      b.label()->setEllipsize(TextEllipsize::End);
+                    }
+                  },
           })
       )
   );
@@ -1475,10 +1490,11 @@ std::unique_ptr<Flex> HomeTab::create() {
                       PanelManager::instance().refresh();
                     }
                   },
-              .configure = [this, scale, opacity](Button& b) {
-                b.setCustomPalette(makeCircularGlassPalette(false, opacity, scale, m_config));
-                b.setSurfaceOpacity(1.0F);
-              },
+              .configure =
+                  [this, scale, opacity](Button& b) {
+                    b.setCustomPalette(makeCircularGlassPalette(false, opacity, scale, m_config));
+                    b.setSurfaceOpacity(1.0F);
+                  },
           }),
           ui::slider({
               .out = &m_micSlider,
@@ -1503,10 +1519,7 @@ std::unique_ptr<Flex> HomeTab::create() {
                     }
                     PanelManager::instance().requestRedraw();
                   },
-              .onDragEnd =
-                  [this] {
-                    m_micHoldoffUntil = std::chrono::steady_clock::now() + kSliderHoldoff;
-                  },
+              .onDragEnd = [this] { m_micHoldoffUntil = std::chrono::steady_clock::now() + kSliderHoldoff; },
           })
       )
   );
@@ -1532,10 +1545,9 @@ std::unique_ptr<Flex> HomeTab::create() {
   // ROW 4: Quick Toggles grid card (unique shortcuts not already on HomeTab)
   // =========================================================================
   const std::vector<ShortcutConfig> fallbackShortcuts = defaultControlCenterShortcuts();
-  const auto& shortcuts =
-      (m_config != nullptr && !m_config->config().controlCenter.shortcuts.empty())
-          ? m_config->config().controlCenter.shortcuts
-          : fallbackShortcuts;
+  const auto& shortcuts = (m_config != nullptr && !m_config->config().controlCenter.shortcuts.empty())
+      ? m_config->config().controlCenter.shortcuts
+      : fallbackShortcuts;
 
   std::vector<std::unique_ptr<Shortcut>> previous;
   previous.reserve(m_shortcutPads.size());
@@ -1593,7 +1605,8 @@ std::unique_ptr<Flex> HomeTab::create() {
     quickToggleTypes.push_back(sc.type);
   }
   constexpr std::array<std::string_view, 8> kQuickToggleFillers = {
-      "caffeine", "screen-record", "screen_time", "notifications_history", "clipboard", "wallpaper", "weather", "system",
+      "caffeine",  "screen-record", "screen_time", "notifications_history",
+      "clipboard", "wallpaper",     "weather",     "system",
   };
   for (const std::string_view filler : kQuickToggleFillers) {
     if (quickToggleTypes.size() >= kQuickToggleColumns) {
@@ -1659,10 +1672,11 @@ std::unique_ptr<Flex> HomeTab::create() {
                     m_shortcutPads[padIdx].shortcut->onRightClick();
                   }
                 },
-            .configure = [this, isActive, opacity, scale](Button& b) {
-              b.setCustomPalette(makeCircularGlassPalette(isActive, opacity, scale, m_config));
-              b.setSurfaceOpacity(1.0F);
-            },
+            .configure =
+                [this, isActive, opacity, scale](Button& b) {
+                  b.setCustomPalette(makeCircularGlassPalette(isActive, opacity, scale, m_config));
+                  b.setSurfaceOpacity(1.0F);
+                },
         }),
         ui::label({
             .out = &lblPtr,
@@ -1740,11 +1754,12 @@ std::unique_ptr<Flex> HomeTab::create() {
            .radius = kPillRadiusPx,
            .width = circleBtnSize,
            .height = circleBtnSize,
-           .configure = [](Flex& badge) {
-             badge.setSkipGlass(true);
-             badge.setFill(fixedColorSpec(Color{0.20F, 0.78F, 0.45F, 0.24F}));
-             badge.setBorder(fixedColorSpec(Color{0.30F, 0.88F, 0.55F, 0.45F}), 1.0F);
-           }},
+           .configure =
+               [](Flex& badge) {
+                 badge.setSkipGlass(true);
+                 badge.setFill(fixedColorSpec(Color{0.20F, 0.78F, 0.45F, 0.24F}));
+                 badge.setBorder(fixedColorSpec(Color{0.30F, 0.88F, 0.55F, 0.45F}), 1.0F);
+               }},
           ui::glyph({
               .out = &m_batteryGlyph,
               .glyph = "battery-charging-2",
@@ -1804,13 +1819,14 @@ std::unique_ptr<Flex> HomeTab::create() {
                     PanelManager::instance().refresh();
                   }
                 },
-            .configure = [this](Button& b) {
-              b.setCustomPalette(makeSegmentPillPalette(false, m_config));
-              b.setSurfaceOpacity(1.0F);
-              if (b.label() != nullptr) {
-                b.label()->setFontWeight(FontWeight::Bold);
-              }
-            },
+            .configure =
+                [this](Button& b) {
+                  b.setCustomPalette(makeSegmentPillPalette(false, m_config));
+                  b.setSurfaceOpacity(1.0F);
+                  if (b.label() != nullptr) {
+                    b.label()->setFontWeight(FontWeight::Bold);
+                  }
+                },
         })
     );
   }
@@ -1884,16 +1900,17 @@ std::unique_ptr<Flex> HomeTab::create() {
        .radius = kPillRadiusPx,
        .width = circleBtnSize,
        .height = circleBtnSize,
-       .configure = [this, opacity](Flex& f) {
-         f.setSkipGlass(true);
-         if (isDarkGlassMode(m_config)) {
-           f.setFill(fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.08F}));
-           f.setBorder(fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.18F}), 1.0F);
-         } else {
-           f.setFill(shell::panel_surface::glassCardFill(opacity));
-           f.setBorder(shell::panel_surface::cardBorderColor(m_config), 1.0F);
-         }
-       }},
+       .configure =
+           [this, opacity](Flex& f) {
+             f.setSkipGlass(true);
+             if (isDarkGlassMode(m_config)) {
+               f.setFill(fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.08F}));
+               f.setBorder(fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.18F}), 1.0F);
+             } else {
+               f.setFill(shell::panel_surface::glassCardFill(opacity));
+               f.setBorder(shell::panel_surface::cardBorderColor(m_config), 1.0F);
+             }
+           }},
       ui::glyph({
           .out = &m_userAvatarFallback,
           .glyph = "user",
@@ -1918,8 +1935,7 @@ std::unique_ptr<Flex> HomeTab::create() {
   avatarArea->addChild(std::move(avatarFrame));
 
   auto userInfo = ui::row(
-      {.align = FlexAlign::Center, .gap = 10.0F * scale, .flexGrow = 1.0F},
-      std::move(avatarArea),
+      {.align = FlexAlign::Center, .gap = 10.0F * scale, .flexGrow = 1.0F}, std::move(avatarArea),
       ui::column(
           {.align = FlexAlign::Stretch, .gap = 1.0F * scale, .flexGrow = 1.0F},
           ui::label({
@@ -1965,12 +1981,9 @@ std::unique_ptr<Flex> HomeTab::create() {
            PanelManager::instance().togglePanel("session");
          }
        }},
-      {"suspend", i18n::tr("session.actions.suspend"),
-       [] { PanelManager::instance().togglePanel("session"); }},
-      {"reboot", i18n::tr("session.actions.reboot"),
-       [] { PanelManager::instance().togglePanel("session"); }},
-      {"shutdown", i18n::tr("session.actions.shutdown"),
-       [] { PanelManager::instance().togglePanel("session"); }},
+      {"suspend", i18n::tr("session.actions.suspend"), [] { PanelManager::instance().togglePanel("session"); }},
+      {"reboot", i18n::tr("session.actions.reboot"), [] { PanelManager::instance().togglePanel("session"); }},
+      {"shutdown", i18n::tr("session.actions.shutdown"), [] { PanelManager::instance().togglePanel("session"); }},
   }};
 
   auto footerBtns = ui::row({
@@ -2128,9 +2141,9 @@ void HomeTab::doLayout(Renderer& renderer, float contentWidth, float bodyHeight)
   m_rootLayout->setSize(contentWidth, bodyHeight);
   m_rootLayout->layout(renderer);
 
-  const float viewportW =
-      (m_scrollView != nullptr && m_scrollView->contentViewportWidth() > 0.0F) ? m_scrollView->contentViewportWidth()
-                                                                                : contentWidth;
+  const float viewportW = (m_scrollView != nullptr && m_scrollView->contentViewportWidth() > 0.0F)
+      ? m_scrollView->contentViewportWidth()
+      : contentWidth;
   const float cardInnerW = std::max(1.0F, viewportW - 24.0F * scale);
   const float headerPillMaxW = std::max(72.0F * scale, std::min(195.0F * scale, cardInnerW * 0.54F));
   bool needsRelayout = false;
@@ -2161,8 +2174,9 @@ void HomeTab::doLayout(Renderer& renderer, float contentWidth, float bodyHeight)
     const float gridW = m_shortcutsGrid->width();
     const float innerW = std::max(1.0F, gridW - m_shortcutsGrid->paddingLeft() - m_shortcutsGrid->paddingRight());
     const std::size_t cols = std::max<std::size_t>(1, m_shortcutsGrid->columns());
-    const float cellW =
-        std::max(1.0F, (innerW - static_cast<float>(cols - 1) * m_shortcutsGrid->columnGap()) / static_cast<float>(cols));
+    const float cellW = std::max(
+        1.0F, (innerW - static_cast<float>(cols - 1) * m_shortcutsGrid->columnGap()) / static_cast<float>(cols)
+    );
     for (auto& pad : m_shortcutPads) {
       if (pad.label != nullptr && std::abs(pad.label->maxWidth() - cellW) > 0.5F) {
         pad.label->setMaxWidth(cellW);
@@ -2181,7 +2195,9 @@ void HomeTab::doLayout(Renderer& renderer, float contentWidth, float bodyHeight)
   if (m_playerArtImage != nullptr) {
     m_playerArtImage->layout(renderer);
   }
-  if (m_playerProgressTrack != nullptr && m_playerProgressFill != nullptr && m_playerProgressRow != nullptr
+  if (m_playerProgressTrack != nullptr
+      && m_playerProgressFill != nullptr
+      && m_playerProgressRow != nullptr
       && m_playerProgressRow->visible()) {
     const float trackW = m_playerProgressTrack->width();
     const float trackH = m_playerProgressTrack->height();
@@ -2214,8 +2230,8 @@ void HomeTab::sync(Renderer& renderer) {
 void HomeTab::syncCardStyles() {
   const float scale = contentScale();
   const float opacity = panelCardOpacity();
-  for (Flex* card : {m_connectivityCard, m_playerCard, m_brightnessCard, m_audioCard, m_shortcutsCard, m_powerCard,
-                     m_footerCard}) {
+  for (Flex* card :
+       {m_connectivityCard, m_playerCard, m_brightnessCard, m_audioCard, m_shortcutsCard, m_powerCard, m_footerCard}) {
     if (card != nullptr) {
       const auto dir = card->direction();
       const auto align = card->align();
@@ -2418,7 +2434,8 @@ void HomeTab::syncMediaPlayer(Renderer& renderer) {
         m_lastArtUrl = resolvedArtUrl;
       }
       const ImageLoadState artState = m_playerArtImage->loadState();
-      const bool showArt = !artPath.empty() && (artState == ImageLoadState::Loading || artState == ImageLoadState::Ready);
+      const bool showArt =
+          !artPath.empty() && (artState == ImageLoadState::Loading || artState == ImageLoadState::Ready);
       m_playerArtImage->setVisible(showArt);
       if (m_playerArtFallback != nullptr) {
         m_playerArtFallback->setVisible(!showArt);
@@ -2428,10 +2445,10 @@ void HomeTab::syncMediaPlayer(Renderer& renderer) {
 
   // Sleek progress bar
   const bool knownLength = player.lengthUs > 0 && player.lengthUs < 2'147'483'000'000LL;
-  const std::int64_t posUs = m_mpris != nullptr ? m_mpris->positionActive().value_or(player.positionUs) : player.positionUs;
-  m_playerProgressRatio = knownLength
-      ? std::clamp(static_cast<float>(posUs) / static_cast<float>(player.lengthUs), 0.0F, 1.0F)
-      : 0.0F;
+  const std::int64_t posUs =
+      m_mpris != nullptr ? m_mpris->positionActive().value_or(player.positionUs) : player.positionUs;
+  m_playerProgressRatio =
+      knownLength ? std::clamp(static_cast<float>(posUs) / static_cast<float>(player.lengthUs), 0.0F, 1.0F) : 0.0F;
 
   if (m_playerProgressRow != nullptr) {
     if (m_playerProgressRow->visible() != knownLength) {
@@ -2502,7 +2519,8 @@ void HomeTab::rebuildAudioDeviceList(
   if (items.empty()) {
     container->addChild(
         ui::label({
-            .text = i18n::tr(isInput ? "control-center.audio.no-input-devices" : "control-center.audio.no-output-devices"),
+            .text =
+                i18n::tr(isInput ? "control-center.audio.no-input-devices" : "control-center.audio.no-output-devices"),
             .fontSize = 11.0F * scale,
             .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
             .maxLines = 1,
@@ -2538,16 +2556,17 @@ void HomeTab::rebuildAudioDeviceList(
                     PanelManager::instance().refresh();
                   }
                 },
-            .configure = [this, isDefault = item.isDefault](Button& b) {
-              b.setFillWidth(true);
-              b.setCustomPalette(makeDeviceOptionPalette(isDefault, m_config));
-              b.setSurfaceOpacity(1.0F);
-              if (b.label() != nullptr) {
-                b.label()->setFontWeight(isDefault ? FontWeight::Bold : FontWeight::Normal);
-                b.label()->setMaxLines(1);
-                b.label()->setEllipsize(TextEllipsize::End);
-              }
-            },
+            .configure =
+                [this, isDefault = item.isDefault](Button& b) {
+                  b.setFillWidth(true);
+                  b.setCustomPalette(makeDeviceOptionPalette(isDefault, m_config));
+                  b.setSurfaceOpacity(1.0F);
+                  if (b.label() != nullptr) {
+                    b.label()->setFontWeight(isDefault ? FontWeight::Bold : FontWeight::Normal);
+                    b.label()->setMaxLines(1);
+                    b.label()->setEllipsize(TextEllipsize::End);
+                  }
+                },
         })
     );
   }

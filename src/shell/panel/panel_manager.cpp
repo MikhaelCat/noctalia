@@ -1,4 +1,3 @@
-#include "render/core/glass_settings.h"
 #include "shell/panel/panel_manager.h"
 
 #include "compositors/compositor_platform.h"
@@ -10,10 +9,12 @@
 #include "core/ui_phase.h"
 #include "ipc/ipc_arg_parse.h"
 #include "ipc/ipc_service.h"
+#include "render/core/glass_settings.h"
 #include "render/render_context.h"
 #include "render/scene/input_area.h"
 #include "scripting/plugin_id.h"
 #include "scripting/plugin_panel_shell.h"
+#include "shell/bar/bar.h"
 #include "shell/bar/bar_corner_shape.h"
 #include "shell/bar/bar_reserved_zone.h"
 #include "shell/panel/panel.h"
@@ -120,6 +121,34 @@ namespace {
         .right = right,
         .bottom = bottom,
     };
+  }
+
+  BarVisibleRect effectiveBarRectForVisibility(
+      const BarConfig& barConfig, std::int32_t outputWidth, std::int32_t outputHeight, bool barVisible
+  ) {
+    BarVisibleRect rect = resolveBarVisibleRect(barConfig, outputWidth, outputHeight);
+    if (barVisible) {
+      return rect;
+    }
+    if (barConfig.position == "bottom") {
+      rect.top = outputHeight;
+      rect.bottom = outputHeight;
+    } else if (barConfig.position == "left") {
+      rect.left = 0;
+      rect.right = 0;
+    } else if (barConfig.position == "right") {
+      rect.left = outputWidth;
+      rect.right = outputWidth;
+    } else {
+      rect.top = 0;
+      rect.bottom = 0;
+    }
+    return rect;
+  }
+
+  std::int32_t clampPanelMargin(float desired, std::int32_t panelSize, std::int32_t outputSize, std::int32_t padding) {
+    const std::int32_t maxValue = std::max(padding, outputSize - panelSize - padding);
+    return static_cast<std::int32_t>(std::clamp(desired, static_cast<float>(padding), static_cast<float>(maxValue)));
   }
 
   std::int32_t anchoredSurfaceOrigin(
@@ -607,6 +636,119 @@ void PanelManager::onAttachedBarLayerChanged(
   m_panelLayer = layer;
 }
 
+void PanelManager::onBarVisibilityChanged() {
+  if (m_activePanel == nullptr
+      || m_attachedToBar
+      || m_layerSurface == nullptr
+      || m_closing
+      || !m_detachedMarginCtx.tracksBarVisibility) {
+    return;
+  }
+
+  auto barConfigOpt = resolvePanelBarConfig(m_config, m_platform, m_output, m_barConfigProvider, m_sourceBarName);
+  if (!barConfigOpt.has_value()) {
+    return;
+  }
+  const BarConfig& barConfig = *barConfigOpt;
+  const bool barVisible = Bar::current() != nullptr ? Bar::current()->isBarVisibleOnOutput(m_output, m_sourceBarName)
+                                                    : !barConfig.isAutoHideEnabled();
+
+  std::int32_t newTop = m_layerSurface->marginTop();
+  std::int32_t newRight = m_layerSurface->marginRight();
+  std::int32_t newBottom = m_layerSurface->marginBottom();
+  std::int32_t newLeft = m_layerSurface->marginLeft();
+
+  if (m_detachedMarginCtx.useScreenPosition) {
+    if (!m_panelFillHeight
+        && (m_layerSurface->anchor() & LayerShellAnchor::Top) != 0
+        && !m_detachedMarginCtx.isBottom
+        && !m_detachedMarginCtx.isLeft
+        && !m_detachedMarginCtx.isRight) {
+      const auto sp = shell::screenPositionAnchor(m_detachedMarginCtx.panelPosition, m_detachedMarginCtx.panelGap);
+      newTop = sp.marginTop;
+      if (barVisible && barConfig.thickness > 0 && !barConfig.reserveSpace) {
+        const auto barRect =
+            resolveBarVisibleRect(barConfig, m_detachedMarginCtx.outputWidth, m_detachedMarginCtx.outputHeight);
+        newTop = clampPanelMargin(
+            static_cast<float>(barRect.bottom + m_detachedMarginCtx.panelGap),
+            static_cast<std::int32_t>(m_detachedMarginCtx.panelHeight), m_detachedMarginCtx.outputHeight,
+            m_detachedMarginCtx.screenPadding
+        );
+      }
+      newTop -= m_detachedMarginCtx.bleedUp;
+    }
+  } else if (m_detachedMarginCtx.useBarRelativeDetached) {
+    const auto barRect = effectiveBarRectForVisibility(
+        barConfig, m_detachedMarginCtx.outputWidth, m_detachedMarginCtx.outputHeight, barVisible
+    );
+    const std::int32_t barReserved = (barVisible && barConfig.reserveSpace && m_config != nullptr)
+        ? reservedBarEdgeDistance(barConfig, m_config->config().shell.shadow)
+        : 0;
+    if (m_detachedMarginCtx.isLeft) {
+      if (!m_panelFillWidth) {
+        newLeft = clampPanelMargin(
+            static_cast<float>(barRect.right + m_detachedMarginCtx.panelGap),
+            static_cast<std::int32_t>(m_detachedMarginCtx.panelWidth), m_detachedMarginCtx.outputWidth,
+            m_detachedMarginCtx.screenPadding
+        );
+        newLeft -= m_detachedMarginCtx.bleedLeft;
+        newLeft -= barReserved;
+      }
+    } else if (m_detachedMarginCtx.isRight) {
+      if (!m_panelFillWidth) {
+        std::int32_t marginLeft = clampPanelMargin(
+            static_cast<float>(
+                barRect.left - static_cast<std::int32_t>(m_detachedMarginCtx.panelWidth) - m_detachedMarginCtx.panelGap
+            ),
+            static_cast<std::int32_t>(m_detachedMarginCtx.panelWidth), m_detachedMarginCtx.outputWidth,
+            m_detachedMarginCtx.screenPadding
+        );
+        marginLeft -= m_detachedMarginCtx.bleedLeft;
+        newRight = m_detachedMarginCtx.outputWidth
+            - static_cast<std::int32_t>(m_detachedMarginCtx.detachedSurfaceWidth)
+            - marginLeft
+            - barReserved;
+        newLeft = 0;
+      }
+    } else if (m_detachedMarginCtx.isBottom) {
+      if (!m_panelFillHeight) {
+        std::int32_t marginTop = clampPanelMargin(
+            static_cast<float>(
+                barRect.top - static_cast<std::int32_t>(m_detachedMarginCtx.panelHeight) - m_detachedMarginCtx.panelGap
+            ),
+            static_cast<std::int32_t>(m_detachedMarginCtx.panelHeight), m_detachedMarginCtx.outputHeight,
+            m_detachedMarginCtx.screenPadding
+        );
+        marginTop -= m_detachedMarginCtx.bleedUp;
+        newBottom = m_detachedMarginCtx.outputHeight
+            - static_cast<std::int32_t>(m_detachedMarginCtx.detachedSurfaceHeight)
+            - marginTop
+            - barReserved;
+        newTop = 0;
+      }
+    } else if (!m_panelFillHeight) {
+      newTop = clampPanelMargin(
+          static_cast<float>(barRect.bottom + m_detachedMarginCtx.panelGap),
+          static_cast<std::int32_t>(m_detachedMarginCtx.panelHeight), m_detachedMarginCtx.outputHeight,
+          m_detachedMarginCtx.screenPadding
+      );
+      newTop -= m_detachedMarginCtx.bleedUp;
+      newTop -= barReserved;
+    }
+  }
+
+  m_layerSurface->setMargins(newTop, newRight, newBottom, newLeft);
+
+  if (m_panelOutputInputRect.has_value() && m_output != nullptr) {
+    *m_panelOutputInputRect = panelInputRectForSurface(
+        m_layerSurface->anchor(), newTop, newRight, newBottom, newLeft, m_detachedMarginCtx.outputWidth,
+        m_detachedMarginCtx.outputHeight, m_detachedMarginCtx.detachedSurfaceWidth,
+        m_detachedMarginCtx.detachedSurfaceHeight, m_panelInsetX, m_panelInsetY, m_panelVisualWidth, m_panelVisualHeight
+    );
+    m_clickShield.setPanelInputRect(m_output, *m_panelOutputInputRect);
+  }
+}
+
 void PanelManager::registerPanel(const std::string& id, std::unique_ptr<Panel> content) {
   if (content != nullptr && content->isPersistent()) {
     m_persistentHost.registerPanel(id, std::move(content));
@@ -730,8 +872,11 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
   const bool isLeft = barConfig.position == "left";
   const bool isRight = barConfig.position == "right";
   const std::int32_t configuredGap = m_config != nullptr ? m_config->config().shell.panel.floatingOffset : 8;
-  const bool isIslandTopCenterPanel = m_activePanelId == "control-center" || m_activePanelId == "launcher"
-      || m_activePanelId == "clipboard" || m_activePanelId == "calendar" || m_activePanelId == "weather";
+  const bool isIslandTopCenterPanel = m_activePanelId == "control-center"
+      || m_activePanelId == "launcher"
+      || m_activePanelId == "clipboard"
+      || m_activePanelId == "calendar"
+      || m_activePanelId == "weather";
   const std::int32_t panelGap = isIslandTopCenterPanel
       ? static_cast<std::int32_t>(std::lround(static_cast<float>(configuredGap) * m_activePanel->contentScale()))
       : configuredGap;
@@ -803,11 +948,14 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
   const bool useFloatingAnchor = !useCenterScreenLayout
       && request.hasAnchorPosition
       && openNearClickEnabled(m_activePanel, m_activePanelId, m_config);
-  const auto barRect = resolveBarVisibleRect(barConfig, outputWidth, outputHeight);
+  const bool barVisible = Bar::current() != nullptr
+      ? Bar::current()->isBarVisibleOnOutput(request.output, m_sourceBarName)
+      : !barConfig.isAutoHideEnabled();
+  const auto barRect = effectiveBarRectForVisibility(barConfig, outputWidth, outputHeight, barVisible);
   // A content-fitted slot reserves the panel's maximum height up front, so it must fit
   // on the panel's side of a horizontal bar; otherwise the placement clamps would push it
   // over the bar. Fixed-size panels keep their size and the clamps as before.
-  if (m_contentFit.enabled && !useCenterScreenLayout && !isLeft && !isRight && barConfig.thickness > 0) {
+  if (m_contentFit.enabled && !useCenterScreenLayout && !isLeft && !isRight && barVisible && barConfig.thickness > 0) {
     const std::int32_t room =
         isBottom ? barRect.top - panelGap - screenPadding : outputHeight - barRect.bottom - panelGap - screenPadding;
     panelHeight = std::min(panelHeight, static_cast<std::uint32_t>(std::max(1, room)));
@@ -860,7 +1008,10 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
       standaloneMarginBottom = sp.marginBottom;
       standaloneMarginLeft = sp.marginLeft;
       if ((standaloneAnchor & LayerShellAnchor::Top) != 0
-          && !isBottom && !isLeft && !isRight
+          && !isBottom
+          && !isLeft
+          && !isRight
+          && barVisible
           && barConfig.thickness > 0
           && !barConfig.reserveSpace) {
         standaloneMarginTop = clampMargin(
@@ -961,8 +1112,9 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
   // Reproduces the prior absolute placement when nothing else reserves space.
   const bool useBarRelativeDetached = !useCenterScreenLayout && !useScreenPosition && !useReservedEdgePlacement;
   if (useBarRelativeDetached) {
-    const std::int32_t barReserved =
-        barConfig.reserveSpace ? reservedBarEdgeDistance(barConfig, m_config->config().shell.shadow) : 0;
+    const std::int32_t barReserved = (barVisible && barConfig.reserveSpace)
+        ? reservedBarEdgeDistance(barConfig, m_config->config().shell.shadow)
+        : 0;
     const auto sw = static_cast<std::int32_t>(detachedSurfaceWidth);
     const auto sh = static_cast<std::int32_t>(detachedSurfaceHeight);
     if (isBottom) {
@@ -1117,6 +1269,7 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
     m_sourceBarName.clear();
     m_attachedPanelGeometry.reset();
     m_contentFit = {};
+    m_detachedMarginCtx = {};
     m_attachedToBar = false;
     m_attachedOpenAnimationPending = false;
   };
@@ -1460,6 +1613,25 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
   m_detachedRevealProgress = 0.0F;
   m_attachedRevealDirection = AttachedRevealDirection::Down;
   m_detachedRevealDirection = detachedDirection;
+  m_detachedMarginCtx = DetachedBarMarginContext{
+      .tracksBarVisibility = !useCenterScreenLayout && !useReservedEdgePlacement && (!fillWidth || !fillHeight),
+      .useScreenPosition = useScreenPosition,
+      .useBarRelativeDetached = useBarRelativeDetached,
+      .isBottom = isBottom,
+      .isLeft = isLeft,
+      .isRight = isRight,
+      .outputWidth = outputWidth,
+      .outputHeight = outputHeight,
+      .panelWidth = panelWidth,
+      .panelHeight = panelHeight,
+      .detachedSurfaceWidth = detachedSurfaceWidth,
+      .detachedSurfaceHeight = detachedSurfaceHeight,
+      .panelGap = panelGap,
+      .screenPadding = screenPadding,
+      .bleedLeft = detachedShadowBleed.left,
+      .bleedUp = detachedShadowBleed.up,
+      .panelPosition = panelPosition,
+  };
   m_attachedPanelGeometry.reset();
   m_attachedToBar = false;
   configureSurfaceCallbacks(*m_surface);
@@ -1680,8 +1852,7 @@ void PanelManager::closePanel(bool animateClose) {
       m_animations.cancelForOwner(m_sceneRoot.get());
       const float closeDurationMs = kDetachedCloseDurationMs * std::max(0.1F, m_detachedRevealProgress);
       m_animations.animate(
-          m_detachedRevealProgress, 0.0F, closeDurationMs, Easing::Linear,
-          [this](float v) { applyDetachedReveal(v); },
+          m_detachedRevealProgress, 0.0F, closeDurationMs, Easing::Linear, [this](float v) { applyDetachedReveal(v); },
           [this, gen] {
             DeferredCall::callLater([this, gen] {
               if (m_destroyGeneration == gen) {
@@ -1833,6 +2004,7 @@ void PanelManager::destroyPanel() {
   m_sourceBarName.clear();
   m_attachedPanelGeometry.reset();
   m_contentFit = {};
+  m_detachedMarginCtx = {};
   m_attachedToBar = false;
   m_attachedOpenAnimationPending = false;
   if (m_platform != nullptr) {
@@ -2460,10 +2632,10 @@ void PanelManager::applyDetachedReveal(float progress) {
   const float uiScale = m_activePanel != nullptr ? m_activePanel->contentScale() : 1.0F;
 
   const bool islandBloom = m_config == nullptr || m_config->config().shell.panel.islandBloom;
-  const float motion = m_closing ? (1.0F - easeInCubic(1.0F - m_detachedRevealProgress))
-                                 : easeOutBackIsland(m_detachedRevealProgress);
-  const float opacity = m_closing ? (1.0F - easeInCubic(1.0F - m_detachedRevealProgress))
-                                  : easeOutCubic(m_detachedRevealProgress);
+  const float motion =
+      m_closing ? (1.0F - easeInCubic(1.0F - m_detachedRevealProgress)) : easeOutBackIsland(m_detachedRevealProgress);
+  const float opacity =
+      m_closing ? (1.0F - easeInCubic(1.0F - m_detachedRevealProgress)) : easeOutCubic(m_detachedRevealProgress);
   const float minScale = islandBloom ? (m_closing ? 0.92F : 0.88F) : 1.0F;
   const float scale = islandBloom ? (minScale + (1.0F - minScale) * motion) : 1.0F;
   const float travelDist = islandBloom ? ((m_closing ? 20.0F : 28.0F) * uiScale) : 0.0F;
@@ -2527,8 +2699,7 @@ void PanelManager::applyDetachedReveal(float progress) {
   const int blurW = static_cast<int>(std::lround(cardW * scale));
   const int blurH = static_cast<int>(std::lround(cardH * scale));
   applyPanelCompositorBlur(
-      blurX, blurY, blurW, blurH, 0, 0, static_cast<int>(std::lround(surfaceW)),
-      static_cast<int>(std::lround(surfaceH))
+      blurX, blurY, blurW, blurH, 0, 0, static_cast<int>(std::lround(surfaceW)), static_cast<int>(std::lround(surfaceH))
   );
 }
 
@@ -2719,9 +2890,8 @@ void PanelManager::applyAttachedDecorationStyle() {
   if (m_bgNode != nullptr) {
     auto* bg = static_cast<Box*>(m_bgNode);
     bg->setFill(
-        shell::panel_surface::isGlassMode(m_config)
-            ? shell::panel_surface::glassOuterFill()
-            : colorSpecFromRole(ColorRole::Surface, m_attachedBackgroundOpacity)
+        shell::panel_surface::isGlassMode(m_config) ? shell::panel_surface::glassOuterFill()
+                                                    : colorSpecFromRole(ColorRole::Surface, m_attachedBackgroundOpacity)
     );
   }
 
@@ -3173,8 +3343,9 @@ void PanelManager::placePanelChrome() {
   }
 
   const float kPadding = m_activePanel->hasDecoration() ? m_activePanel->contentScale() * Style::panelPadding : 0.0F;
-  const float kBottomPadding =
-      m_activePanel->hasDecoration() ? m_activePanel->contentScale() * m_activePanel->bottomContentPadding(Style::panelPadding) : 0.0F;
+  const float kBottomPadding = m_activePanel->hasDecoration()
+      ? m_activePanel->contentScale() * m_activePanel->bottomContentPadding(Style::panelPadding)
+      : 0.0F;
   m_contentWidth = panelW - kPadding * 2.0F;
   // A content-fitted panel lays its content out at the target height once; while the card
   // animates toward it, the content node clips to the card instead of relaying out.
@@ -3194,8 +3365,9 @@ void PanelManager::layoutActivePanel(Renderer& renderer) {
     return;
   }
   const float padding = m_activePanel->hasDecoration() ? m_activePanel->contentScale() * Style::panelPadding : 0.0F;
-  const float bottomPadding =
-      m_activePanel->hasDecoration() ? m_activePanel->contentScale() * m_activePanel->bottomContentPadding(Style::panelPadding) : 0.0F;
+  const float bottomPadding = m_activePanel->hasDecoration()
+      ? m_activePanel->contentScale() * m_activePanel->bottomContentPadding(Style::panelPadding)
+      : 0.0F;
   const float natural = m_activePanel->measureContentHeight(renderer, m_contentWidth);
   const auto target = std::clamp<std::uint32_t>(
       static_cast<std::uint32_t>(std::ceil(std::max(0.0F, natural) + padding + bottomPadding)), 1U,

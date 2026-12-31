@@ -12,6 +12,7 @@
 #include <array>
 #include <cerrno>
 #include <chrono>
+#include <csignal>
 #include <fcntl.h>
 #include <filesystem>
 #include <fstream>
@@ -19,11 +20,10 @@
 #include <memory>
 #include <nlohmann/json.hpp>
 #include <poll.h>
+#include <pthread.h>
 #include <sodium.h>
 #include <stdexcept>
 #include <string_view>
-#include <csignal>
-#include <pthread.h>
 #include <unistd.h>
 #include <unordered_set>
 
@@ -1592,7 +1592,9 @@ void ClipboardService::addToHistory(ClipboardEntry entry) {
       if (!sameMime && !equivalentText) {
         return false;
       }
-      if (equivalentText && !current.textPreview.empty() && !entry.textPreview.empty()
+      if (equivalentText
+          && !current.textPreview.empty()
+          && !entry.textPreview.empty()
           && current.textPreview != entry.textPreview) {
         return false;
       }

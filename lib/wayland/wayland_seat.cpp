@@ -427,8 +427,7 @@ void WaylandSeat::handlePointerMotion(
 }
 
 void WaylandSeat::handlePointerButton(
-    void* data, wl_pointer* pointer, std::uint32_t serial, std::uint32_t time, std::uint32_t button,
-    std::uint32_t state
+    void* data, wl_pointer* pointer, std::uint32_t serial, std::uint32_t time, std::uint32_t button, std::uint32_t state
 ) {
   if (data == nullptr) {
     return;

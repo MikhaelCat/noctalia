@@ -18,10 +18,10 @@
 #include "net/url_open.h"
 #include "render/core/async_texture_cache.h"
 #include "render/core/glass_settings.h"
-#include "shell/panel/panel_surface_style.h"
 #include "render/render_context.h"
 #include "render/text/font_weight_catalog.h"
 #include "scripting/plugin_registry.h"
+#include "shell/panel/panel_surface_style.h"
 #include "shell/settings/settings_content_plugins.h"
 #include "shell/settings/settings_dialog_presenter.h"
 #include "shell/tooltip/tooltip_manager.h"
@@ -238,11 +238,11 @@ void SettingsWindow::initialize(
       const auto& gs = glassSettings();
       const bool glassSettingsWin = gs.glassModeActive && gs.settingsWindow;
       const bool translucent = m_config != nullptr && m_config->config().shell.settingsWindowTranslucent;
-      const float bgOpacity = glassSettingsWin
-          ? std::clamp(glassTintOpacity() + 0.12F, 0.22F, 0.62F)
-          : (translucent ? 0.8F : 1.0F);
+      const float bgOpacity =
+          glassSettingsWin ? std::clamp(glassTintOpacity() + 0.12F, 0.22F, 0.62F) : (translucent ? 0.8F : 1.0F);
       m_panelBackground->setFill(
-          glassSettingsWin ? shell::panel_surface::settingsWindowGlassFill() : colorSpecFromRole(ColorRole::Surface, bgOpacity)
+          glassSettingsWin ? shell::panel_surface::settingsWindowGlassFill()
+                           : colorSpecFromRole(ColorRole::Surface, bgOpacity)
       );
       m_panelBackground->setSkipGlass(!glassSettingsWin);
     }

@@ -96,26 +96,20 @@ namespace {
     const float chipRadius =
         glassMode ? shell::panel_surface::itemCornerRadius(config, scale) : Style::scaledRadiusMd(scale);
 
-    const ColorSpec activeBg = darkGlass
-        ? shell::panel_surface::specularRimColor(0.11F)
-        : colorSpecFromRole(ColorRole::Primary, glassMode ? 0.16F : 0.14F);
-    const ColorSpec activeHoverBg = darkGlass
-        ? shell::panel_surface::specularRimColor(0.16F)
-        : colorSpecFromRole(ColorRole::Primary, glassMode ? 0.22F : 0.20F);
-    const ColorSpec activePressedBg = darkGlass
-        ? shell::panel_surface::specularRimColor(0.20F)
-        : colorSpecFromRole(ColorRole::Primary, glassMode ? 0.26F : 0.24F);
-    const ColorSpec activeLabel =
-        darkGlass ? launcherWhite(0.96F) : colorSpecFromRole(ColorRole::Primary);
+    const ColorSpec activeBg = darkGlass ? shell::panel_surface::specularRimColor(0.11F)
+                                         : colorSpecFromRole(ColorRole::Primary, glassMode ? 0.16F : 0.14F);
+    const ColorSpec activeHoverBg = darkGlass ? shell::panel_surface::specularRimColor(0.16F)
+                                              : colorSpecFromRole(ColorRole::Primary, glassMode ? 0.22F : 0.20F);
+    const ColorSpec activePressedBg = darkGlass ? shell::panel_surface::specularRimColor(0.20F)
+                                                : colorSpecFromRole(ColorRole::Primary, glassMode ? 0.26F : 0.24F);
+    const ColorSpec activeLabel = darkGlass ? launcherWhite(0.96F) : colorSpecFromRole(ColorRole::Primary);
 
     const ColorSpec inactiveHoverBg = darkGlass
         ? shell::panel_surface::specularRimColor(0.06F)
         : (glassMode ? shell::panel_surface::glassHoverFill(opacity) : colorSpecFromRole(ColorRole::Hover, 0.55F));
-    const ColorSpec inactivePressedBg = darkGlass
-        ? shell::panel_surface::specularRimColor(0.10F)
-        : colorSpecFromRole(ColorRole::Hover, 0.75F);
-    const ColorSpec inactiveLabel =
-        darkGlass ? launcherWhite(0.68F) : colorSpecFromRole(ColorRole::OnSurfaceVariant);
+    const ColorSpec inactivePressedBg =
+        darkGlass ? shell::panel_surface::specularRimColor(0.10F) : colorSpecFromRole(ColorRole::Hover, 0.75F);
+    const ColorSpec inactiveLabel = darkGlass ? launcherWhite(0.68F) : colorSpecFromRole(ColorRole::OnSurfaceVariant);
 
     for (const auto& child : segmented.children()) {
       if (auto* sep = dynamic_cast<Separator*>(child.get())) {
@@ -128,34 +122,36 @@ namespace {
         btn->setSkipGlass(true);
         btn->setRadius(chipRadius);
         btn->clearBorder();
-        btn->setCustomPalette(Button::ButtonPalette{
-            .borderWidth = 0.0F,
-            .normal =
-                {
-                    .bg = active ? activeBg : clearColorSpec(),
-                    .border = clearColorSpec(),
-                    .label = active ? activeLabel : inactiveLabel,
-                },
-            .hover =
-                {
-                    .bg = active ? activeHoverBg : inactiveHoverBg,
-                    .border = clearColorSpec(),
-                    .label = active ? activeLabel : colorSpecFromRole(ColorRole::OnSurface),
-                },
-            .pressed =
-                {
-                    .bg = active ? activePressedBg : inactivePressedBg,
-                    .border = clearColorSpec(),
-                    .label = active ? activeLabel : colorSpecFromRole(ColorRole::OnSurface),
-                },
-            .disabled =
-                {
-                    .bg = clearColorSpec(),
-                    .border = clearColorSpec(),
-                    .label = inactiveLabel,
-                },
-            .selected = std::nullopt,
-        });
+        btn->setCustomPalette(
+            Button::ButtonPalette{
+                .borderWidth = 0.0F,
+                .normal =
+                    {
+                        .bg = active ? activeBg : clearColorSpec(),
+                        .border = clearColorSpec(),
+                        .label = active ? activeLabel : inactiveLabel,
+                    },
+                .hover =
+                    {
+                        .bg = active ? activeHoverBg : inactiveHoverBg,
+                        .border = clearColorSpec(),
+                        .label = active ? activeLabel : colorSpecFromRole(ColorRole::OnSurface),
+                    },
+                .pressed =
+                    {
+                        .bg = active ? activePressedBg : inactivePressedBg,
+                        .border = clearColorSpec(),
+                        .label = active ? activeLabel : colorSpecFromRole(ColorRole::OnSurface),
+                    },
+                .disabled =
+                    {
+                        .bg = clearColorSpec(),
+                        .border = clearColorSpec(),
+                        .label = inactiveLabel,
+                    },
+                .selected = std::nullopt,
+            }
+        );
       }
     }
   }
@@ -1950,12 +1946,11 @@ void LauncherPanel::create() {
           .fill = clearColorSpec(),
           .visible = false,
           .participatesInLayout = false,
-          .configure =
-              [](Box& box) {
-                box.setZIndex(0);
-                box.setHitTestVisible(false);
-                box.setSkipGlass(false);
-              },
+          .configure = [](Box& box) {
+            box.setZIndex(0);
+            box.setHitTestVisible(false);
+            box.setSkipGlass(false);
+          },
       })
   );
   styleSelectionLens();
@@ -2000,13 +1995,14 @@ void LauncherPanel::create() {
                   animateSelectionLensTo(*idx);
                 }
               },
-          .configure = [scale](VirtualGridView& grid) {
-            grid.setZIndex(1);
-            grid.setFillWidth(true);
-            if (auto* content = grid.scrollView().content()) {
-              content->setPadding(0.0F, 0.0F, 8.0F * scale, 0.0F);
-            }
-          },
+          .configure =
+              [scale](VirtualGridView& grid) {
+                grid.setZIndex(1);
+                grid.setFillWidth(true);
+                if (auto* content = grid.scrollView().content()) {
+                  content->setPadding(0.0F, 0.0F, 8.0F * scale, 0.0F);
+                }
+              },
       })
   );
 
@@ -2153,7 +2149,8 @@ void LauncherPanel::create() {
               .variant = ButtonVariant::Ghost,
               .surfaceOpacity = panelCardOpacity(),
               .tooltip = i18n::tr("launcher.browser.actions.power"),
-              .radius = shell::panel_surface::isGlassMode(m_config) ? toolbarSideWidth * 0.5F : Style::scaledRadiusMd(scale),
+              .radius =
+                  shell::panel_surface::isGlassMode(m_config) ? toolbarSideWidth * 0.5F : Style::scaledRadiusMd(scale),
               .width = toolbarSideWidth,
               .onClick = [this] { showSessionActions(); },
               .configure =
@@ -2285,7 +2282,7 @@ std::optional<LayoutRect> LauncherPanel::selectionLensTargetRect() const {
     return std::nullopt;
   }
   const std::optional<LayoutRect> sceneRect = m_grid->itemRect(m_selectedIndex);
-  if (!sceneRect.has_value()) {
+  if (!sceneRect.has_value() || sceneRect->width <= 1.0F || sceneRect->height <= 1.0F) {
     return std::nullopt;
   }
   float localX = 0.0F;
@@ -2334,7 +2331,12 @@ void LauncherPanel::animateSelectionLensTo(std::size_t index) {
   m_lensSelectedIndex = index;
 
   const std::optional<LayoutRect> target = selectionLensTargetRect();
-  if (!m_lensHasPosition) {
+  if (!m_lensHasPosition || m_selectionLens->width() <= 1.0F || m_selectionLens->height() <= 1.0F) {
+    if (AnimationManager* animations = m_selectionLens->animationManager()) {
+      animations->cancelForOwner(m_selectionLens);
+    }
+    m_lensAnimActive = false;
+    m_lensAnimProgress = 1.0F;
     if (target.has_value()) {
       m_lensTargetX = target->x;
       m_lensTargetY = target->y;
@@ -2345,6 +2347,9 @@ void LauncherPanel::animateSelectionLensTo(std::size_t index) {
       styleSelectionLens();
       m_selectionLens->setVisible(true);
       m_lensHasPosition = true;
+    } else {
+      m_lensHasPosition = false;
+      m_selectionLens->setVisible(false);
     }
     return;
   }
@@ -2422,7 +2427,12 @@ void LauncherPanel::syncSelectionLens() {
   m_lensTargetH = target->height;
   m_selectionLens->setVisible(true);
 
-  if (!m_lensHasPosition) {
+  if (!m_lensHasPosition || m_selectionLens->width() <= 1.0F || m_selectionLens->height() <= 1.0F) {
+    if (AnimationManager* animations = m_selectionLens->animationManager()) {
+      animations->cancelForOwner(m_selectionLens);
+    }
+    m_lensAnimActive = false;
+    m_lensAnimProgress = 1.0F;
     m_lensHasPosition = true;
     m_lensSelectedIndex = m_selectedIndex;
     applySelectionLensRect(m_lensTargetX, m_lensTargetY, m_lensTargetW, m_lensTargetH);
@@ -2432,10 +2442,8 @@ void LauncherPanel::syncSelectionLens() {
   if (m_lensAnimActive) {
     const float p = m_lensAnimProgress;
     applySelectionLensRect(
-        m_lensStartX + (m_lensTargetX - m_lensStartX) * p,
-        m_lensStartY + (m_lensTargetY - m_lensStartY) * p,
-        m_lensStartW + (m_lensTargetW - m_lensStartW) * p,
-        m_lensStartH + (m_lensTargetH - m_lensStartH) * p
+        m_lensStartX + (m_lensTargetX - m_lensStartX) * p, m_lensStartY + (m_lensTargetY - m_lensStartY) * p,
+        m_lensStartW + (m_lensTargetW - m_lensStartW) * p, m_lensStartH + (m_lensTargetH - m_lensStartH) * p
     );
     return;
   }
@@ -2840,6 +2848,7 @@ void LauncherPanel::showSessionActions() {
 }
 
 void LauncherPanel::onOpen(std::string_view context) {
+  resetSelectionLens();
   for (auto& provider : m_providers) {
     applyProviderConfig(*provider);
     provider->onLauncherOpened();
@@ -3874,6 +3883,7 @@ void LauncherPanel::refreshResults() {
     }
     resetSelectionLens();
   } else {
+    resetSelectionLens();
     selectResult(std::min(m_selectedIndex, m_results.size() - 1), false);
   }
   bindDetailResult();
@@ -3925,9 +3935,7 @@ void LauncherPanel::applyEmptyState() {
     resetSelectionLens();
   }
   if (empty) {
-    m_emptyLabel->setColor(
-        launcherDarkGlass() ? launcherWhite(0.68F) : colorSpecFromRole(ColorRole::OnSurfaceVariant)
-    );
+    m_emptyLabel->setColor(launcherDarkGlass() ? launcherWhite(0.68F) : colorSpecFromRole(ColorRole::OnSurfaceVariant));
     if (m_anyProviderLoading && !m_query.empty()) {
       m_emptyLabel->setText(i18n::tr("launcher.empty.loading"));
     } else {

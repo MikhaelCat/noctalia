@@ -703,8 +703,7 @@ void TooltipManager::buildScene(const TooltipContent& content, float w, float h,
   const float glassAlpha = shell::panel_surface::glassOuterOpacity(glassSettings().tint);
   m_sceneRoot->addChild(
       ui::box({
-          .fill = glassTooltip ? shell::panel_surface::glassOuterFill()
-                               : colorSpecFromRole(ColorRole::Surface, 1.0F),
+          .fill = glassTooltip ? shell::panel_surface::glassOuterFill() : colorSpecFromRole(ColorRole::Surface, 1.0F),
           .styleRadius = Style::radiusMd,
           .styleRadiusScale = 1.0F,
           .width = w,

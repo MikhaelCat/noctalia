@@ -1013,6 +1013,7 @@ void Application::initBarDockAndLayout() {
     }
     return m_panelManager.isAttachedOpen() && m_panelManager.attachedSourceBarName() == instance.barConfig.name;
   });
+  m_bar.setVisibilityChangedCallback([this] { m_panelManager.onBarVisibilityChanged(); });
   // When config reloads, refresh any open panel: bar-driven attached decoration restyle and
   // shell-driven compositor blur.
   m_configService.addReloadCallback([this] { m_panelManager.onConfigReloaded(); });

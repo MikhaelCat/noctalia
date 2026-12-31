@@ -1,9 +1,9 @@
 #include "config/config_types.h"
-#include "render/core/glass_settings.h"
 
 #include "config/schema/ranges.h"
 #include "core/input/key_modifiers.h"
 #include "render/core/color.h"
+#include "render/core/glass_settings.h"
 #include "util/string_utils.h"
 #include "wayland/wayland_connection.h"
 

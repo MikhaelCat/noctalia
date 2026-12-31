@@ -1,5 +1,4 @@
 #include "shell/wallpaper/wallpaper.h"
-#include "shell/wallpaper/wallpaper_strip_overlay.h"
 
 #include "compositors/compositor_detect.h"
 #include "config/config_service.h"
@@ -16,6 +15,7 @@
 #include "shell/wallpaper/wallpaper_instance.h"
 #include "shell/wallpaper/wallpaper_paths.h"
 #include "shell/wallpaper/wallpaper_shuffle_state.h"
+#include "shell/wallpaper/wallpaper_strip_overlay.h"
 #include "system/directory_scanner.h"
 #include "system/process.h"
 #include "theme/theme_service.h"
@@ -833,8 +833,15 @@ void Wallpaper::registerIpc(IpcService& ipc) {
           }
           auto ext = entry.path().extension().string();
           std::ranges::transform(ext, ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-          if (ext == ".jpg" || ext == ".jpeg" || ext == ".png" || ext == ".webp" || ext == ".gif" || ext == ".mp4"
-              || ext == ".webm" || ext == ".mkv" || ext == ".mov") {
+          if (ext == ".jpg"
+              || ext == ".jpeg"
+              || ext == ".png"
+              || ext == ".webp"
+              || ext == ".gif"
+              || ext == ".mp4"
+              || ext == ".webm"
+              || ext == ".mkv"
+              || ext == ".mov") {
             candidates.push_back(entry.path().string());
           }
         }
@@ -842,7 +849,8 @@ void Wallpaper::registerIpc(IpcService& ipc) {
       }
     }
     if (candidates.empty()) {
-      const std::string dir = wallpaper::resolveGlobalWallpaperDirectory(m_config->config().wallpaper, directoryThemeMode());
+      const std::string dir =
+          wallpaper::resolveGlobalWallpaperDirectory(m_config->config().wallpaper, directoryThemeMode());
       collectWallpaperCandidates(dir, true, candidates);
     }
     if (candidates.empty()) {
@@ -850,7 +858,11 @@ void Wallpaper::registerIpc(IpcService& ipc) {
     }
 
     std::string currentPath;
-    if (!trimmed.empty() && trimmed != "next" && trimmed != "prev" && trimmed != "toggle" && trimmed != "picker"
+    if (!trimmed.empty()
+        && trimmed != "next"
+        && trimmed != "prev"
+        && trimmed != "toggle"
+        && trimmed != "picker"
         && std::filesystem::exists(std::string(trimmed), ec)) {
       currentPath = std::string(trimmed);
     } else if (std::filesystem::exists(stateCurrent, ec)) {
@@ -891,8 +903,9 @@ void Wallpaper::registerIpc(IpcService& ipc) {
     }
     wl_output* targetOutput = m_wayland->lastPointerOutput();
     if (targetOutput == nullptr) {
-      targetOutput = !m_instances.empty() ? m_instances.front()->output
-                     : (!m_wayland->outputs().empty() ? m_wayland->outputs().front().output : nullptr);
+      targetOutput = !m_instances.empty()
+          ? m_instances.front()->output
+          : (!m_wayland->outputs().empty() ? m_wayland->outputs().front().output : nullptr);
     }
     m_stripOverlay->show(*m_wayland, *m_config, *m_renderContext, targetOutput, candidates, currentPath);
     return "ok\n";
@@ -1395,7 +1408,9 @@ Wallpaper::SwitchOutcome Wallpaper::switchWallpaperTo(PickWallpaper action, std:
           if (m_stripOverlay == nullptr) {
             m_stripOverlay = std::make_unique<WallpaperStripOverlay>();
           }
-          m_stripOverlay->show(*m_wayland, *m_config, *m_renderContext, m_instances.front()->output, candidates, picked);
+          m_stripOverlay->show(
+              *m_wayland, *m_config, *m_renderContext, m_instances.front()->output, candidates, picked
+          );
         }
         anyChanged = true;
       }

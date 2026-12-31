@@ -22,7 +22,9 @@ namespace control_center {
     card.setPadding(Style::spaceMd * scale);
     if (shell::panel_surface::isGlassMode()) {
       // Crisp 1px specular rim on smoked glass cards.
-      card.setBorder(shell::panel_surface::cardBorderColor(), std::max(1.0F, shell::panel_surface::cardBorderWidth(nullptr, scale)));
+      card.setBorder(
+          shell::panel_surface::cardBorderColor(), std::max(1.0F, shell::panel_surface::cardBorderWidth(nullptr, scale))
+      );
     }
   }
 

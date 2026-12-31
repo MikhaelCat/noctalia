@@ -362,8 +362,7 @@ void PersistentPanelHost::buildScene(Instance& instance, std::uint32_t width, st
     bg->setPanelStyle(m_config->config().shell.panel.borders);
     bg->setRadius(shell::panel_surface::cornerRadius(m_config, instance.panel->contentScale()));
     bg->setFill(
-        glassMode ? shell::panel_surface::glassOuterFill()
-                  : colorSpecFromRole(ColorRole::Surface, backgroundOpacity)
+        glassMode ? shell::panel_surface::glassOuterFill() : colorSpecFromRole(ColorRole::Surface, backgroundOpacity)
     );
     if (glassMode) {
       const float bw = shell::panel_surface::borderWidth(m_config);
@@ -663,8 +662,7 @@ void PersistentPanelHost::onConfigReloaded() {
       instance->bgNode->setPanelStyle(m_config->config().shell.panel.borders);
       instance->bgNode->setRadius(shell::panel_surface::cornerRadius(m_config, instance->panel->contentScale()));
       instance->bgNode->setFill(
-          glassMode ? shell::panel_surface::glassOuterFill()
-                    : colorSpecFromRole(ColorRole::Surface, backgroundOpacity)
+          glassMode ? shell::panel_surface::glassOuterFill() : colorSpecFromRole(ColorRole::Surface, backgroundOpacity)
       );
       if (glassMode) {
         const float bw = shell::panel_surface::borderWidth(m_config);

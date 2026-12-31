@@ -132,8 +132,7 @@ namespace popup_chrome {
       const bool lightGlass = gs.adaptiveContrast && gs.lightTheme;
       const float alpha = std::clamp(gs.tint * 0.80F, 0.0F, 0.60F);
       box->setFill(
-          lightGlass ? Color{0.96F, 0.97F, 0.99F, alpha}
-                     : Color{10.0F / 255.0F, 12.0F / 255.0F, 18.0F / 255.0F, alpha}
+          lightGlass ? Color{0.96F, 0.97F, 0.99F, alpha} : Color{10.0F / 255.0F, 12.0F / 255.0F, 18.0F / 255.0F, alpha}
       );
       const float rimAlpha =
           gs.panelBorderOpacity > 0.0F ? std::clamp(gs.panelBorderOpacity * 1.25F, 0.0F, 1.0F) : 0.0F;

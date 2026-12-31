@@ -1,7 +1,4 @@
 #include "config/config_service.h"
-#include "render/core/glass_settings.h"
-#include "ui/palette.h"
-#include "ui/style.h"
 
 #include "app/build_info.h"
 #include "compositors/compositor_detect.h"
@@ -22,11 +19,14 @@
 #include "ipc/ipc_service.h"
 #include "launcher/launcher_provider.h"
 #include "notification/notification_manager.h"
+#include "render/core/glass_settings.h"
 #include "scripting/plugin_id.h"
 #include "shell/desktop/desktop_widget_settings_registry.h"
 #include "shell/settings/widget_settings_registry.h"
 #include "system/distro_info.h"
 #include "system/hardware_info.h"
+#include "ui/palette.h"
+#include "ui/style.h"
 #include "util/file_utils.h"
 #include "util/string_utils.h"
 #include "wayland/wayland_connection.h"
@@ -92,7 +92,6 @@ namespace {
       });
     }
   }
-
 
   // Completed writes, renames, creates (dotfile managers create symlinks) and removals. In-progress
   // writes (IN_MODIFY) are skipped; the debounce below covers the steps of a multi-step save.

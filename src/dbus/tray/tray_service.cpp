@@ -1538,7 +1538,8 @@ bool TrayService::activateItem(
             }
             if (onReply) {
               onReply(
-                  error.has_value() && error->getName() == sdbus::Error::Name{"org.freedesktop.DBus.Error.UnknownMethod"}
+                  error.has_value()
+                  && error->getName() == sdbus::Error::Name{"org.freedesktop.DBus.Error.UnknownMethod"}
               );
             }
           });

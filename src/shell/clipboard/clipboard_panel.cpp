@@ -28,12 +28,12 @@
 #include "util/string_utils.h"
 
 #include <algorithm>
-#include <numeric>
 #include <cctype>
 #include <chrono>
 #include <cmath>
 #include <ctime>
 #include <memory>
+#include <numeric>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -86,9 +86,7 @@ namespace {
                                                      : colorSpecFromRole(ColorRole::OutlineVariant, 0.35F);
   }
 
-  Button::ButtonPalette ghostIconPalette(
-      const ConfigService* config, float cardOpacity, bool destructive, bool armed
-  ) {
+  Button::ButtonPalette ghostIconPalette(const ConfigService* config, float cardOpacity, bool destructive, bool armed) {
     const bool glass = shell::panel_surface::isGlassMode(config);
     const auto makeState = [](ColorSpec bg, ColorSpec label) {
       return Button::ButtonStateColors{.bg = bg, .border = clearColorSpec(), .label = label};
@@ -105,7 +103,9 @@ namespace {
         destructive ? colorSpecFromRole(ColorRole::Error) : colorSpecFromRole(ColorRole::OnSurface);
     return Button::ButtonPalette{
         .borderWidth = 0.0F,
-        .normal = makeState(destructive && armed ? colorSpecFromRole(ColorRole::Error, 0.18F) : clearColorSpec(), normalLabel),
+        .normal = makeState(
+            destructive && armed ? colorSpecFromRole(ColorRole::Error, 0.18F) : clearColorSpec(), normalLabel
+        ),
         .hover = makeState(hoverBg, hoverLabel),
         .pressed = makeState(pressedBg, hoverLabel),
         .disabled = makeState(clearColorSpec(), colorSpecFromRole(ColorRole::OnSurface, Style::disabledAlpha)),
@@ -134,9 +134,7 @@ namespace {
     };
   }
 
-  Button::ButtonPalette glassPillPalette(
-      const ConfigService* config, float /*scale*/, float cardOpacity, bool active
-  ) {
+  Button::ButtonPalette glassPillPalette(const ConfigService* config, float /*scale*/, float cardOpacity, bool active) {
     if (!shell::panel_surface::isGlassMode(config)) {
       return Button::defaultPalette(active ? ButtonVariant::TabActive : ButtonVariant::Default);
     }
@@ -162,9 +160,8 @@ namespace {
     };
   }
 
-  Button::ButtonPalette glassDestructiveActionPalette(
-      const ConfigService* config, float /*scale*/, float cardOpacity, bool armed
-  ) {
+  Button::ButtonPalette
+  glassDestructiveActionPalette(const ConfigService* config, float /*scale*/, float cardOpacity, bool armed) {
     if (!shell::panel_surface::isGlassMode(config)) {
       return Button::defaultPalette(ButtonVariant::Destructive);
     }
@@ -318,7 +315,8 @@ namespace {
         .align = FlexAlign::Stretch,
         .gap = Style::spaceXs * scale,
         .padding = Style::spaceSm * scale,
-        .fill = glass ? colorSpecFromRole(ColorRole::ErrorContainer, 0.78F) : colorSpecFromRole(ColorRole::ErrorContainer),
+        .fill =
+            glass ? colorSpecFromRole(ColorRole::ErrorContainer, 0.78F) : colorSpecFromRole(ColorRole::ErrorContainer),
         .radius = glass ? shell::panel_surface::itemCornerRadius(nullptr, scale) : Style::scaledRadiusSm(scale),
         .border = colorSpecFromRole(ColorRole::Error),
         .borderWidth = glass ? shell::panel_surface::cardBorderWidth(nullptr, scale) : Style::borderWidth,
@@ -744,9 +742,8 @@ public:
     static_cast<ClipboardListRow&>(tile).setOverlayHovered(hovered);
   }
 
-  bool onPointerPress(
-      std::size_t index, float cellLocalX, float cellLocalY, float cellWidth, float cellHeight
-  ) override {
+  bool
+  onPointerPress(std::size_t index, float cellLocalX, float cellLocalY, float cellWidth, float cellHeight) override {
     const RowAction action = actionAt(cellLocalX, cellLocalY, cellWidth, cellHeight);
     if (action != RowAction::None) {
       m_pressedIndex = index;
@@ -921,11 +918,12 @@ void ClipboardPanel::create() {
           .paddingH = Style::spaceSm * scale,
           .minHeight = 46.0F * scale,
           .flexGrow = 1.0F,
-          .configure = [](Flex& bar) {
-            bar.setSkipGlass(true);
-            bar.clearFill();
-            bar.clearBorder();
-          },
+          .configure =
+              [](Flex& bar) {
+                bar.setSkipGlass(true);
+                bar.clearFill();
+                bar.clearBorder();
+              },
       },
       ui::glyph({
           .out = &m_searchGlyph,
@@ -983,9 +981,7 @@ void ClipboardPanel::create() {
   rootLayout->addChild(std::move(topHeaderRow));
 
   // Category filter pills row (All, Text, Image, Pinned)
-  auto makeFilterPill = [this, scale, cardOpacity](
-                            Button** out, std::string text, FilterCategory category
-                        ) {
+  auto makeFilterPill = [this, scale, cardOpacity](Button** out, std::string text, FilterCategory category) {
     return ui::button({
         .out = out,
         .text = std::move(text),
@@ -1608,9 +1604,8 @@ void ClipboardPanel::updateFilterPills() {
 
   const float scale = contentScale();
   const float opacity = panelCardOpacity();
-  const auto updatePill = [this, scale, opacity](
-                              Button* btn, FilterCategory cat, std::string label, std::size_t count
-                          ) {
+  const auto updatePill = [this, scale,
+                           opacity](Button* btn, FilterCategory cat, std::string label, std::size_t count) {
     if (btn == nullptr) {
       return;
     }
@@ -1620,7 +1615,9 @@ void ClipboardPanel::updateFilterPills() {
     btn->setText(label);
     btn->setCustomPalette(filterChipPalette(m_config, opacity, m_filterCategory == cat));
   };
-  updatePill(m_filterAllButton, FilterCategory::All, i18n::tr("control-center.notifications.filter.all"), history.size());
+  updatePill(
+      m_filterAllButton, FilterCategory::All, i18n::tr("control-center.notifications.filter.all"), history.size()
+  );
   updatePill(m_filterTextButton, FilterCategory::Text, i18n::tr("settings.widgets.types.text"), textCount);
   updatePill(m_filterImageButton, FilterCategory::Image, i18n::tr("clipboard.entry.image"), imageCount);
   updatePill(m_filterPinnedButton, FilterCategory::Pinned, i18n::tr("launcher.browser.sections.pinned"), pinnedCount);
@@ -1771,9 +1768,7 @@ void ClipboardPanel::updatePreviewActions() {
     m_deleteEntryButton->setVisible(hasSelection);
     m_deleteEntryButton->setParticipatesInLayout(hasSelection);
     m_deleteEntryButton->setGlyph(deleteConfirmActive ? "warning" : "trash");
-    m_deleteEntryButton->setCustomPalette(
-        glassDestructiveActionPalette(m_config, scale, opacity, deleteConfirmActive)
-    );
+    m_deleteEntryButton->setCustomPalette(glassDestructiveActionPalette(m_config, scale, opacity, deleteConfirmActive));
   }
   if (m_deleteConfirmPanel != nullptr) {
     m_deleteConfirmPanel->setVisible(hasSelection && deleteConfirmActive);

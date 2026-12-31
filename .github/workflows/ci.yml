@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, liquid-glass]
   pull_request:
 
 # Cancel in-progress runs for the same branch/PR when new commits land.

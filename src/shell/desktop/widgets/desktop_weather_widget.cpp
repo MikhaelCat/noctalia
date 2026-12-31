@@ -363,9 +363,8 @@ void DesktopWeatherWidget::doLayout(Renderer& renderer) {
   const float subtitleGap = (hasCondition && hasLocation) ? kSubtitleLineGap * scale : 0.0F;
   const float subtitleW =
       std::max(hasCondition ? m_condition->width() : 0.0F, hasLocation ? m_location->width() : 0.0F);
-  const float subtitleH = (hasCondition ? m_condition->height() : 0.0F)
-      + subtitleGap
-      + (hasLocation ? m_location->height() : 0.0F);
+  const float subtitleH =
+      (hasCondition ? m_condition->height() : 0.0F) + subtitleGap + (hasLocation ? m_location->height() : 0.0F);
 
   const float tempX = glyphBox + kGlyphTempGap * scale;
   const float subtitleX = tempX + m_temperature->width() + kTempSubtitleGap * scale;

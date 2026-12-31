@@ -123,7 +123,8 @@ namespace {
                 .border = ghost ? clearColorSpec()
                                 : (light ? shell::panel_surface::specularRimColor(0.28F)
                                          : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.16F})),
-                .label = light ? colorSpecFromRole(ColorRole::OnSurface) : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 1.0F}),
+                .label =
+                    light ? colorSpecFromRole(ColorRole::OnSurface) : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 1.0F}),
             },
         .pressed =
             {
@@ -132,7 +133,8 @@ namespace {
                 .border = ghost ? clearColorSpec()
                                 : (light ? shell::panel_surface::specularRimColor(0.32F)
                                          : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.22F})),
-                .label = light ? colorSpecFromRole(ColorRole::OnSurface) : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 1.0F}),
+                .label =
+                    light ? colorSpecFromRole(ColorRole::OnSurface) : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 1.0F}),
             },
         .disabled =
             {
@@ -150,11 +152,10 @@ namespace {
         .borderWidth = 0.0F,
         .normal =
             {
-                .bg = active
-                    ? (light ? fixedColorSpec(Color{0.14F, 0.17F, 0.24F, 0.15F})
-                             : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.16F}))
-                    : (light ? fixedColorSpec(Color{0.14F, 0.17F, 0.24F, 0.06F})
-                             : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.06F})),
+                .bg = active ? (light ? fixedColorSpec(Color{0.14F, 0.17F, 0.24F, 0.15F})
+                                      : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.16F}))
+                             : (light ? fixedColorSpec(Color{0.14F, 0.17F, 0.24F, 0.06F})
+                                      : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.06F})),
                 .border = clearColorSpec(),
                 .label = active
                     ? (light ? colorSpecFromRole(ColorRole::OnSurface) : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 1.0F}))
@@ -163,20 +164,21 @@ namespace {
             },
         .hover =
             {
-                .bg = active
-                    ? (light ? fixedColorSpec(Color{0.14F, 0.17F, 0.24F, 0.17F})
-                             : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.18F}))
-                    : (light ? fixedColorSpec(Color{0.14F, 0.17F, 0.24F, 0.085F})
-                             : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.085F})),
+                .bg = active ? (light ? fixedColorSpec(Color{0.14F, 0.17F, 0.24F, 0.17F})
+                                      : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.18F}))
+                             : (light ? fixedColorSpec(Color{0.14F, 0.17F, 0.24F, 0.085F})
+                                      : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.085F})),
                 .border = clearColorSpec(),
-                .label = light ? colorSpecFromRole(ColorRole::OnSurface) : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 1.0F}),
+                .label =
+                    light ? colorSpecFromRole(ColorRole::OnSurface) : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 1.0F}),
             },
         .pressed =
             {
                 .bg = light ? fixedColorSpec(Color{0.14F, 0.17F, 0.24F, 0.20F})
                             : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.20F}),
                 .border = clearColorSpec(),
-                .label = light ? colorSpecFromRole(ColorRole::OnSurface) : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 1.0F}),
+                .label =
+                    light ? colorSpecFromRole(ColorRole::OnSurface) : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 1.0F}),
             },
         .disabled =
             {
@@ -1379,10 +1381,9 @@ std::unique_ptr<Flex> SettingsWindow::buildHeaderRow(float scale) {
           .glyph = "more-vertical",
           .glyphSize = Style::fontSizeBody * scale,
           .variant = ButtonVariant::Ghost,
-          .customPalette = glassMode ? std::optional<Button::ButtonPalette>{makeSettingsChromeButtonPalette(
-                                           scale, false, true
-                                       )}
-                                     : std::nullopt,
+          .customPalette = glassMode
+              ? std::optional<Button::ButtonPalette>{makeSettingsChromeButtonPalette(scale, false, true)}
+              : std::nullopt,
           .minWidth = Style::controlHeightSm * scale,
           .minHeight = Style::controlHeightSm * scale,
           .padding = Style::spaceXs * scale,
@@ -1397,10 +1398,9 @@ std::unique_ptr<Flex> SettingsWindow::buildHeaderRow(float scale) {
             .glyph = "close",
             .glyphSize = Style::fontSizeBody * scale,
             .variant = glassMode ? ButtonVariant::Ghost : ButtonVariant::Default,
-            .customPalette = glassMode ? std::optional<Button::ButtonPalette>{makeSettingsChromeButtonPalette(
-                                             scale, false, true
-                                         )}
-                                       : std::nullopt,
+            .customPalette = glassMode
+                ? std::optional<Button::ButtonPalette>{makeSettingsChromeButtonPalette(scale, false, true)}
+                : std::nullopt,
             .minWidth = Style::controlHeightSm * scale,
             .minHeight = Style::controlHeightSm * scale,
             .padding = Style::spaceXs * scale,
@@ -1446,26 +1446,27 @@ std::unique_ptr<Flex> SettingsWindow::buildFilterRow(
           .surfaceOpacity = glassMode ? std::optional<float>{lightGlass ? 0.74F : 0.68F} : std::nullopt,
           .width = (glassMode ? 248.0F : 300.0F) * scale,
           .height = searchHeight,
-          .onChange = [this](const std::string& value) {
-            const bool wasSearchActive = !m_searchQuery.empty();
-            m_searchQuery = value;
-            const bool searchActiveChanged = wasSearchActive != !m_searchQuery.empty();
-            const bool hadPendingReset = !m_pendingResetPageScope.empty() || !m_pendingResetSettingPaths.empty();
-            m_pendingResetPageScope.clear();
-            m_pendingResetSettingPaths.clear();
+          .onChange =
+              [this](const std::string& value) {
+                const bool wasSearchActive = !m_searchQuery.empty();
+                m_searchQuery = value;
+                const bool searchActiveChanged = wasSearchActive != !m_searchQuery.empty();
+                const bool hadPendingReset = !m_pendingResetPageScope.empty() || !m_pendingResetSettingPaths.empty();
+                m_pendingResetPageScope.clear();
+                m_pendingResetSettingPaths.clear();
 
-            if (hadPendingReset || searchActiveChanged) {
-              // Toggling between empty/non-empty changes surrounding chrome and recreates the
-              // search input, so rebuild immediately and restore focus.
-              m_searchDebounceTimer.stop();
-              m_focusSearchOnRebuild = true;
-              requestSceneRebuild();
-            } else {
-              // Typing/deleting within an active query only re-filters the content list. Coalesce
-              // bursts (held backspace, fast typing) so each key repeat doesn't walk the registry.
-              m_searchDebounceTimer.start(kSearchDebounceInterval, [this] { requestContentRebuild(); });
-            }
-          },
+                if (hadPendingReset || searchActiveChanged) {
+                  // Toggling between empty/non-empty changes surrounding chrome and recreates the
+                  // search input, so rebuild immediately and restore focus.
+                  m_searchDebounceTimer.stop();
+                  m_focusSearchOnRebuild = true;
+                  requestSceneRebuild();
+                } else {
+                  // Typing/deleting within an active query only re-filters the content list. Coalesce
+                  // bursts (held backspace, fast typing) so each key repeat doesn't walk the registry.
+                  m_searchDebounceTimer.start(kSearchDebounceInterval, [this] { requestContentRebuild(); });
+                }
+              },
           .configure = [searchHeight](Input& field) { field.setFrameRadius(searchHeight * 0.5F); },
       })
   );
@@ -1518,27 +1519,29 @@ std::unique_ptr<Flex> SettingsWindow::buildFilterRow(
             .paddingH = Style::spaceMd * scale,
             .gap = 6.0F * scale,
             .radius = 15.0F * scale,
-            .onClick = [this, requestRebuild] {
-              const bool nextValue = !m_showAdvanced;
-              if (m_config != nullptr && !m_config->setOverride({"shell", "settings_show_advanced"}, nextValue)) {
-                markSettingsWriteError(i18n::tr("settings.errors.write"));
-                return;
-              }
-              m_showAdvanced = nextValue;
-              const bool hadPendingReset = !m_pendingResetPageScope.empty() || !m_pendingResetSettingPaths.empty();
-              m_pendingResetPageScope.clear();
-              m_pendingResetSettingPaths.clear();
-              if (hadPendingReset) {
-                requestRebuild();
-              } else {
-                requestContentRebuild(/*refreshRegistry=*/false, /*refreshFilterRow=*/true);
-              }
-            },
-            .configure = [active = m_showAdvanced](Button& button) {
-              if (button.label() != nullptr) {
-                button.label()->setFontWeight(active ? FontWeight::SemiBold : FontWeight::Medium);
-              }
-            },
+            .onClick =
+                [this, requestRebuild] {
+                  const bool nextValue = !m_showAdvanced;
+                  if (m_config != nullptr && !m_config->setOverride({"shell", "settings_show_advanced"}, nextValue)) {
+                    markSettingsWriteError(i18n::tr("settings.errors.write"));
+                    return;
+                  }
+                  m_showAdvanced = nextValue;
+                  const bool hadPendingReset = !m_pendingResetPageScope.empty() || !m_pendingResetSettingPaths.empty();
+                  m_pendingResetPageScope.clear();
+                  m_pendingResetSettingPaths.clear();
+                  if (hadPendingReset) {
+                    requestRebuild();
+                  } else {
+                    requestContentRebuild(/*refreshRegistry=*/false, /*refreshFilterRow=*/true);
+                  }
+                },
+            .configure =
+                [active = m_showAdvanced](Button& button) {
+                  if (button.label() != nullptr) {
+                    button.label()->setFontWeight(active ? FontWeight::SemiBold : FontWeight::Medium);
+                  }
+                },
         })
     );
 
@@ -1555,28 +1558,30 @@ std::unique_ptr<Flex> SettingsWindow::buildFilterRow(
             .paddingH = Style::spaceMd * scale,
             .gap = 6.0F * scale,
             .radius = 15.0F * scale,
-            .onClick = [this, requestRebuild] {
-              m_showOverriddenOnly = !m_showOverriddenOnly;
-              const bool hadPendingReset = !m_pendingResetPageScope.empty() || !m_pendingResetSettingPaths.empty();
-              m_pendingResetPageScope.clear();
-              m_pendingResetSettingPaths.clear();
-              if (hadPendingReset) {
-                requestRebuild();
-              } else {
-                requestContentRebuild(/*refreshRegistry=*/false, /*refreshFilterRow=*/true);
-              }
-            },
-            .configure = [active = m_showOverriddenOnly](Button& button) {
-              if (button.label() != nullptr) {
-                button.label()->setFontWeight(active ? FontWeight::SemiBold : FontWeight::Medium);
-              }
-            },
+            .onClick =
+                [this, requestRebuild] {
+                  m_showOverriddenOnly = !m_showOverriddenOnly;
+                  const bool hadPendingReset = !m_pendingResetPageScope.empty() || !m_pendingResetSettingPaths.empty();
+                  m_pendingResetPageScope.clear();
+                  m_pendingResetSettingPaths.clear();
+                  if (hadPendingReset) {
+                    requestRebuild();
+                  } else {
+                    requestContentRebuild(/*refreshRegistry=*/false, /*refreshFilterRow=*/true);
+                  }
+                },
+            .configure =
+                [active = m_showOverriddenOnly](Button& button) {
+                  if (button.label() != nullptr) {
+                    button.label()->setFontWeight(active ? FontWeight::SemiBold : FontWeight::Medium);
+                  }
+                },
         })
     );
   } else {
     auto advancedLabel = makeLabel(
-        i18n::tr("settings.badges.advanced"), Style::fontSizeBody * scale, colorSpecFromRole(ColorRole::OnSurfaceVariant),
-        FontWeight::Normal
+        i18n::tr("settings.badges.advanced"), Style::fontSizeBody * scale,
+        colorSpecFromRole(ColorRole::OnSurfaceVariant), FontWeight::Normal
     );
     filterControls->addChild(std::move(advancedLabel));
 
@@ -2466,9 +2471,8 @@ void SettingsWindow::buildScene(std::uint32_t width, std::uint32_t height) {
 
   const bool glassSettingsWin =
       cfg.shell.panel.transparencyMode == PanelTransparencyMode::Glass && cfg.shell.glass.settingsWindow;
-  const float bgOpacity = glassSettingsWin
-      ? std::clamp(glassTintOpacity() + 0.12F, 0.22F, 0.62F)
-      : (cfg.shell.settingsWindowTranslucent ? 0.8F : 1.0F);
+  const float bgOpacity = glassSettingsWin ? std::clamp(glassTintOpacity() + 0.12F, 0.22F, 0.62F)
+                                           : (cfg.shell.settingsWindowTranslucent ? 0.8F : 1.0F);
 
   auto bg = ui::box({
       .width = w,
@@ -2478,7 +2482,10 @@ void SettingsWindow::buildScene(std::uint32_t width, std::uint32_t height) {
         box.setRadius(0.0F);
         box.setBorder(clearColor(), 0);
         box.setPosition(0.0F, 0.0F);
-        box.setFill(glassSettingsWin ? shell::panel_surface::settingsWindowGlassFill() : colorSpecFromRole(ColorRole::Surface, bgOpacity));
+        box.setFill(
+            glassSettingsWin ? shell::panel_surface::settingsWindowGlassFill()
+                             : colorSpecFromRole(ColorRole::Surface, bgOpacity)
+        );
         box.setSkipGlass(!glassSettingsWin);
       },
   });

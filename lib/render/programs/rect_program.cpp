@@ -178,8 +178,8 @@ vec4 apply_liquid_glass(vec3 rgb_pm, float out_alpha, float fill_alpha, float ou
     float min_dim = min(u_rect_size.x, u_rect_size.y);
     if (u_glass.x > 0.001 && u_outer_shadow == 0 && u_invert_fill == 0 && fill_alpha > 0.015 && min_dim >= 6.0) {
         // 1. Analytical SDF Meniscus Normal & Convex Lens Profile
-        float bevel = clamp(min_dim * 0.30 * max(u_glass_optics.x, 0.25), 3.0, 26.0 * max(u_glass_optics.x, 0.25));
-        if (outer_distance < -max(bevel * 1.12, 10.1)) {
+        float bevel = clamp(min_dim * 0.22 * max(u_glass_optics.x, 0.25), 3.0, 14.0 * max(u_glass_optics.x, 0.25));
+        if (outer_distance < -max(bevel * 1.12, 7.6)) {
             // Interior pixels have edge == 0 and zero rim/caustic/inner_depth; only Beer-Lambert vertical depth applies.
             float shade_y = clamp(v_pixel.y / max(u_rect_size.y, 1.0), 0.0, 1.0);
             rgb_pm *= 1.0 - 0.07 * shade_y * fill_alpha * u_glass.x;
@@ -211,10 +211,11 @@ vec4 apply_liquid_glass(vec3 rgb_pm, float out_alpha, float fill_alpha, float ou
         float caustic = smoothstep(-bevel * 1.08, -bevel * 0.56, outer_distance)
                       * (1.0 - smoothstep(-bevel * 0.56, -bevel * 0.28, outer_distance));
 
-        // 3. Volumetric Beer-Lambert Thickness & Internal Meniscus Depth (no milky interior wash)
+        // 3. Volumetric Beer-Lambert Thickness & Internal Meniscus Depth (height-consistent across 34px pills and 600px panels)
+        float pill_atten = mix(0.40, 1.0, smoothstep(24.0, 72.0, min_dim));
         float shade_y = clamp(v_pixel.y / max(u_rect_size.y, 1.0), 0.0, 1.0);
         rgb_pm *= 1.0 - 0.07 * shade_y * cos_theta * fill_alpha * u_glass.x;
-        rgb_pm *= 1.0 - 0.12 * bend_band * u_glass.y * fill_alpha * (1.0 - top_left * 0.45);
+        rgb_pm *= 1.0 - 0.045 * pill_atten * bend_band * u_glass.y * fill_alpha * (1.0 - top_left * 0.45);
         rgb_pm += prism * (0.55 + 0.45 * fill_alpha) * edge;
 
         // 4. Edge-Localized Fresnel & Dual-Lobe Pinched Specular Rim (crystal-clear center)
@@ -232,8 +233,8 @@ vec4 apply_liquid_glass(vec3 rgb_pm, float out_alpha, float fill_alpha, float ou
         float rim_dir = 0.14 + 0.86 * max(key_arc * 1.12, back_arc);
 
         float rim_line = smoothstep(-1.55, -0.15, outer_distance) * (1.0 - smoothstep(0.0, 0.50, outer_distance));
-        float inner_depth = smoothstep(-10.0, -4.5, outer_distance) * (1.0 - smoothstep(-4.5, -1.6, outer_distance));
-        rgb_pm *= 1.0 - inner_depth * 0.14 * u_glass.x;
+        float inner_depth = smoothstep(-7.5, -3.5, outer_distance) * (1.0 - smoothstep(-3.5, -1.4, outer_distance));
+        rgb_pm *= 1.0 - inner_depth * 0.055 * pill_atten * u_glass.x;
 
         float spec_scale = u_glass_optics.z;
         float rim_highlight = rim_line * rim_dir * 0.86 * spec_scale * u_glass.x;
@@ -247,7 +248,7 @@ vec4 apply_liquid_glass(vec3 rgb_pm, float out_alpha, float fill_alpha, float ou
         float body_atten = mix(1.0, 0.40, clamp(fill_alpha, 0.0, 1.0));
         float light_mode = u_glass_optics.w;
         if (light_mode > 0.5) {
-            float dark_contour = inner_depth * 0.16 * u_glass.x;
+            float dark_contour = inner_depth * 0.08 * pill_atten * u_glass.x;
             rgb_pm *= (1.0 - dark_contour);
             vec3 light_rim_tint = vec3(0.98, 0.99, 1.0);
             rgb_pm += light_rim_tint * (glass_body_light * body_atten + rim_highlight * 0.85);

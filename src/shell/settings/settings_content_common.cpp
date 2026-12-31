@@ -284,14 +284,15 @@ namespace settings {
 
   Flex* addSettingsGroupCard(SettingsGroupCardProps props) {
     const bool glassMode = shell::panel_surface::isGlassMode();
-    auto card = ui::column({.align = FlexAlign::Stretch, .configure = [scale = props.scale, glassMode](Flex& container) {
-                              if (glassMode) {
-                                container.setPadding(kGlassCardPadding * scale);
-                              } else {
-                                container.setPadding((Style::spaceMd + 4.0F) * scale, (Style::spaceLg + 4.0F) * scale);
-                              }
-                              applySettingsCardChrome(container, scale);
-                            }});
+    auto card =
+        ui::column({.align = FlexAlign::Stretch, .configure = [scale = props.scale, glassMode](Flex& container) {
+                      if (glassMode) {
+                        container.setPadding(kGlassCardPadding * scale);
+                      } else {
+                        container.setPadding((Style::spaceMd + 4.0F) * scale, (Style::spaceLg + 4.0F) * scale);
+                      }
+                      applySettingsCardChrome(container, scale);
+                    }});
     auto body = ui::column({
         .align = FlexAlign::Stretch,
         .gap = 2.0F * props.scale,
@@ -303,14 +304,16 @@ namespace settings {
     auto collapsible = std::make_unique<Collapsible>();
     collapsible->setScale(props.scale);
     collapsible->setHeaderPadding(Style::spaceXs, 0.0F);
-    collapsible->setHeader(ui::label({
-        .text = props.title,
-        .fontSize = Style::fontSizeTitle * props.scale,
-        .fontWeight = FontWeight::SemiBold,
-        .color = cardTitleColor(),
-        .maxLines = 2,
-        .ellipsize = TextEllipsize::End,
-    }));
+    collapsible->setHeader(
+        ui::label({
+            .text = props.title,
+            .fontSize = Style::fontSizeTitle * props.scale,
+            .fontWeight = FontWeight::SemiBold,
+            .color = cardTitleColor(),
+            .maxLines = 2,
+            .ellipsize = TextEllipsize::End,
+        })
+    );
     collapsible->setBody(std::move(body));
     collapsible->setExpandedImmediate(props.expandedGroups.contains(props.group));
 
@@ -318,8 +321,8 @@ namespace settings {
     std::unordered_set<std::string>* expandedGroups = &props.expandedGroups;
     const std::string group = std::move(props.group);
     if (props.pill != nullptr) {
-      props.pill->setOnClick([expandedGroups, group, pill = props.pill, collapsibleRaw,
-                              scrollToTop = props.scrollToTop, glassMode] {
+      props.pill->setOnClick([expandedGroups, group, pill = props.pill, collapsibleRaw, scrollToTop = props.scrollToTop,
+                              glassMode] {
         if (expandedGroups->contains(group)) {
           expandedGroups->erase(group);
           pill->setSelected(false);

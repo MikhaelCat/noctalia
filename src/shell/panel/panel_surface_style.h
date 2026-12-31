@@ -74,8 +74,9 @@ namespace shell::panel_surface {
 
   inline ColorSpec borderColor(const ConfigService* configService, float panelBackgroundOpacity) noexcept {
     if (isGlassMode(configService)) {
-      const float rimOpacity =
-          glassSettings().panelBorderOpacity > 0.0F ? std::clamp(glassSettings().panelBorderOpacity * 1.25F, 0.0F, 1.0F) : 0.0F;
+      const float rimOpacity = glassSettings().panelBorderOpacity > 0.0F
+          ? std::clamp(glassSettings().panelBorderOpacity * 1.25F, 0.0F, 1.0F)
+          : 0.0F;
       return specularRimColor(rimOpacity);
     }
     const ColorSpec spec = configService != nullptr ? configService->config().shell.panel.borderColor
@@ -127,27 +128,27 @@ namespace shell::panel_surface {
   }
 
   // Crystalline Liquid Glass inner card fill driven live by panelCardOpacity.
-  // In dark glass mode, uses ultra-clean luminous lift (~0.038 at default 0.24)
-  // so inner tiles stay crisp without a milky white wash.
+  // In dark glass mode, uses ultra-subtle luminous lift (~0.022 at default 0.24)
+  // so inner tiles stay crisp without a milky white wash over the smoked glass.
   inline ColorSpec glassCardFill(float fillOpacity) noexcept {
     const float clamped = std::clamp(fillOpacity, 0.0F, 1.0F);
     if (isLightGlassTheme()) {
       const float alpha = std::clamp(clamped * 0.36F, 0.0F, 0.40F);
       return fixedColorSpec(Color{1.0F, 1.0F, 1.0F, alpha});
     }
-    const float alpha = std::clamp(clamped * 0.16F, 0.0F, 0.18F);
+    const float alpha = std::clamp(clamped * 0.09F, 0.0F, 0.12F);
     return fixedColorSpec(Color{1.0F, 1.0F, 1.0F, alpha});
   }
 
   // Subtler crystalline glass wash for list rows, sidebars, nested expandable rows, and pill containers.
-  // In dark glass mode, uses ~0.024 luminous lift at default panelCardOpacity = 0.24.
+  // In dark glass mode, uses ~0.014 luminous lift at default panelCardOpacity = 0.24.
   inline ColorSpec glassSubtleFill(float fillOpacity) noexcept {
     const float clamped = std::clamp(fillOpacity, 0.0F, 1.0F);
     if (isLightGlassTheme()) {
       const float alpha = std::clamp(clamped * 0.25F, 0.0F, 0.28F);
       return fixedColorSpec(Color{1.0F, 1.0F, 1.0F, alpha});
     }
-    const float alpha = std::clamp(clamped * 0.10F, 0.0F, 0.13F);
+    const float alpha = std::clamp(clamped * 0.06F, 0.0F, 0.08F);
     return fixedColorSpec(Color{1.0F, 1.0F, 1.0F, alpha});
   }
 
@@ -164,9 +165,7 @@ namespace shell::panel_surface {
 
   // Settings window backing: unified with glassOuterFill() in both dark and light mode so bar,
   // panels, OSD, popups, and settings share the exact same glass tint and opacity.
-  inline ColorSpec settingsWindowGlassFill() noexcept {
-    return glassOuterFill();
-  }
+  inline ColorSpec settingsWindowGlassFill() noexcept { return glassOuterFill(); }
 
   inline ColorSpec cardFillColor(const ConfigService* configService, float fillOpacity) noexcept {
     if (isGlassMode(configService)) {
@@ -184,8 +183,9 @@ namespace shell::panel_surface {
 
   inline ColorSpec cardBorderColor(const ConfigService* configService = nullptr) noexcept {
     if (isGlassMode(configService)) {
-      const float rimOpacity =
-          glassSettings().panelBorderOpacity > 0.0F ? std::clamp(glassSettings().panelBorderOpacity * 1.25F, 0.0F, 1.0F) : 0.0F;
+      const float rimOpacity = glassSettings().panelBorderOpacity > 0.0F
+          ? std::clamp(glassSettings().panelBorderOpacity * 1.25F, 0.0F, 1.0F)
+          : 0.0F;
       return specularRimColor(rimOpacity);
     }
     return colorSpecFromRole(ColorRole::OutlineVariant);
@@ -248,9 +248,8 @@ namespace shell::panel_surface {
   }
 
   template <typename ControlT>
-  inline void applyGlassCardChrome(
-      ControlT& control, const ConfigService* configService, float scale, float fillOpacity
-  ) {
+  inline void
+  applyGlassCardChrome(ControlT& control, const ConfigService* configService, float scale, float fillOpacity) {
     control.setSkipGlass(true);
     if (isGlassMode(configService)) {
       control.setFill(glassCardFill(fillOpacity));

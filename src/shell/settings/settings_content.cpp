@@ -71,8 +71,8 @@ namespace settings {
                   .bg = light ? fixedColorSpec(Color{0.14F, 0.17F, 0.24F, 0.14F})
                               : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.15F}),
                   .border = clearColorSpec(),
-                  .label = light ? colorSpecFromRole(ColorRole::OnSurface)
-                                 : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 1.0F}),
+                  .label =
+                      light ? colorSpecFromRole(ColorRole::OnSurface) : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 1.0F}),
               },
           .disabled =
               {
@@ -80,14 +80,12 @@ namespace settings {
                   .border = clearColorSpec(),
                   .label = scaleAlpha(colorSpecFromRole(ColorRole::OnSurfaceVariant), 0.5F),
               },
-          .selected =
-              Button::ButtonStateColors{
-                  .bg = light ? fixedColorSpec(Color{0.14F, 0.17F, 0.24F, 0.15F})
-                              : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.16F}),
-                  .border = clearColorSpec(),
-                  .label = light ? colorSpecFromRole(ColorRole::OnSurface)
-                                 : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 1.0F}),
-              },
+          .selected = Button::ButtonStateColors{
+              .bg = light ? fixedColorSpec(Color{0.14F, 0.17F, 0.24F, 0.15F})
+                          : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.16F}),
+              .border = clearColorSpec(),
+              .label = light ? colorSpecFromRole(ColorRole::OnSurface) : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 1.0F}),
+          },
       };
     }
 
@@ -146,8 +144,8 @@ namespace settings {
                   .border = ghost ? clearColorSpec()
                                   : (light ? shell::panel_surface::specularRimColor(0.28F)
                                            : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.16F})),
-                  .label = light ? colorSpecFromRole(ColorRole::OnSurface)
-                                 : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 1.0F}),
+                  .label =
+                      light ? colorSpecFromRole(ColorRole::OnSurface) : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 1.0F}),
               },
           .pressed =
               {
@@ -156,8 +154,8 @@ namespace settings {
                   .border = ghost ? clearColorSpec()
                                   : (light ? shell::panel_surface::specularRimColor(0.32F)
                                            : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.22F})),
-                  .label = light ? colorSpecFromRole(ColorRole::OnSurface)
-                                 : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 1.0F}),
+                  .label =
+                      light ? colorSpecFromRole(ColorRole::OnSurface) : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 1.0F}),
               },
           .disabled =
               {
@@ -262,8 +260,8 @@ namespace settings {
       return i18n::tr("settings.navigation.groups." + std::string(group));
     };
 
-    const bool glassMode =
-        ctx.config.shell.panel.transparencyMode == PanelTransparencyMode::Glass && ctx.config.shell.glass.settingsWindow;
+    const bool glassMode = ctx.config.shell.panel.transparencyMode == PanelTransparencyMode::Glass
+        && ctx.config.shell.glass.settingsWindow;
     const bool darkGlass = glassMode && !shell::panel_surface::isLightGlassTheme();
 
     const auto makeSection = [&](std::string_view title, SettingsSection sectionKey) -> Flex* {
@@ -296,8 +294,8 @@ namespace settings {
           .fill = clearColorSpec(),
           .configure = [glassMode, scale](Flex& flex) {
             flex.setPadding(
-                (glassMode ? Style::spaceXs : Style::spaceLg) * scale, Style::spaceLg * scale,
-                Style::spaceLg * scale, Style::spaceLg * scale
+                (glassMode ? Style::spaceXs : Style::spaceLg) * scale, Style::spaceLg * scale, Style::spaceLg * scale,
+                Style::spaceLg * scale
             );
           },
       });
@@ -966,10 +964,9 @@ namespace settings {
             .glyph = "settings",
             .glyphSize = Style::fontSizeCaption * scale,
             .variant = ButtonVariant::Ghost,
-            .customPalette = glassMode ? std::optional<Button::ButtonPalette>{makeGlassContentButtonPalette(
-                                             scale, false, true
-                                         )}
-                                       : std::nullopt,
+            .customPalette = glassMode
+                ? std::optional<Button::ButtonPalette>{makeGlassContentButtonPalette(scale, false, true)}
+                : std::nullopt,
             .minWidth = Style::controlHeightSm * scale,
             .minHeight = Style::controlHeightSm * scale,
             .padding = Style::spaceXs * scale,
@@ -1093,10 +1090,9 @@ namespace settings {
             .glyph = "settings",
             .glyphSize = Style::fontSizeCaption * scale,
             .variant = ButtonVariant::Ghost,
-            .customPalette = glassMode ? std::optional<Button::ButtonPalette>{makeGlassContentButtonPalette(
-                                             scale, false, true
-                                         )}
-                                       : std::nullopt,
+            .customPalette = glassMode
+                ? std::optional<Button::ButtonPalette>{makeGlassContentButtonPalette(scale, false, true)}
+                : std::nullopt,
             .minWidth = Style::controlHeightSm * scale,
             .minHeight = Style::controlHeightSm * scale,
             .padding = Style::spaceXs * scale,
@@ -1192,10 +1188,9 @@ namespace settings {
             .glyph = "settings",
             .glyphSize = Style::fontSizeCaption * scale,
             .variant = ButtonVariant::Ghost,
-            .customPalette = glassMode ? std::optional<Button::ButtonPalette>{makeGlassContentButtonPalette(
-                                             scale, false, true
-                                         )}
-                                       : std::nullopt,
+            .customPalette = glassMode
+                ? std::optional<Button::ButtonPalette>{makeGlassContentButtonPalette(scale, false, true)}
+                : std::nullopt,
             .minWidth = Style::controlHeightSm * scale,
             .minHeight = Style::controlHeightSm * scale,
             .padding = Style::spaceXs * scale,
@@ -1529,9 +1524,9 @@ namespace settings {
             activeGroupBody = activeSection;
           }
           if (entry.section == SettingsSection::Screenshot && entry.group == "screenshot-output") {
-            activeGroupBody->addChild(makeSettingSubtitleLabel(
-                i18n::tr("settings.schema.shell.screenshot-output.description"), scale
-            ));
+            activeGroupBody->addChild(
+                makeSettingSubtitleLabel(i18n::tr("settings.schema.shell.screenshot-output.description"), scale)
+            );
           }
         }
         if (!std::holds_alternative<KeybindListSetting>(entry.control)) {

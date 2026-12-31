@@ -91,12 +91,11 @@ namespace {
                   .border = clearColorSpec(),
                   .label = scaleAlpha(colorSpecFromRole(ColorRole::OnSurfaceVariant), 0.55F),
               },
-          .selected =
-              Button::ButtonStateColors{
-                  .bg = colorSpecFromRole(role, 0.32F),
-                  .border = showRim ? colorSpecFromRole(role, 0.68F) : clearColorSpec(),
-                  .label = colorSpecFromRole(ColorRole::OnSurface),
-              },
+          .selected = Button::ButtonStateColors{
+              .bg = colorSpecFromRole(role, 0.32F),
+              .border = showRim ? colorSpecFromRole(role, 0.68F) : clearColorSpec(),
+              .label = colorSpecFromRole(ColorRole::OnSurface),
+          },
       };
     };
 
@@ -139,12 +138,11 @@ namespace {
                 .border = clearColorSpec(),
                 .label = scaleAlpha(colorSpecFromRole(ColorRole::OnSurfaceVariant), 0.55F),
             },
-        .selected =
-            Button::ButtonStateColors{
-                .bg = colorSpecFromRole(ColorRole::Primary, 0.24F),
-                .border = showRim ? colorSpecFromRole(ColorRole::Primary, 0.62F) : clearColorSpec(),
-                .label = colorSpecFromRole(ColorRole::OnSurface),
-            },
+        .selected = Button::ButtonStateColors{
+            .bg = colorSpecFromRole(ColorRole::Primary, 0.24F),
+            .border = showRim ? colorSpecFromRole(ColorRole::Primary, 0.62F) : clearColorSpec(),
+            .label = colorSpecFromRole(ColorRole::OnSurface),
+        },
     };
   }
 

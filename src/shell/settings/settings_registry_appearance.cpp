@@ -325,8 +325,7 @@ namespace settings::registry {
       entries.push_back(makeEntry(
           SettingsSection::Appearance, "glass", tr("settings.schema.shell.glass-adaptive-contrast.label"),
           tr("settings.schema.shell.glass-adaptive-contrast.description"), {"shell", "glass", "adaptive_contrast"},
-          ToggleSetting{cfg.shell.glass.adaptiveContrast},
-          "liquid glass adaptive contrast light dark theme legibility"
+          ToggleSetting{cfg.shell.glass.adaptiveContrast}, "liquid glass adaptive contrast light dark theme legibility"
       ));
       entries.push_back(makeEntry(
           SettingsSection::Appearance, "glass", tr("settings.schema.shell.glass-island-opacity.label"),
@@ -364,32 +363,27 @@ namespace settings::registry {
       entries.push_back(makeEntry(
           SettingsSection::Appearance, "glass", tr("settings.schema.shell.glass-popups.label"),
           tr("settings.schema.shell.glass-popups.description"), {"shell", "glass", "popups"},
-          ToggleSetting{cfg.shell.glass.popups},
-          "liquid glass popups context menu dropdown tooltip tray"
+          ToggleSetting{cfg.shell.glass.popups}, "liquid glass popups context menu dropdown tooltip tray"
       ));
       entries.push_back(makeEntry(
           SettingsSection::Appearance, "glass", tr("settings.schema.shell.glass-settings-window.label"),
           tr("settings.schema.shell.glass-settings-window.description"), {"shell", "glass", "settings_window"},
-          ToggleSetting{cfg.shell.glass.settingsWindow},
-          "liquid glass settings window translucent"
+          ToggleSetting{cfg.shell.glass.settingsWindow}, "liquid glass settings window translucent"
       ));
       entries.push_back(makeEntry(
           SettingsSection::Appearance, "glass", tr("settings.schema.shell.glass-dock.label"),
           tr("settings.schema.shell.glass-dock.description"), {"shell", "glass", "dock"},
-          ToggleSetting{cfg.shell.glass.dock},
-          "liquid glass dock transparency translucent"
+          ToggleSetting{cfg.shell.glass.dock}, "liquid glass dock transparency translucent"
       ));
       entries.push_back(makeEntry(
           SettingsSection::Appearance, "glass", tr("settings.schema.shell.glass-notifications.label"),
           tr("settings.schema.shell.glass-notifications.description"), {"shell", "glass", "notifications"},
-          ToggleSetting{cfg.shell.glass.notifications},
-          "liquid glass notifications toast transparency translucent"
+          ToggleSetting{cfg.shell.glass.notifications}, "liquid glass notifications toast transparency translucent"
       ));
       entries.push_back(makeEntry(
           SettingsSection::Appearance, "glass", tr("settings.schema.shell.glass-osd.label"),
           tr("settings.schema.shell.glass-osd.description"), {"shell", "glass", "osd"},
-          ToggleSetting{cfg.shell.glass.osd},
-          "liquid glass osd volume brightness transparency translucent"
+          ToggleSetting{cfg.shell.glass.osd}, "liquid glass osd volume brightness transparency translucent"
       ));
     }
     entries.push_back(makeEntry(

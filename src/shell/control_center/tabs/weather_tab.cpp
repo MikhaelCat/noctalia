@@ -95,8 +95,7 @@ namespace {
     }
     for (std::size_t i = 0; i + 1 < kStops.size(); ++i) {
       if (tempC >= kStops[i].temp && tempC <= kStops[i + 1].temp) {
-        const float t =
-            static_cast<float>((tempC - kStops[i].temp) / (kStops[i + 1].temp - kStops[i].temp));
+        const float t = static_cast<float>((tempC - kStops[i].temp) / (kStops[i + 1].temp - kStops[i].temp));
         return ::lerpColor(kStops[i].color, kStops[i + 1].color, t);
       }
     }
@@ -192,7 +191,8 @@ namespace {
     const auto idx = static_cast<std::size_t>(wday);
     for (const auto& entry : kTable) {
       if (lang == entry.lang
-          || (lang.size() > entry.lang.size() && lang.starts_with(entry.lang)
+          || (lang.size() > entry.lang.size()
+              && lang.starts_with(entry.lang)
               && (lang[entry.lang.size()] == '-' || lang[entry.lang.size()] == '_'))) {
         return entry.names[idx];
       }
@@ -537,9 +537,8 @@ std::unique_ptr<Flex> WeatherTab::create() {
 
   // Subtle hairline divider
   auto divider = ui::box({
-      .fill = shell::panel_surface::isGlassMode(m_config)
-          ? shell::panel_surface::specularRimColor(0.10F)
-          : colorSpecFromRole(ColorRole::OutlineVariant, 0.35F),
+      .fill = shell::panel_surface::isGlassMode(m_config) ? shell::panel_surface::specularRimColor(0.10F)
+                                                          : colorSpecFromRole(ColorRole::OutlineVariant, 0.35F),
       .height = 1.0F,
   });
   divider->setSkipGlass(true);
@@ -694,9 +693,8 @@ std::unique_ptr<Flex> WeatherTab::create() {
     if (i + 1 < kForecastRowCount) {
       auto rowDivider = ui::box({
           .out = &m_dailyDividers[i],
-          .fill = shell::panel_surface::isGlassMode(m_config)
-              ? shell::panel_surface::specularRimColor(0.08F)
-              : colorSpecFromRole(ColorRole::OutlineVariant, 0.25F),
+          .fill = shell::panel_surface::isGlassMode(m_config) ? shell::panel_surface::specularRimColor(0.08F)
+                                                              : colorSpecFromRole(ColorRole::OutlineVariant, 0.25F),
           .height = 1.0F,
       });
       rowDivider->setSkipGlass(true);
@@ -1139,7 +1137,9 @@ void WeatherTab::doLayout(Renderer& renderer, float contentWidth, float bodyHeig
 
   m_rootLayout->layout(renderer);
 
-  if (m_locationPrompt != nullptr && m_locationPrompt->visible() && m_locationPromptBody != nullptr
+  if (m_locationPrompt != nullptr
+      && m_locationPrompt->visible()
+      && m_locationPromptBody != nullptr
       && m_currentCard != nullptr) {
     const float cardPadding = m_currentCard->paddingLeft() + m_currentCard->paddingRight();
     const float glyphWidth = m_locationPromptGlyph != nullptr ? m_locationPromptGlyph->width() : 0.0F;
@@ -1189,7 +1189,9 @@ void WeatherTab::doLayout(Renderer& renderer, float contentWidth, float bodyHeig
 
   // Position proportional thermal range bars & Today's current-temp dot
   for (std::size_t i = 0; i < kForecastRowCount; ++i) {
-    if (m_dailyBarTracks[i] != nullptr && m_dailyBarFills[i] != nullptr && m_dailyRows[i] != nullptr
+    if (m_dailyBarTracks[i] != nullptr
+        && m_dailyBarFills[i] != nullptr
+        && m_dailyRows[i] != nullptr
         && m_dailyRows[i]->visible()) {
       const float trackW = m_dailyBarTracks[i]->width();
       const float trackH = m_dailyBarTracks[i]->height();
@@ -1219,7 +1221,8 @@ void WeatherTab::doLayout(Renderer& renderer, float contentWidth, float bodyHeig
       if (i == 0 && m_dailyTodayDot != nullptr) {
         if (m_hasTodayTempDot) {
           const float dotSize = trackH + 3.0F * scale;
-          const float dotX = std::clamp(m_todayTempFrac * trackW - dotSize * 0.5F, 0.0F, std::max(0.0F, trackW - dotSize));
+          const float dotX =
+              std::clamp(m_todayTempFrac * trackW - dotSize * 0.5F, 0.0F, std::max(0.0F, trackW - dotSize));
           const float dotY = (trackH - dotSize) * 0.5F;
           m_dailyTodayDot->setVisible(true);
           m_dailyTodayDot->setRadius(dotSize * 0.5F);
@@ -1453,8 +1456,7 @@ void WeatherTab::sync(Renderer& renderer) {
   const auto& snapshot = m_weather->snapshot();
   if (!snapshot.valid) {
     m_cityLabel->setText(
-        showLocation && !snapshot.locationName.empty() ? snapshot.locationName
-                                                       : i18n::tr("control-center.tabs.weather")
+        showLocation && !snapshot.locationName.empty() ? snapshot.locationName : i18n::tr("control-center.tabs.weather")
     );
     m_subtitleLabel->setText(" ");
     m_subtitleLabel->setVisible(false);
@@ -1491,7 +1493,9 @@ void WeatherTab::sync(Renderer& renderer) {
   m_currentGlyph->setColor(colorSpecFromRole(snapshot.current.isDay ? ColorRole::Primary : ColorRole::Secondary));
   const auto* unit = m_weather->displayTemperatureUnit();
   m_currentTempLabel->setText(
-      std::format("{}{}", static_cast<int>(std::lround(m_weather->displayTemperature(snapshot.current.temperatureC))), unit)
+      std::format(
+          "{}{}", static_cast<int>(std::lround(m_weather->displayTemperature(snapshot.current.temperatureC))), unit
+      )
   );
   if (m_currentHiLoLabel != nullptr) {
     if (!snapshot.forecastDays.empty()) {
@@ -1542,7 +1546,9 @@ void WeatherTab::sync(Renderer& renderer) {
   }
   if (m_windDirLabel != nullptr) {
     m_windDirLabel->setText(
-        std::format("{} ({}°)", windDirectionLabel(snapshot.current.windDirectionDeg), snapshot.current.windDirectionDeg)
+        std::format(
+            "{} ({}°)", windDirectionLabel(snapshot.current.windDirectionDeg), snapshot.current.windDirectionDeg
+        )
     );
   }
 

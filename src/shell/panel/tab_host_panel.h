@@ -18,8 +18,8 @@ public:
       PanelPlacement ShellConfig::PanelConfig::* placementField = nullptr,
       std::string ShellConfig::PanelConfig::* positionField = nullptr
   )
-      : m_tab(std::move(tab)), m_width(width), m_height(height), m_config(config),
-        m_placementField(placementField), m_positionField(positionField) {}
+      : m_tab(std::move(tab)), m_width(width), m_height(height), m_config(config), m_placementField(placementField),
+        m_positionField(positionField) {}
 
   void create() override {
     if (m_tab == nullptr) {

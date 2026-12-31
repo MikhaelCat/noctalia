@@ -99,12 +99,12 @@ namespace {
 
   const std::filesystem::path& thumbCacheDir() {
     static const std::filesystem::path dir = [] {
-    const char* xdgCache = std::getenv("XDG_CACHE_HOME");
-    if (xdgCache != nullptr && *xdgCache != '\0') {
-      return std::filesystem::path(xdgCache) / "noctalia" / "thumbs";
-    }
-    const char* home = std::getenv("HOME");
-    return std::filesystem::path(home != nullptr ? home : "/tmp") / ".cache" / "noctalia" / "thumbs";
+      const char* xdgCache = std::getenv("XDG_CACHE_HOME");
+      if (xdgCache != nullptr && *xdgCache != '\0') {
+        return std::filesystem::path(xdgCache) / "noctalia" / "thumbs";
+      }
+      const char* home = std::getenv("HOME");
+      return std::filesystem::path(home != nullptr ? home : "/tmp") / ".cache" / "noctalia" / "thumbs";
     }();
     std::error_code ec;
     std::filesystem::create_directories(dir, ec);
@@ -159,8 +159,7 @@ namespace {
 
 } // namespace
 
-WallpaperStripOverlay::WallpaperStripOverlay()
-    : m_aliveToken(std::make_shared<std::atomic<bool>>(true)) {}
+WallpaperStripOverlay::WallpaperStripOverlay() : m_aliveToken(std::make_shared<std::atomic<bool>>(true)) {}
 
 WallpaperStripOverlay::~WallpaperStripOverlay() {
   if (m_aliveToken != nullptr) {
@@ -265,8 +264,8 @@ std::string WallpaperStripOverlay::resolveOrQueueThumb(const std::string& path, 
       outReady = false;
       return {};
     }
-    const std::uint64_t salt = static_cast<std::uint64_t>(st.st_mtim.tv_sec) * 1000003ULL ^
-                               static_cast<std::uint64_t>(st.st_size);
+    const std::uint64_t salt =
+        static_cast<std::uint64_t>(st.st_mtim.tv_sec) * 1000003ULL ^ static_cast<std::uint64_t>(st.st_size);
     thumbStr = (thumbCacheDir() / fnv1aThumbFilename(path, salt)).string();
     m_thumbPathCache.emplace(path, thumbStr);
   }
@@ -492,9 +491,7 @@ void WallpaperStripOverlay::ensureSurface(wl_output* output) {
     m_surface->requestRedraw();
   });
 
-  m_surface->setClosedCallback([this] {
-    DeferredCall::callLater([this] { hide(); });
-  });
+  m_surface->setClosedCallback([this] { DeferredCall::callLater([this] { hide(); }); });
 
   m_surface->initialize(output);
   syncRendererScale();
@@ -578,9 +575,8 @@ void WallpaperStripOverlay::syncVisibleCards() {
   }
 
   const ShadowStyle cardShadowCfg{.direction = ShadowDirection::Down, .alpha = 0.52F};
-  const auto cardShadowStyle = surface_shadow::style(
-      cardShadowCfg, 1.0F, surface_shadow::Shape{.radius = Radii(m_cardRadius)}
-  );
+  const auto cardShadowStyle =
+      surface_shadow::style(cardShadowCfg, 1.0F, surface_shadow::Shape{.radius = Radii(m_cardRadius)});
 
   for (int vIdx = minV; vIdx <= maxV; ++vIdx) {
     const int realIdx = wrapIndex(vIdx, total);
@@ -719,14 +715,16 @@ void WallpaperStripOverlay::updateAccordionLayout() {
     const float expand = hermite01(1.0F - absRel);
     const float baseW = m_collapsedW + (m_expandedW - m_collapsedW) * expand;
     const float w = std::max(2.0F, baseW * edgeVis);
-    items.push_back(LayoutItem{
-        .vIdx = vIdx,
-        .width = w,
-        .gapAfter = m_cardGap * edgeVis,
-        .expand = expand,
-        .edgeVis = edgeVis,
-        .absRel = absRel,
-    });
+    items.push_back(
+        LayoutItem{
+            .vIdx = vIdx,
+            .width = w,
+            .gapAfter = m_cardGap * edgeVis,
+            .expand = expand,
+            .edgeVis = edgeVis,
+            .absRel = absRel,
+        }
+    );
   }
 
   if (items.empty()) {

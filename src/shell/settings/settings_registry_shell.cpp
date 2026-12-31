@@ -316,8 +316,7 @@ namespace settings::registry {
     {
       auto e = makeEntry(
           SettingsSection::Screenshot, "screen-recorder", tr("settings.schema.shell.screen-recorder-directory.label"),
-          tr("settings.schema.shell.screen-recorder-directory.description"),
-          {"shell", "screen_recorder", "directory"},
+          tr("settings.schema.shell.screen-recorder-directory.description"), {"shell", "screen_recorder", "directory"},
           TextSetting{
               .value = cfg.shell.screenRecorder.directory,
               .placeholder = tr("settings.schema.shell.screen-recorder-directory.placeholder"),
