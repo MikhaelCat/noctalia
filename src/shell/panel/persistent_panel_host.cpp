@@ -274,7 +274,14 @@ void PersistentPanelHost::open(const std::string& id, wl_output* output, std::st
   instance->surface->setInputRegion(
       {InputRect{instance->insetX, instance->insetY, static_cast<int>(panelWidth), static_cast<int>(panelHeight)}}
   );
-  instance->surface->setBlurRegion({});
+  const bool glassMode = shell::panel_surface::isGlassMode(m_config);
+  if (glassMode) {
+    instance->surface->setBlurRegion(
+        {InputRect{instance->insetX, instance->insetY, static_cast<int>(panelWidth), static_cast<int>(panelHeight)}}
+    );
+  } else {
+    instance->surface->setBlurRegion({});
+  }
   instance->surface->requestRedraw();
 
   m_instances.push_back(std::move(instance));
@@ -349,12 +356,23 @@ void PersistentPanelHost::buildScene(Instance& instance, std::uint32_t width, st
   }
 
   const float backgroundOpacity = shell::panel_surface::backgroundOpacity(m_config);
+  const bool glassMode = shell::panel_surface::isGlassMode(m_config);
   if (hasDecoration) {
     auto bg = ui::box({});
     bg->setPanelStyle(m_config->config().shell.panel.borders);
     bg->setRadius(shell::panel_surface::cornerRadius(m_config, instance.panel->contentScale()));
-    bg->setFill(colorSpecFromRole(ColorRole::Surface, backgroundOpacity));
-    if (m_config->config().shell.panel.borders) {
+    bg->setFill(
+        glassMode ? shell::panel_surface::glassOuterFill()
+                  : colorSpecFromRole(ColorRole::Surface, backgroundOpacity)
+    );
+    if (glassMode) {
+      const float bw = shell::panel_surface::borderWidth(m_config);
+      if (bw > 0.0F && glassSettings().panelBorderOpacity > 0.0F) {
+        bg->setBorder(shell::panel_surface::borderColor(m_config, backgroundOpacity), bw);
+      } else {
+        bg->clearBorder();
+      }
+    } else if (m_config->config().shell.panel.borders) {
       bg->setBorder(
           shell::panel_surface::borderColor(m_config, backgroundOpacity), shell::panel_surface::borderWidth(m_config)
       );
@@ -638,16 +656,29 @@ void PersistentPanelHost::onConfigReloaded() {
       continue;
     }
     const float backgroundOpacity = shell::panel_surface::backgroundOpacity(m_config);
+    const bool glassMode = shell::panel_surface::isGlassMode(m_config);
     instance->panel->setContentScale(shell::panel_surface::contentScale(m_config));
     instance->panel->setPanelCardOpacity(shell::panel_surface::cardOpacity(m_config, backgroundOpacity));
     if (instance->bgNode != nullptr) {
       instance->bgNode->setPanelStyle(m_config->config().shell.panel.borders);
       instance->bgNode->setRadius(shell::panel_surface::cornerRadius(m_config, instance->panel->contentScale()));
-      instance->bgNode->setFill(colorSpecFromRole(ColorRole::Surface, backgroundOpacity));
-      if (m_config->config().shell.panel.borders) {
+      instance->bgNode->setFill(
+          glassMode ? shell::panel_surface::glassOuterFill()
+                    : colorSpecFromRole(ColorRole::Surface, backgroundOpacity)
+      );
+      if (glassMode) {
+        const float bw = shell::panel_surface::borderWidth(m_config);
+        if (bw > 0.0F && glassSettings().panelBorderOpacity > 0.0F) {
+          instance->bgNode->setBorder(shell::panel_surface::borderColor(m_config, backgroundOpacity), bw);
+        } else {
+          instance->bgNode->clearBorder();
+        }
+      } else if (m_config->config().shell.panel.borders) {
         instance->bgNode->setBorder(
             shell::panel_surface::borderColor(m_config, backgroundOpacity), shell::panel_surface::borderWidth(m_config)
         );
+      } else {
+        instance->bgNode->clearBorder();
       }
     }
     if (instance->surface != nullptr) {

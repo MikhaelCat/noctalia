@@ -251,7 +251,7 @@ void DesktopWidget::applyBackground() {
       m_bgBox->setFill(shell::panel_surface::glassOuterFillWithAlpha(alpha));
       const float borderWidth = std::clamp(gs.panelBorderWidth, 0.0F, 4.0F) * m_baseScale;
       if (alpha > 0.01F && borderWidth > 0.0F && gs.panelBorderOpacity > 0.0F) {
-        m_bgBox->setBorder(shell::panel_surface::specularRimColor(gs.panelBorderOpacity), borderWidth);
+        m_bgBox->setBorder(shell::panel_surface::borderColor(nullptr, alpha), borderWidth);
       } else {
         m_bgBox->clearBorder();
       }

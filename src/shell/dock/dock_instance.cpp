@@ -9,6 +9,7 @@
 #include "render/scene/node.h"
 #include "shell/dock/dock_geometry.h"
 #include "shell/dock/dock_items.h"
+#include "shell/panel/panel_surface_style.h"
 #include "shell/smart_auto_hide.h"
 #include "shell/tooltip/tooltip_manager.h"
 #include "shell/wayland/layer_surface.h"
@@ -147,7 +148,8 @@ namespace shell::dock {
     if (instance.surface == nullptr) {
       return;
     }
-    if (!cfg.compositorBlur) {
+    const bool glassDock = shell::panel_surface::isGlassMode() && glassSettings().dock;
+    if (!cfg.compositorBlur && !glassDock) {
       instance.surface->releaseBlurEffect();
       return;
     }
@@ -175,6 +177,10 @@ namespace shell::dock {
     const int py = static_cast<int>(std::lround(absY + insetT));
     const int pw = static_cast<int>(std::lround(instance.panel->width() - insetL - insetR));
     const int ph = static_cast<int>(std::lround(instance.panel->height() - insetT - insetB));
+    if (glassSettings().glassModeActive) {
+      instance.surface->setBlurRegion({InputRect{px, py, std::max(1, pw), std::max(1, ph)}});
+      return;
+    }
     auto blurStrips = Surface::tessellateShape(px, py, pw, ph, concave.corners, concave.logicalInset, concave.radii);
     instance.surface->setBlurRegion(blurStrips);
   }
@@ -392,6 +398,18 @@ namespace shell::dock {
 
   void applyPanelPalette(DockInstance& instance, const DockConfig& cfg) {
     if (instance.panel == nullptr) {
+      return;
+    }
+    const auto& gs = glassSettings();
+    if (shell::panel_surface::isGlassMode() && gs.dock) {
+      const float alpha = shell::panel_surface::glassOuterOpacity(gs.tint);
+      instance.panel->setFill(shell::panel_surface::glassOuterFill());
+      const float bw = shell::panel_surface::borderWidth(nullptr);
+      if (bw > 0.0F && gs.panelBorderOpacity > 0.0F) {
+        instance.panel->setBorder(shell::panel_surface::borderColor(nullptr, alpha), bw);
+      } else {
+        instance.panel->clearBorder();
+      }
       return;
     }
     const float opacity = instance.effectiveOpacity;

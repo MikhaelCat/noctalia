@@ -140,7 +140,9 @@ namespace {
       return colorSpecFromRole(ColorRole::Error);
     }
     if (isToastGlass(config)) {
-      return shell::panel_surface::specularRimColor(glassSettings().panelBorderOpacity);
+      return shell::panel_surface::borderColor(
+          config, shell::panel_surface::glassOuterOpacity(glassSettings().tint)
+      );
     }
     if (config == nullptr) {
       return colorSpecFromRole(ColorRole::OutlineVariant);

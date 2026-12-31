@@ -22,6 +22,7 @@
 #include "render/scene/input_dispatcher.h"
 #include "render/scene/node.h"
 #include "shell/app_icon_colorization_settings.h"
+#include "shell/panel/panel_surface_style.h"
 #include "shell/switcher/window_switcher_carousel_style.h"
 #include "shell/switcher/window_switcher_compact_style.h"
 #include "shell/switcher/window_switcher_grid_style.h"
@@ -2061,20 +2062,24 @@ void WindowSwitcher::buildScene(Instance& instance, std::uint32_t width, std::ui
       .frameHeight = layout.panelHeight,
       .participatesInLayout = false,
   });
-  const bool glassSwitcher =
-      m_config != nullptr && m_config->config().shell.panel.transparencyMode == PanelTransparencyMode::Glass;
-  const float switcherAlpha = glassSwitcher ? std::clamp(glassTintOpacity(), 0.16F, 0.55F) : 1.0F;
+  const bool glassSwitcher = shell::panel_surface::isGlassMode(m_config);
+  const auto& gs = glassSettings();
+  const float switcherAlpha = shell::panel_surface::glassOuterOpacity(gs.tint);
   const ColorSpec switcherBorder = glassSwitcher
-      ? fixedColorSpec(isLightPalette() ? Color{0.14F, 0.17F, 0.24F, 0.24F} : Color{1.0F, 1.0F, 1.0F, 0.28F})
+      ? shell::panel_surface::borderColor(m_config, switcherAlpha)
       : scaleAlpha(colorSpecFromRole(ColorRole::OutlineVariant), Style::disabledOutlineAlpha);
+  const float switcherBorderWidth = glassSwitcher
+      ? (gs.panelBorderOpacity > 0.0F ? shell::panel_surface::borderWidth(m_config) * scale : 0.0F)
+      : Style::borderWidth;
   panel->addChild(
       ui::box({
           .out = &instance.panelBackground,
-          .fill = colorSpecFromRole(ColorRole::Surface, switcherAlpha),
+          .fill = glassSwitcher ? shell::panel_surface::glassOuterFill()
+                                : colorSpecFromRole(ColorRole::Surface, 1.0F),
           .border = switcherBorder,
-          .borderWidth = Style::borderWidth,
-          .styleRadius = Style::radiusXl,
-          .styleRadiusScale = scale,
+          .borderWidth = switcherBorderWidth,
+          .radius = glassSwitcher ? shell::panel_surface::cornerRadius(m_config, scale)
+                                  : Style::scaledRadiusXl(scale),
           .visible = layout.boxed,
           .participatesInLayout = false,
       })

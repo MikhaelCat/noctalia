@@ -258,7 +258,7 @@ layer-rule {
 
 // Non-glass utility layers never blur
 layer-rule {
-    match namespace="^noctalia-(backdrop|wallpaper|screen-corner)$"
+    match namespace="^noctalia-(backdrop|wallpaper|screen-corner|output-probe|panel-click-shield|overview-launcher)$"
     background-effect {
         blur false
         xray false

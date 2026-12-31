@@ -58,8 +58,6 @@ namespace {
     const auto& gs = glassSettings();
     const float clampedHover = std::clamp(hoverProgress, 0.0F, 1.0F);
     const float baseAlpha = shell::panel_surface::glassOuterOpacity(gs.tint);
-    const float smokedAlpha =
-        clampedHover > 0.0F ? std::clamp(baseAlpha + 0.055F * clampedHover, 0.0F, 0.94F) : baseAlpha;
     const float baseRimAlpha =
         gs.panelBorderOpacity > 0.0F ? std::clamp(gs.panelBorderOpacity * 1.25F, 0.0F, 1.0F) : 0.0F;
     const float rimAlpha = baseRimAlpha <= 0.0F
@@ -69,7 +67,7 @@ namespace {
     const float pillRadius = (box.width() > 0.0F && box.height() > 0.0F)
         ? std::min(box.width(), box.height()) * 0.5F
         : std::clamp(gs.islandRadius, 0.0F, 36.0F);
-    box.setFill(shell::panel_surface::glassOuterFillWithAlpha(smokedAlpha));
+    box.setFill(shell::panel_surface::glassOuterFillWithAlpha(baseAlpha));
     if (rimWidth > 0.0F && rimAlpha > 0.0F) {
       box.setBorder(shell::panel_surface::specularRimColor(rimAlpha), rimWidth);
     } else {
@@ -3037,6 +3035,29 @@ void Bar::attachWidgetsToSections(BarInstance& instance) {
       }
     };
 
+    const bool glassIslands =
+        shell::panel_surface::isGlassMode(m_config) && instance.barConfig.backgroundOpacity <= 0.01F;
+    auto styleBarCapsuleBg = [this, glassIslands](Box& bg, const WidgetBarCapsuleSpec& cap, float scale) {
+      bg.setSkipGlass(true);
+      if (glassIslands) {
+        const auto& gs = glassSettings();
+        bg.setFill(shell::panel_surface::glassCardFill(gs.panelCardOpacity));
+        const float rimWidth = shell::panel_surface::cardBorderWidth(m_config, scale);
+        if (rimWidth > 0.0F && gs.panelBorderOpacity > 0.0F) {
+          bg.setBorder(shell::panel_surface::cardBorderColor(m_config), rimWidth);
+        } else {
+          bg.clearBorder();
+        }
+        return;
+      }
+      bg.setFill(scaleAlpha(cap.fill, cap.opacity));
+      if (cap.border.has_value()) {
+        bg.setBorder(*cap.border, cap.borderWidth * scale);
+      } else {
+        bg.clearBorder();
+      }
+    };
+
     auto addSingleCapsule = [&](Widget& widget) {
       const auto& cap = widget.barCapsuleSpec();
       auto shell = ui::node({});
@@ -3046,14 +3067,8 @@ void Bar::attachWidgetsToSections(BarInstance& instance) {
       Box* bgPtr = nullptr;
       auto capsuleBg = ui::box({
           .out = &bgPtr,
-          .fill = scaleAlpha(cap.fill, cap.opacity),
-          .configure = [&cap, scale](Box& bg) {
-            bg.setSkipGlass(true);
-            if (cap.border.has_value()) {
-              bg.setBorder(*cap.border, cap.borderWidth * scale);
-            } else {
-              bg.clearBorder();
-            }
+          .configure = [&cap, scale, &styleBarCapsuleBg](Box& bg) {
+            styleBarCapsuleBg(bg, cap, scale);
             bg.setZIndex(-1);
           },
       });
@@ -3142,14 +3157,8 @@ void Bar::attachWidgetsToSections(BarInstance& instance) {
       Box* bgPtr = nullptr;
       auto capsuleBg = ui::box({
           .out = &bgPtr,
-          .fill = scaleAlpha(cap.fill, cap.opacity),
-          .configure = [&cap, scale](Box& bg) {
-            bg.setSkipGlass(true);
-            if (cap.border.has_value()) {
-              bg.setBorder(*cap.border, cap.borderWidth * scale);
-            } else {
-              bg.clearBorder();
-            }
+          .configure = [&cap, scale, &styleBarCapsuleBg](Box& bg) {
+            styleBarCapsuleBg(bg, cap, scale);
             bg.setZIndex(-1);
           },
       });

@@ -9,6 +9,7 @@
 #include "render/render_target.h"
 #include "render/scene/input_area.h"
 #include "render/scene/node.h"
+#include "shell/panel/panel_surface_style.h"
 #include "shell/wayland/layer_shell.h"
 #include "ui/builders.h"
 #include "ui/palette.h"
@@ -692,26 +693,30 @@ void TooltipManager::buildScene(const TooltipContent& content, float w, float h,
   m_sceneRoot->setHitTestVisible(false);
   m_surface->setSceneRoot(m_sceneRoot.get());
 
-  const bool glassTooltip = m_config != nullptr
-      && m_config->config().shell.panel.transparencyMode == PanelTransparencyMode::Glass
-      && m_config->config().shell.glass.popups;
+  const bool glassTooltip = shell::panel_surface::isGlassMode(m_config)
+      && (m_config == nullptr ? glassSettings().popups : m_config->config().shell.glass.popups);
   if (glassTooltip) {
     m_surface->setBlurRegion({InputRect{0, 0, static_cast<int>(std::lround(w)), static_cast<int>(std::lround(h))}});
   } else {
     m_surface->setBlurRegion({});
   }
-  const float tooltipAlpha = glassTooltip ? std::clamp(glassTintOpacity() + 0.10F, 0.20F, 0.65F) : 1.0F;
+  const float glassAlpha = shell::panel_surface::glassOuterOpacity(glassSettings().tint);
   m_sceneRoot->addChild(
       ui::box({
-          .fill = colorSpecFromRole(ColorRole::Surface, tooltipAlpha),
+          .fill = glassTooltip ? shell::panel_surface::glassOuterFill()
+                               : colorSpecFromRole(ColorRole::Surface, 1.0F),
           .styleRadius = Style::radiusMd,
           .styleRadiusScale = 1.0F,
           .width = w,
           .height = h,
-          .configure = [glassTooltip](Box& box) {
+          .configure = [this, glassTooltip, glassAlpha](Box& box) {
             if (glassTooltip) {
-              const Color rim = isLightPalette() ? Color{0.14F, 0.17F, 0.24F, 0.24F} : Color{1.0F, 1.0F, 1.0F, 0.28F};
-              box.setBorder(rim, kBorder);
+              const float bw = shell::panel_surface::borderWidth(m_config);
+              if (bw > 0.0F && glassSettings().panelBorderOpacity > 0.0F) {
+                box.setBorder(shell::panel_surface::borderColor(m_config, glassAlpha), bw);
+              } else {
+                box.clearBorder();
+              }
             } else {
               box.setBorder(colorSpecFromRole(ColorRole::OutlineVariant), kBorder);
             }
