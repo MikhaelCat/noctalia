@@ -37,7 +37,7 @@ public:
   void create() override;
 
   bool wantsSecondTicks() const override { return m_wantsSecondTicks; }
-  bool needsFrameTick() const override { return m_needsFrameTick; }
+  bool needsFrameTick() const override { return m_scriptVisible && m_needsFrameTick; }
   void onFrameTick(float deltaMs, Renderer& renderer) override;
 
   // PluginIpcEndpoint

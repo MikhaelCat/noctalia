@@ -705,8 +705,9 @@ namespace {
     }
 
     const bool startsHidden = barConfig.autoHide && !barConfig.smartAutoHide;
-    spec.exclusiveZone =
-        (barConfig.reserveSpace && !startsHidden) ? reservedBarExclusiveZone(barConfig, shadowConfig) : 0;
+    spec.exclusiveZone = barShouldReserveExclusiveZone(barConfig, false, !startsHidden)
+        ? reservedBarExclusiveZone(barConfig, shadowConfig)
+        : 0;
     return spec;
   }
 
@@ -2263,10 +2264,9 @@ bool Bar::barContentVisuallyShown(const BarInstance& instance) const noexcept {
 }
 
 bool Bar::shouldReserveExclusiveZone(const BarInstance& instance) const noexcept {
-  if (instance.ipcLayoutReleased || !instance.barConfig.reserveSpace) {
-    return false;
-  }
-  return barContentVisuallyShown(instance);
+  return barShouldReserveExclusiveZone(
+      instance.barConfig, instance.ipcLayoutReleased, barContentVisuallyShown(instance)
+  );
 }
 
 void Bar::syncBarExclusiveZone(BarInstance& instance) {
@@ -4713,6 +4713,7 @@ std::string Bar::setBarAutoHideIpc(std::string_view args) {
     instance.autoHideDelayTimer.stop();
     instance.animations.cancelForOwner(instance.slideRoot);
 
+    const bool wasAutoHide = instance.barConfig.autoHide;
     instance.barConfig.autoHide = enabled;
     instance.barConfig.smartAutoHide = smart;
 
@@ -4731,7 +4732,7 @@ std::string Bar::setBarAutoHideIpc(std::string_view args) {
       return;
     }
 
-    if (instance.barConfig.autoHide && instance.hideOpacity < 0.999F) {
+    if (wasAutoHide && instance.hideOpacity < 0.999F) {
       const float current = instance.hideOpacity;
       instance.autoHideDisablePending = true;
       instance.animations.animate(

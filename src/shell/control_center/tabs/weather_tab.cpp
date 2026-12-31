@@ -1106,11 +1106,18 @@ void WeatherTab::doLayout(Renderer& renderer, float contentWidth, float bodyHeig
     return;
   }
 
-  const bool slidingOut = m_forecastSlideAnimId != 0 && !m_startForecastSlideIn;
+  const bool slidingOut =
+      m_forecastSlideAnimId != 0 && !m_startForecastSlideIn && m_pendingForecastView != m_forecastView;
+  const bool preserveSlidePos = m_forecastSlideAnimId != 0 && m_forecastBodyStack != nullptr;
+  const float savedStackX = preserveSlidePos ? m_forecastBodyStack->x() : 0.0F;
+  const float savedStackY = preserveSlidePos ? m_forecastBodyStack->y() : 0.0F;
   const float scale = contentScale();
 
   if (slidingOut) {
     m_rootLayout->layout(renderer);
+    if (preserveSlidePos) {
+      m_forecastBodyStack->setPosition(savedStackX, savedStackY);
+    }
     return;
   }
 
@@ -1177,6 +1184,12 @@ void WeatherTab::doLayout(Renderer& renderer, float contentWidth, float bodyHeig
   }
 
   m_rootLayout->layout(renderer);
+
+  if (preserveSlidePos) {
+    m_forecastBodyBaseX = m_forecastBodyStack->x();
+    m_forecastBodyBaseY = m_forecastBodyStack->y();
+    m_forecastBodyStack->setPosition(savedStackX, savedStackY);
+  }
 
   if (m_effectNode != nullptr && m_currentCard != nullptr) {
     m_effectNode->setPosition(0.0F, 0.0F);
@@ -1576,7 +1589,9 @@ void WeatherTab::sync(Renderer& renderer) {
   }
 
   if (m_forecastViewPicker != nullptr) {
-    m_forecastViewPicker->setSelectedIndex(static_cast<std::size_t>(m_forecastView));
+    m_forecastViewPicker->setSelectedIndexSilently(
+        static_cast<std::size_t>(m_forecastSlideAnimId != 0 ? m_pendingForecastView : m_forecastView)
+    );
   }
   if (m_dailyContainer != nullptr) {
     m_dailyContainer->setVisible(m_forecastView == ForecastView::Daily);

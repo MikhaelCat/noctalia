@@ -742,7 +742,7 @@ namespace {
       }
       m_originGlyph->setGlyphSize(pinSize);
       m_originGlyph->setVisible(hasOrigin);
-      m_originGlyph->setPosition(Style::rtl() ? padding : width - padding - pinSize, height - padding - pinSize);
+      m_originGlyph->setPosition(Style::rtl() ? width - padding - pinSize : padding, padding);
       m_originGlyph->setFrameSize(pinSize, pinSize);
 
       m_image->setVisible(false);
@@ -2287,10 +2287,20 @@ std::optional<LayoutRect> LauncherPanel::selectionLensTargetRect() const {
   }
   float localX = 0.0F;
   float localY = 0.0F;
-  if (!Node::mapFromScene(m_resultsViewport, sceneRect->x, sceneRect->y, localX, localY)) {
+  float localX2 = 0.0F;
+  float localY2 = 0.0F;
+  if (!Node::mapFromScene(m_resultsViewport, sceneRect->x, sceneRect->y, localX, localY)
+      || !Node::mapFromScene(
+          m_resultsViewport, sceneRect->x + sceneRect->width, sceneRect->y + sceneRect->height, localX2, localY2
+      )) {
     return std::nullopt;
   }
-  return LayoutRect{localX, localY, sceneRect->width, sceneRect->height};
+  const float localW = std::max(0.0F, localX2 - localX);
+  const float localH = std::max(0.0F, localY2 - localY);
+  if (localW <= 1.0F || localH <= 1.0F) {
+    return std::nullopt;
+  }
+  return LayoutRect{localX, localY, localW, localH};
 }
 
 void LauncherPanel::applySelectionLensRect(float x, float y, float width, float height) {
@@ -2706,6 +2716,10 @@ void LauncherPanel::doLayout(Renderer& renderer, float width, float height) {
   syncLauncherListStyle();
   syncLauncherViewLayout(&renderer);
 
+  const float resultsTransitionOffsetX = (m_resultsTransitionActive && m_resultsViewport != nullptr)
+      ? (m_resultsViewport->x() - m_resultsTransitionBaseX)
+      : 0.0F;
+
   m_container->setSize(width, height);
   m_container->layout(renderer);
   const float previousRowHeight = m_launcherRowHeight;
@@ -2731,6 +2745,15 @@ void LauncherPanel::doLayout(Renderer& renderer, float width, float height) {
   }
   if (needsRelayout) {
     m_container->layout(renderer);
+  }
+  if (m_emptyLabel != nullptr && m_emptyLabel->visible() && m_resultsViewport != nullptr) {
+    const float emptyX = std::max(0.0F, (m_resultsViewport->width() - m_emptyLabel->width()) * 0.5F);
+    const float emptyY = std::max(0.0F, (m_resultsViewport->height() - m_emptyLabel->height()) * 0.5F);
+    m_emptyLabel->setPosition(emptyX, emptyY);
+  }
+  if (m_resultsTransitionActive && m_resultsViewport != nullptr) {
+    m_resultsTransitionBaseX = m_resultsViewport->x();
+    m_resultsViewport->setPosition(m_resultsTransitionBaseX + resultsTransitionOffsetX, m_resultsViewport->y());
   }
   syncSelectionLens();
 }

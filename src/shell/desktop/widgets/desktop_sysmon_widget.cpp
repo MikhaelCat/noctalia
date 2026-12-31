@@ -287,7 +287,11 @@ void DesktopSysmonWidget::create() {
 
 bool DesktopSysmonWidget::needsFrameTick() const {
   if (m_displayMode == DesktopSysmonDisplayMode::Gauge) {
-    return true;
+    if (m_monitor == nullptr || !m_monitor->isRunning()) {
+      return false;
+    }
+    const auto latestSampleAt = m_monitor->latest().sampledAt;
+    return latestSampleAt != std::chrono::steady_clock::time_point{} && latestSampleAt != m_lastSampleAt;
   }
   return m_scrollProgress < 1.0F;
 }
@@ -295,15 +299,20 @@ bool DesktopSysmonWidget::needsFrameTick() const {
 void DesktopSysmonWidget::onFrameTick(float deltaMs, Renderer& renderer) {
   (void)deltaMs;
   if (m_displayMode == DesktopSysmonDisplayMode::Gauge) {
+    if (m_monitor == nullptr || !m_monitor->isRunning()) {
+      return;
+    }
+    const auto latestSampleAt = m_monitor->latest().sampledAt;
+    if (latestSampleAt == std::chrono::steady_clock::time_point{} || latestSampleAt == m_lastSampleAt) {
+      return;
+    }
     if (!m_redrawLimiter.shouldStep([this] { requestFrameTick(); })) {
       return;
     }
-    if (m_monitor != nullptr) {
-      syncLabel();
-      syncGaugeProgress(currentNormalized());
-      syncValueColor();
-    }
-    requestRedraw();
+    m_lastSampleAt = latestSampleAt;
+    syncLabel();
+    syncGaugeProgress(currentNormalized());
+    syncValueColor();
     return;
   }
 
@@ -736,6 +745,7 @@ void DesktopSysmonWidget::doUpdate(Renderer& renderer) {
   }
 
   if (m_displayMode == DesktopSysmonDisplayMode::Gauge) {
+    m_lastSampleAt = m_monitor->isRunning() ? m_monitor->latest().sampledAt : std::chrono::steady_clock::time_point{};
     syncLabel();
     syncGaugeProgress(currentNormalized());
     syncValueColor();

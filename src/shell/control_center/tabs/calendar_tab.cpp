@@ -140,7 +140,7 @@ std::unique_ptr<Flex> CalendarTab::create() {
   }
 
   if (m_config != nullptr) {
-    m_showEventsCard = false;
+    m_showEventsCard = m_config->config().controlCenter.calendarTab.showEventsCard;
     m_showWeekNumbers = m_config->config().controlCenter.calendarTab.showWeekNumbers;
     m_showEventsLocation = m_config->config().controlCenter.calendarTab.showEventsLocation;
   } else {
@@ -350,7 +350,7 @@ std::unique_ptr<Flex> CalendarTab::create() {
 std::unique_ptr<Flex> CalendarTab::createHeaderActions() {
   const float scale = contentScale();
   if (m_config != nullptr) {
-    m_showEventsCard = false;
+    m_showEventsCard = m_config->config().controlCenter.calendarTab.showEventsCard;
   }
   return ui::row(
       {

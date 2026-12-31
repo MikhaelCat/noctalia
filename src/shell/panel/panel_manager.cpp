@@ -657,18 +657,26 @@ void PanelManager::onBarVisibilityChanged() {
   std::int32_t newRight = m_layerSurface->marginRight();
   std::int32_t newBottom = m_layerSurface->marginBottom();
   std::int32_t newLeft = m_layerSurface->marginLeft();
+  std::int32_t inputTop = newTop;
+  std::int32_t inputRight = newRight;
+  std::int32_t inputBottom = newBottom;
+  std::int32_t inputLeft = newLeft;
 
   if (m_detachedMarginCtx.useScreenPosition) {
+    const auto sp = shell::screenPositionAnchor(m_detachedMarginCtx.panelPosition, m_detachedMarginCtx.panelGap);
+    const std::uint32_t anchor = m_layerSurface->anchor();
+    const bool applyBarClearance = barVisible && barConfig.thickness > 0 && !barConfig.reserveSpace;
+    const auto barRect = applyBarClearance
+        ? resolveBarVisibleRect(barConfig, m_detachedMarginCtx.outputWidth, m_detachedMarginCtx.outputHeight)
+        : BarVisibleRect{};
+
     if (!m_panelFillHeight
-        && (m_layerSurface->anchor() & LayerShellAnchor::Top) != 0
         && !m_detachedMarginCtx.isBottom
         && !m_detachedMarginCtx.isLeft
-        && !m_detachedMarginCtx.isRight) {
-      const auto sp = shell::screenPositionAnchor(m_detachedMarginCtx.panelPosition, m_detachedMarginCtx.panelGap);
+        && !m_detachedMarginCtx.isRight
+        && (anchor & LayerShellAnchor::Top) != 0) {
       newTop = sp.marginTop;
-      if (barVisible && barConfig.thickness > 0 && !barConfig.reserveSpace) {
-        const auto barRect =
-            resolveBarVisibleRect(barConfig, m_detachedMarginCtx.outputWidth, m_detachedMarginCtx.outputHeight);
+      if (applyBarClearance) {
         newTop = clampPanelMargin(
             static_cast<float>(barRect.bottom + m_detachedMarginCtx.panelGap),
             static_cast<std::int32_t>(m_detachedMarginCtx.panelHeight), m_detachedMarginCtx.outputHeight,
@@ -676,6 +684,40 @@ void PanelManager::onBarVisibilityChanged() {
         );
       }
       newTop -= m_detachedMarginCtx.bleedUp;
+      inputTop = newTop;
+    } else if (!m_panelFillHeight && m_detachedMarginCtx.isBottom && (anchor & LayerShellAnchor::Bottom) != 0) {
+      newBottom = sp.marginBottom;
+      if (applyBarClearance) {
+        newBottom = clampPanelMargin(
+            static_cast<float>(m_detachedMarginCtx.outputHeight - barRect.top + m_detachedMarginCtx.panelGap),
+            static_cast<std::int32_t>(m_detachedMarginCtx.panelHeight), m_detachedMarginCtx.outputHeight,
+            m_detachedMarginCtx.screenPadding
+        );
+      }
+      newBottom -= m_detachedBleedBottom;
+      inputBottom = newBottom;
+    } else if (!m_panelFillWidth && m_detachedMarginCtx.isLeft && (anchor & LayerShellAnchor::Left) != 0) {
+      newLeft = sp.marginLeft;
+      if (applyBarClearance) {
+        newLeft = clampPanelMargin(
+            static_cast<float>(barRect.right + m_detachedMarginCtx.panelGap),
+            static_cast<std::int32_t>(m_detachedMarginCtx.panelWidth), m_detachedMarginCtx.outputWidth,
+            m_detachedMarginCtx.screenPadding
+        );
+      }
+      newLeft -= m_detachedMarginCtx.bleedLeft;
+      inputLeft = newLeft;
+    } else if (!m_panelFillWidth && m_detachedMarginCtx.isRight && (anchor & LayerShellAnchor::Right) != 0) {
+      newRight = sp.marginRight;
+      if (applyBarClearance) {
+        newRight = clampPanelMargin(
+            static_cast<float>(m_detachedMarginCtx.outputWidth - barRect.left + m_detachedMarginCtx.panelGap),
+            static_cast<std::int32_t>(m_detachedMarginCtx.panelWidth), m_detachedMarginCtx.outputWidth,
+            m_detachedMarginCtx.screenPadding
+        );
+      }
+      newRight -= m_detachedBleedRight;
+      inputRight = newRight;
     }
   } else if (m_detachedMarginCtx.useBarRelativeDetached) {
     const auto barRect = effectiveBarRectForVisibility(
@@ -692,6 +734,7 @@ void PanelManager::onBarVisibilityChanged() {
             m_detachedMarginCtx.screenPadding
         );
         newLeft -= m_detachedMarginCtx.bleedLeft;
+        inputLeft = newLeft;
         newLeft -= barReserved;
       }
     } else if (m_detachedMarginCtx.isRight) {
@@ -704,10 +747,11 @@ void PanelManager::onBarVisibilityChanged() {
             m_detachedMarginCtx.screenPadding
         );
         marginLeft -= m_detachedMarginCtx.bleedLeft;
-        newRight = m_detachedMarginCtx.outputWidth
+        inputRight = m_detachedMarginCtx.outputWidth
             - static_cast<std::int32_t>(m_detachedMarginCtx.detachedSurfaceWidth)
-            - marginLeft
-            - barReserved;
+            - marginLeft;
+        inputLeft = 0;
+        newRight = inputRight - barReserved;
         newLeft = 0;
       }
     } else if (m_detachedMarginCtx.isBottom) {
@@ -720,10 +764,11 @@ void PanelManager::onBarVisibilityChanged() {
             m_detachedMarginCtx.screenPadding
         );
         marginTop -= m_detachedMarginCtx.bleedUp;
-        newBottom = m_detachedMarginCtx.outputHeight
+        inputBottom = m_detachedMarginCtx.outputHeight
             - static_cast<std::int32_t>(m_detachedMarginCtx.detachedSurfaceHeight)
-            - marginTop
-            - barReserved;
+            - marginTop;
+        inputTop = 0;
+        newBottom = inputBottom - barReserved;
         newTop = 0;
       }
     } else if (!m_panelFillHeight) {
@@ -733,6 +778,7 @@ void PanelManager::onBarVisibilityChanged() {
           m_detachedMarginCtx.screenPadding
       );
       newTop -= m_detachedMarginCtx.bleedUp;
+      inputTop = newTop;
       newTop -= barReserved;
     }
   }
@@ -741,7 +787,7 @@ void PanelManager::onBarVisibilityChanged() {
 
   if (m_panelOutputInputRect.has_value() && m_output != nullptr) {
     *m_panelOutputInputRect = panelInputRectForSurface(
-        m_layerSurface->anchor(), newTop, newRight, newBottom, newLeft, m_detachedMarginCtx.outputWidth,
+        m_layerSurface->anchor(), inputTop, inputRight, inputBottom, inputLeft, m_detachedMarginCtx.outputWidth,
         m_detachedMarginCtx.outputHeight, m_detachedMarginCtx.detachedSurfaceWidth,
         m_detachedMarginCtx.detachedSurfaceHeight, m_panelInsetX, m_panelInsetY, m_panelVisualWidth, m_panelVisualHeight
     );
@@ -1000,24 +1046,35 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
     );
 
     if (useScreenPosition) {
-      // Pinned to a screen edge/corner; keep top-pinned floating panels clear of a non-reserving top bar.
+      // Pinned to a screen edge/corner; keep pinned floating panels clear of a non-reserving bar on the same edge.
       const auto sp = shell::screenPositionAnchor(panelPosition, panelGap);
       standaloneAnchor = sp.anchor;
       standaloneMarginTop = sp.marginTop;
       standaloneMarginRight = sp.marginRight;
       standaloneMarginBottom = sp.marginBottom;
       standaloneMarginLeft = sp.marginLeft;
-      if ((standaloneAnchor & LayerShellAnchor::Top) != 0
-          && !isBottom
-          && !isLeft
-          && !isRight
-          && barVisible
-          && barConfig.thickness > 0
-          && !barConfig.reserveSpace) {
-        standaloneMarginTop = clampMargin(
-            static_cast<float>(barRect.bottom + panelGap), static_cast<std::int32_t>(panelHeight), outputHeight,
-            screenPadding
-        );
+      if (barVisible && barConfig.thickness > 0 && !barConfig.reserveSpace) {
+        if (!isBottom && !isLeft && !isRight && (standaloneAnchor & LayerShellAnchor::Top) != 0) {
+          standaloneMarginTop = clampMargin(
+              static_cast<float>(barRect.bottom + panelGap), static_cast<std::int32_t>(panelHeight), outputHeight,
+              screenPadding
+          );
+        } else if (isBottom && (standaloneAnchor & LayerShellAnchor::Bottom) != 0) {
+          standaloneMarginBottom = clampMargin(
+              static_cast<float>(outputHeight - barRect.top + panelGap), static_cast<std::int32_t>(panelHeight),
+              outputHeight, screenPadding
+          );
+        } else if (isLeft && (standaloneAnchor & LayerShellAnchor::Left) != 0) {
+          standaloneMarginLeft = clampMargin(
+              static_cast<float>(barRect.right + panelGap), static_cast<std::int32_t>(panelWidth), outputWidth,
+              screenPadding
+          );
+        } else if (isRight && (standaloneAnchor & LayerShellAnchor::Right) != 0) {
+          standaloneMarginRight = clampMargin(
+              static_cast<float>(outputWidth - barRect.left + panelGap), static_cast<std::int32_t>(panelWidth),
+              outputWidth, screenPadding
+          );
+        }
       }
     } else if (useReservedEdgePlacement) {
       if (isLeft) {

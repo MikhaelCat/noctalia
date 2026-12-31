@@ -167,27 +167,25 @@ namespace {
     }
   }
 
-  std::int32_t extraTopBarClearance(const ConfigService* config, const WaylandOutput& output) {
+  std::int32_t extraBarClearance(const ConfigService* config, const WaylandOutput& output, std::string_view position) {
     if (config == nullptr) {
       return 0;
     }
     std::int32_t maxExtra = 0;
     for (const auto& bar : config->config().bars) {
       const BarConfig resolved = ConfigService::resolveForOutput(bar, output);
-      if (!resolved.enabled || resolved.position != "top") {
+      if (!resolved.enabled || resolved.position != position || resolved.reserveSpace) {
         continue;
       }
       if (Bar::current() != nullptr) {
         if (!Bar::current()->isBarVisibleOnOutput(output.output, resolved.name)) {
           continue;
         }
-      } else if (resolved.isAutoHideEnabled() && !resolved.autoHideReserveSpace) {
+      } else if (resolved.isAutoHideEnabled()) {
         continue;
       }
       const auto& shadow = config->config().shell.shadow;
-      const std::int32_t extra =
-          resolved.reserveSpace ? barEdgeLayerMargin(resolved, shadow) : reservedBarEdgeDistance(resolved, shadow);
-      maxExtra = std::max(maxExtra, extra);
+      maxExtra = std::max(maxExtra, reservedBarEdgeDistance(resolved, shadow));
     }
     return maxExtra;
   }
@@ -456,35 +454,38 @@ OsdOverlay::SurfaceMargins OsdOverlay::surfaceMarginsForPosition(
   const float layoutScale = osdUiScale(m_config);
   const std::int32_t sideMargin = shell::surface_edge_inset::resolve(marginH, Style::spaceMd * layoutScale).layerMargin;
 
-  const std::int32_t topBarClearance = extraTopBarClearance(m_config, output);
+  const std::int32_t topBarClearance = extraBarClearance(m_config, output, "top");
+  const std::int32_t bottomBarClearance = extraBarClearance(m_config, output, "bottom");
+  const std::int32_t leftBarClearance = extraBarClearance(m_config, output, "left");
+  const std::int32_t rightBarClearance = extraBarClearance(m_config, output, "right");
   SurfaceMargins margins{
       .top = marginV + topBarClearance,
-      .right = sideMargin,
+      .right = sideMargin + rightBarClearance,
       .bottom = 0,
       .left = 0,
   };
 
   if (position == "top_left") {
     margins.right = 0;
-    margins.left = sideMargin;
+    margins.left = sideMargin + leftBarClearance;
   } else if (position == "top_center") {
     margins.right = 0;
   } else if (position == "bottom_left") {
     margins.top = 0;
     margins.right = 0;
-    margins.bottom = marginV;
-    margins.left = sideMargin;
+    margins.bottom = marginV + bottomBarClearance;
+    margins.left = sideMargin + leftBarClearance;
   } else if (position == "bottom_center") {
     margins.top = 0;
     margins.right = 0;
-    margins.bottom = marginV;
+    margins.bottom = marginV + bottomBarClearance;
   } else if (position == "bottom_right") {
     margins.top = 0;
-    margins.bottom = marginV;
+    margins.bottom = marginV + bottomBarClearance;
   } else if (position == "center_left") {
     margins.top = 0;
     margins.right = 0;
-    margins.left = sideMargin;
+    margins.left = sideMargin + leftBarClearance;
   } else if (position == "center_right") {
     margins.top = 0;
     margins.bottom = 0;

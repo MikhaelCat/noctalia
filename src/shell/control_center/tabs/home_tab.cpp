@@ -414,6 +414,35 @@ namespace {
     }
   }
 
+  void applyCardHoverBorder(Flex& host, bool hovered, const ConfigService* config) {
+    if (shell::panel_surface::isGlassMode(config)) {
+      host.setBorder(
+          hovered ? shell::panel_surface::hoverBorderColor(config)
+                  : shell::panel_surface::specularRimColor(glassSettings().panelBorderOpacity),
+          1.0F
+      );
+    } else if (hovered) {
+      host.setBorder(colorSpecFromRole(ColorRole::Hover), Style::borderWidth);
+    } else if (Style::cardBordersEnabled()) {
+      host.setBorder(colorSpecFromRole(ColorRole::OutlineVariant), Style::borderWidth);
+    } else {
+      host.clearBorder();
+    }
+  }
+
+  bool isCardHoveredOrFocused(const Flex* card) {
+    if (card == nullptr) {
+      return false;
+    }
+    for (const auto& child : card->children()) {
+      if (const auto* ia = dynamic_cast<const InputArea*>(child.get());
+          ia != nullptr && !ia->participatesInLayout() && (ia->hovered() || ia->focused())) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   void attachClickableOverlay(
       Flex& host, std::function<void()> onActivate, bool hoverBorder = false, const ConfigService* config = nullptr
   ) {
@@ -427,19 +456,7 @@ namespace {
     InputArea* areaPtr = area.get();
     if (hoverBorder) {
       const auto updateHover = [hostPtr, config](bool hovered) {
-        if (shell::panel_surface::isGlassMode(config)) {
-          hostPtr->setBorder(
-              hovered ? shell::panel_surface::hoverBorderColor(config)
-                      : shell::panel_surface::specularRimColor(glassSettings().panelBorderOpacity),
-              1.0F
-          );
-        } else if (hovered) {
-          hostPtr->setBorder(colorSpecFromRole(ColorRole::Hover), Style::borderWidth);
-        } else if (Style::cardBordersEnabled()) {
-          hostPtr->setBorder(colorSpecFromRole(ColorRole::OutlineVariant), Style::borderWidth);
-        } else {
-          hostPtr->clearBorder();
-        }
+        applyCardHoverBorder(*hostPtr, hovered, config);
         PanelManager::instance().requestRedraw();
       };
       area->setOnEnter([updateHover](const InputArea::PointerData&) { updateHover(true); });
@@ -2245,6 +2262,9 @@ void HomeTab::syncCardStyles() {
       applyAnoCardStyle(*card, scale, opacity, m_config);
       card->setDirection(FlexDirection::Horizontal);
       card->setAlign(FlexAlign::Center);
+      if (isCardHoveredOrFocused(card)) {
+        applyCardHoverBorder(*card, true, m_config);
+      }
     }
   }
   if (m_audioSinkList != nullptr) {

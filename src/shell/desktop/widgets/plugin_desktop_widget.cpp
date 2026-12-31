@@ -121,7 +121,7 @@ void PluginDesktopWidget::doUpdate(Renderer& renderer) {
 
 void PluginDesktopWidget::onFrameTick(float deltaMs, Renderer& renderer) {
   (void)renderer;
-  if (m_runtime == nullptr || !m_needsFrameTick) {
+  if (m_runtime == nullptr || !m_needsFrameTick || !m_scriptVisible) {
     return;
   }
   // Coalesced like onAudioSpectrum: a slow script only ever sees the latest frame.
@@ -163,16 +163,19 @@ void PluginDesktopWidget::handleScriptResult(const scripting::ScriptResult& resu
   if (patch.wantsSecondTicks.has_value()) {
     m_wantsSecondTicks = *patch.wantsSecondTicks;
   }
-  if (patch.needsFrameTick.has_value()) {
-    const bool was = m_needsFrameTick;
-    m_needsFrameTick = *patch.needsFrameTick;
-    if (m_needsFrameTick && !was) {
-      requestFrameTick();
-    }
-  }
   if (patch.visible.has_value() && *patch.visible != m_scriptVisible) {
     m_scriptVisible = *patch.visible;
     applyVisibility();
+    if (m_scriptVisible && m_needsFrameTick) {
+      requestFrameTick();
+    }
+  }
+  if (patch.needsFrameTick.has_value()) {
+    const bool was = m_needsFrameTick;
+    m_needsFrameTick = *patch.needsFrameTick;
+    if (m_needsFrameTick && !was && m_scriptVisible) {
+      requestFrameTick();
+    }
   }
   if (patch.updateIntervalMs.has_value()) {
     m_updateIntervalMs = std::max(16, *patch.updateIntervalMs);

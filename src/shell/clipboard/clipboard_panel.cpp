@@ -833,9 +833,20 @@ private:
     if (cellLocalY < 0.0F || cellLocalY > cellHeight) {
       return RowAction::None;
     }
-    const float rightPad = Style::spaceSm * m_scale;
+    const float sidePad = Style::spaceSm * m_scale;
     const float hitW = (kListActionGlyphSize + Style::spaceXs * 2.0F) * m_scale;
-    const float deleteXMin = cellWidth - rightPad - hitW;
+    if (Style::rtl()) {
+      const float deleteXMax = sidePad + hitW;
+      const float pinXMax = deleteXMax + hitW;
+      if (cellLocalX >= 0.0F && cellLocalX <= deleteXMax) {
+        return RowAction::Delete;
+      }
+      if (cellLocalX > deleteXMax && cellLocalX <= pinXMax) {
+        return RowAction::Pin;
+      }
+      return RowAction::None;
+    }
+    const float deleteXMin = cellWidth - sidePad - hitW;
     const float pinXMin = deleteXMin - hitW;
     if (cellLocalX >= deleteXMin && cellLocalX <= cellWidth) {
       return RowAction::Delete;
@@ -1390,6 +1401,7 @@ void ClipboardPanel::doUpdate(Renderer& renderer) {
         m_previewScrollView != nullptr ? m_previewScrollView->contentViewportWidth() : m_lastWidth;
     const float previewHeight = m_previewScrollView != nullptr ? m_previewScrollView->height() : m_lastHeight;
     rebuildPreview(renderer, previewWidth, previewHeight);
+    PanelManager::instance().requestLayout();
   }
 }
 
@@ -1495,8 +1507,20 @@ bool ClipboardPanel::handleGlobalKey(
 
   auto& dispatcher = PanelManager::instance().inputDispatcher();
   InputArea* focused = dispatcher.focusedArea();
-  if (focused != nullptr && !isDescendantOf(focused, m_listGrid)) {
-    return false;
+  if (focused != nullptr) {
+    if (!isDescendantOf(focused, m_rootLayout)) {
+      return false;
+    }
+    if (focused->textInputClient() != nullptr) {
+      return false;
+    }
+    if (dynamic_cast<Button*>(focused->parent()) != nullptr
+        && (KeybindMatcher::matches(KeybindAction::Validate, sym, modifiers)
+            || sym == XKB_KEY_Return
+            || sym == XKB_KEY_KP_Enter
+            || sym == XKB_KEY_space)) {
+      return false;
+    }
   }
 
   return handleKeyEvent(sym, modifiers);
