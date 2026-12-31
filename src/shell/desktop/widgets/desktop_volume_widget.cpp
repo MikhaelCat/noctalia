@@ -94,6 +94,7 @@ void DesktopVolumeWidget::create() {
       .border = shell::panel_surface::specularRimColor(0.16F),
       .borderWidth = 1.0F,
       .visible = m_showDevice,
+      .configure = [](Box& box) { box.setSkipGlass(true); },
   });
   devicePill->addChild(
       ui::label({
@@ -132,6 +133,7 @@ void DesktopVolumeWidget::create() {
       .out = &m_sliderTrack,
       .border = shell::panel_surface::specularRimColor(0.18F),
       .borderWidth = 1.0F,
+      .configure = [](Box& box) { box.setSkipGlass(true); },
   });
   sliderHit->addChild(std::move(sliderTrack));
 
@@ -139,6 +141,7 @@ void DesktopVolumeWidget::create() {
       .out = &m_sliderFill,
       .border = shell::panel_surface::specularRimColor(0.26F),
       .borderWidth = 1.0F,
+      .configure = [](Box& box) { box.setSkipGlass(true); },
   });
   sliderHit->addChild(std::move(sliderFill));
 

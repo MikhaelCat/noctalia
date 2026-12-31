@@ -350,6 +350,7 @@ void SessionPanel::attachCountdownOverlay(Button& button, ActionCountdownOverlay
       .styleRadiusScale = scale,
       .participatesInLayout = false,
       .configure = [this, scale](Box& box) {
+        box.setSkipGlass(true);
         box.setZIndex(0);
         if (shell::panel_surface::isGlassMode(m_config)) {
           box.setRadius(shell::panel_surface::cardCornerRadius(m_config, scale));
@@ -376,7 +377,9 @@ void SessionPanel::syncCountdownOverlayColors(std::size_t index) {
   }
   ActionCountdownOverlay& overlay = m_countdownOverlays[index];
   const SessionActionButtonVariant variant = m_visibleEntries[index].variant;
-  const Button::ButtonPalette buttonPalette = Button::defaultPalette(buttonVariantFor(variant));
+  const Button::ButtonPalette buttonPalette = shell::panel_surface::isGlassMode(m_config)
+      ? makeGlassSessionButtonPalette(variant, contentScale(), panelCardOpacity(), m_config)
+      : Button::defaultPalette(buttonVariantFor(variant));
   const Button::ButtonStateColors& state = buttonPalette.pressed;
 
   ColorSpec scrimFill = state.bg;

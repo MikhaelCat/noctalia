@@ -76,6 +76,11 @@ public:
     return 0.0F;
   }
   virtual bool hasDecoration() const { return true; }
+  // Bottom content inset in unscaled dp when hasDecoration() is true.
+  // Defaults to `defaultPadding` (Style::panelPadding). Panels with edge-to-edge
+  // scrollable content can override this to a smaller value so scrolled items
+  // clip closer to the bottom rim.
+  virtual float bottomContentPadding(float defaultPadding) const { return defaultPadding; }
   virtual LayerShellLayer layer() const { return LayerShellLayer::Top; }
   virtual std::string_view panelLayerToken() const { return {}; }
   // Keyboard focus policy. `None` means the panel never takes keyboard focus, so the

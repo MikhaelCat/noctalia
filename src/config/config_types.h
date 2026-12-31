@@ -874,7 +874,7 @@ struct OsdKindsConfig {
 
 struct OsdConfig {
   bool enabled = true; // master gate for all OSD popups
-  std::string position = "top_center";
+  std::string position = "top_right";
   std::string positionVertical = "top_center";
   std::string orientation = "horizontal";
   std::int32_t hideDelayMs = 1400;
@@ -1146,22 +1146,26 @@ struct ShellConfig {
     std::string floatingLayer = "overlay"; // top | overlay; attached panels follow their bar
     PanelPlacement launcherPlacement = PanelPlacement::Floating;
     PanelPlacement clipboardPlacement = PanelPlacement::Floating;
-    PanelPlacement controlCenterPlacement = PanelPlacement::Attached;
+    PanelPlacement controlCenterPlacement = PanelPlacement::Floating;
+    PanelPlacement calendarPlacement = PanelPlacement::Floating;
+    PanelPlacement weatherPlacement = PanelPlacement::Floating;
     PanelPlacement wallpaperPlacement = PanelPlacement::Attached;
     PanelPlacement sessionPlacement = PanelPlacement::Attached;
     PanelPlacement polkitPlacement = PanelPlacement::Floating;
     // Screen position per panel (one of kPanelPositions). Pins a floating panel to that
     // screen position. An attached panel follows it only when the position lies on its
     // bar's edge (e.g. bottom_right on a bottom bar aligns to the bar's right end); any
-    // other value keeps it bar-centered. Launcher/clipboard default to "center" (the
-    // historical center-screen behavior for their floating default).
-    std::string launcherPosition = "center";
-    std::string clipboardPosition = "center";
-    std::string controlCenterPosition = "auto";
+    // other value keeps it bar-centered.
+    std::string launcherPosition = "top_center";
+    std::string clipboardPosition = "top_center";
+    std::string controlCenterPosition = "top_center";
+    std::string calendarPosition = "top_center";
+    std::string weatherPosition = "top_center";
     std::string wallpaperPosition = "auto";
     std::string sessionPosition = "auto";
     std::string polkitPosition = "center";
     std::int32_t floatingOffset = 8; // logical px gap between a floating/detached panel and the bar edge
+    bool islandBloom = true;         // spring scale/slide reveal animation for floating panels
     bool openNearClickControlCenter = false;
     bool openNearClickLauncher = false;
     bool openNearClickClipboard = false;
@@ -1301,6 +1305,12 @@ struct ShellConfig {
     bool operator==(const ScreenshotConfig&) const = default;
   };
 
+  struct ScreenRecorderConfig {
+    std::string directory; // empty = XDG_PICTURES_DIR or ~/Pictures
+
+    bool operator==(const ScreenRecorderConfig&) const = default;
+  };
+
   struct PrivacyConfig {
     std::string micFilterRegex;
     std::string camFilterRegex;
@@ -1423,6 +1433,7 @@ struct ShellConfig {
   ScreenCornersConfig screenCorners;
   MprisConfig mpris;
   ScreenshotConfig screenshot;
+  ScreenRecorderConfig screenRecorder;
   PrivacyConfig privacy;
   ShellSessionConfig session;
   ShellGreeterSyncConfig greeterSync;
@@ -1926,7 +1937,7 @@ constexpr ThemeMode shellThemeMode(const ThemeConfig& theme) noexcept {
 }
 
 struct ControlCenterConfig {
-  static constexpr std::int32_t kDefaultWidth = 700;
+  static constexpr std::int32_t kDefaultWidth = 400;
 
   struct CalendarTabConfig {
     bool showEventsCard = true;
@@ -1945,8 +1956,8 @@ struct ControlCenterConfig {
 
   std::vector<ShortcutConfig> shortcuts;
   std::vector<std::string> hiddenTabs; // tab keys (see kTabs) the user has hidden; empty = all available shown
-  ControlCenterSidebarMode sidebarMode = ControlCenterSidebarMode::Compact;
-  ControlCenterSidebarMode sidebarSectionMode = ControlCenterSidebarMode::Compact;
+  ControlCenterSidebarMode sidebarMode = ControlCenterSidebarMode::None;
+  ControlCenterSidebarMode sidebarSectionMode = ControlCenterSidebarMode::None;
   std::int32_t width = kDefaultWidth; // full-sidebar logical width; compact/none modes scale down from this
   bool showShortcutLabels = true;
   bool showSessionButton = true;

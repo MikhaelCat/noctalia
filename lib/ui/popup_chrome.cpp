@@ -129,12 +129,23 @@ namespace popup_chrome {
     auto box = ui::box({});
     const auto& gs = glassSettings();
     if (gs.glassModeActive && gs.popups) {
-      const float alpha = std::clamp(gs.tint + 0.08F, 0.18F, 0.65F);
-      box->setFill(colorSpecFromRole(ColorRole::Surface, alpha));
-      const Color rimColor =
-          gs.lightTheme ? Color{0.14F, 0.17F, 0.24F, 0.22F} : Color{1.0F, 1.0F, 1.0F, 0.26F};
-      box->setBorder(rimColor, Style::borderWidth);
+      const bool lightGlass = gs.adaptiveContrast && gs.lightTheme;
+      const float alpha = std::clamp(gs.tint * 0.80F, 0.0F, 0.60F);
+      box->setFill(
+          lightGlass ? Color{0.96F, 0.97F, 0.99F, alpha}
+                     : Color{10.0F / 255.0F, 12.0F / 255.0F, 18.0F / 255.0F, alpha}
+      );
+      const float rimAlpha =
+          gs.panelBorderOpacity > 0.0F ? std::clamp(gs.panelBorderOpacity * 1.25F, 0.0F, 1.0F) : 0.0F;
+      const float rimWidth = std::clamp(gs.panelBorderWidth, 0.0F, 4.0F);
+      if (rimWidth > 0.0F && rimAlpha > 0.0F) {
+        const Color rimColor = lightGlass ? Color{0.14F, 0.17F, 0.24F, rimAlpha} : Color{1.0F, 1.0F, 1.0F, rimAlpha};
+        box->setBorder(rimColor, rimWidth);
+      } else {
+        box->clearBorder();
+      }
     } else {
+      box->setSkipGlass(true);
       box->setCardStyle(contentScale, 1.0F, Style::popupBordersEnabled());
     }
     box->setStyleRadius(Style::radiusLg, contentScale);

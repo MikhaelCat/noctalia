@@ -253,7 +253,36 @@
       "unknown-resolution": "دقة غير معروفة"
     },
     "home": {
+      "actions": {
+        "settings": "الإعدادات"
+      },
+      "active-session": "الجلسة النشطة",
+      "appearance": {
+        "dark": "داكن",
+        "light": "فاتح",
+        "title": "المظهر"
+      },
+      "audio": {
+        "title": "الصوت"
+      },
       "avatar-error-title": "تعذر تحديث الصورة الشخصية",
+      "battery": {
+        "charged": "مشحونة",
+        "charging": "جاري الشحن",
+        "empty": "فارغة",
+        "on-ac": "على الكهرباء",
+        "on-battery": "على البطارية"
+      },
+      "bluetooth": {
+        "no-adapter": "لا يوجد محول"
+      },
+      "display": {
+        "title": "الشاشة"
+      },
+      "focus": {
+        "active": "نشط",
+        "title": "التركيز"
+      },
       "media": {
         "idle": "خامل",
         "no-active-player": "لا يوجد مشغل نشط",
@@ -265,12 +294,24 @@
         "unknown-artist": "فنان غير معروف",
         "unknown-track": "مسار غير معروف"
       },
+      "mic": {
+        "title": "الميكروفون"
+      },
+      "power-profiles": {
+        "balanced": "متوازن",
+        "eco": "توفير",
+        "performance": "أقصى"
+      },
       "select-avatar": "اختيار الصورة الشخصية",
       "unknown": "غير معروف",
       "uptime": "مدة التشغيل: {uptime}",
       "weather": {
         "data-unavailable": "بيانات الطقس غير متاحة.",
         "fetching": "جارٍ جلب التوقعات..."
+      },
+      "wifi": {
+        "connecting": "جاري الاتصال…",
+        "unavailable": "غير متاح"
       }
     },
     "media": {
@@ -380,6 +421,12 @@
       },
       "notification": "عدم الإزعاج",
       "power-profile": "الطاقة",
+      "screen-record": "تسجيل الشاشة",
+      "screen-record-active": "جارٍ التسجيل...",
+      "screen-record-failed": "تعذر بدء تسجيل الشاشة.",
+      "screen-record-missing": "ثبّت gpu-screen-recorder أو wl-screenrec لتسجيل الشاشة.",
+      "screen-record-saved": "تم حفظ التسجيل",
+      "screen-record-started": "بدأ تسجيل الشاشة. انقر مجدداً للإيقاف.",
       "screen-time": "مدة استخدام الشاشة",
       "session": "الجلسة",
       "system": "النظام",
@@ -1271,7 +1318,10 @@
         "weather": "الطقس",
         "widget-list": "قائمة ودجت",
         "widgets": "ودجت",
-        "window-switcher": "مبدل النوافذ"
+        "window-switcher": "مبدل النوافذ",
+        "glass": "Liquid Glass",
+        "calendar": "Calendar",
+        "screen-recorder": "Screen Recorder"
       },
       "sections": {
         "accessibility": "إمكانية الوصول",
@@ -2531,6 +2581,26 @@
         "transparency-mode": {
           "description": "نمط الزجاج للوحات، شاملاً الشفافية والوضوح",
           "label": "الشفافية"
+        },
+        "island-bloom": {
+          "label": "Island-Bloom animation",
+          "description": "Spring scale and slide reveal animation for floating panels"
+        },
+        "placement-calendar": {
+          "label": "Calendar placement",
+          "description": "Choose whether the Calendar panel attaches to the bar or floats freely"
+        },
+        "position-calendar": {
+          "label": "Calendar position",
+          "description": "Screen anchor position when Calendar is floating"
+        },
+        "placement-weather": {
+          "label": "Weather placement",
+          "description": "Choose whether the Weather panel attaches to the bar or floats freely"
+        },
+        "position-weather": {
+          "label": "Weather position",
+          "description": "Screen anchor position when Weather is floating"
         }
       },
       "power": {
@@ -3086,6 +3156,91 @@
         "window-switcher-mru": {
           "description": "ترتيب النوافذ في أداة التبديل حسب آخر استخدام لها بدلاً من مساحة العمل وتخطيط الشاشة",
           "label": "أحدث الطلبات المستخدمة"
+        },
+        "screen-recorder-directory": {
+          "label": "Screen recording folder",
+          "description": "Directory where screen recordings are saved (defaults to ~/Pictures)",
+          "placeholder": "~/Pictures"
+        },
+        "glass-tint": {
+          "label": "Liquid Glass Tint",
+          "description": "Translucent backdrop tint opacity of glass panels for text legibility"
+        },
+        "glass-panel-card-opacity": {
+          "label": "Glass Card & Input Translucency",
+          "description": "Fill opacity of inner cards, list items and inputs inside glass panels"
+        },
+        "glass-panel-border-opacity": {
+          "label": "Specular Border Highlight Opacity",
+          "description": "Opacity of the crisp specular border highlight around glass panels and cards"
+        },
+        "glass-panel-border-width": {
+          "label": "Glass Panel Border Width",
+          "description": "Stroke width of the specular border around glass panels in pixels"
+        },
+        "glass-panel-radius": {
+          "label": "Glass Panel Corner Radius",
+          "description": "Corner radius of floating glass panels in pixels"
+        },
+        "glass-strength": {
+          "label": "Liquid Glass Strength",
+          "description": "Overall optical volume, Fresnel reflection and glass depth intensity"
+        },
+        "glass-specular": {
+          "label": "Specular Rim Highlights",
+          "description": "Intensity of directional Blinn-Phong specular rim and counter-reflection"
+        },
+        "glass-refraction": {
+          "label": "Lens Refraction",
+          "description": "Edge meniscus refraction and internal caustic concentration strength"
+        },
+        "glass-bevel": {
+          "label": "Lens Bevel Thickness",
+          "description": "Width of the convex optical meniscus bevel along glass edges"
+        },
+        "glass-dispersion": {
+          "label": "Chromatic Dispersion",
+          "description": "Three-wavelength RGB spectral dispersion along grazing lens edges"
+        },
+        "glass-adaptive-contrast": {
+          "label": "Adaptive Glass Contrast",
+          "description": "Automatically adapt glass rim polarity and contrast for light and dark themes"
+        },
+        "glass-island-opacity": {
+          "label": "Bar Glass Island Opacity",
+          "description": "Fill opacity of floating glass islands when bar background is transparent"
+        },
+        "glass-island-border-opacity": {
+          "label": "Bar Island Border Opacity",
+          "description": "Border opacity of floating glass islands on the bar"
+        },
+        "glass-island-border-width": {
+          "label": "Bar Island Border Width",
+          "description": "Border stroke width of floating glass islands on the bar in pixels"
+        },
+        "glass-island-radius": {
+          "label": "Bar Island Corner Radius",
+          "description": "Corner radius of floating glass islands on the bar"
+        },
+        "glass-popups": {
+          "label": "Liquid Glass on Menus & Tooltips",
+          "description": "Apply refractive Liquid Glass to context menus, dropdowns, tray menus and tooltips"
+        },
+        "glass-settings-window": {
+          "label": "Liquid Glass Settings Window",
+          "description": "Apply refractive Liquid Glass to the Settings window"
+        },
+        "glass-dock": {
+          "label": "Liquid Glass on Dock",
+          "description": "Apply clear Liquid Glass opacity to the dock"
+        },
+        "glass-notifications": {
+          "label": "Liquid Glass on Notifications",
+          "description": "Apply clear Liquid Glass opacity to notification toasts"
+        },
+        "glass-osd": {
+          "label": "Liquid Glass on OSD",
+          "description": "Apply clear Liquid Glass opacity to OSD overlays"
         }
       },
       "system": {

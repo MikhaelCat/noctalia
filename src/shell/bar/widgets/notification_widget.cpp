@@ -37,6 +37,7 @@ void NotificationWidget::create() {
           .width = dotSize,
           .height = dotSize,
           .visible = false,
+          .configure = [](Box& box) { box.setSkipGlass(true); },
       })
   );
 

@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+class Box;
 class Button;
 class AsyncTextureCache;
 class ClipboardService;
@@ -36,19 +37,31 @@ public:
   void onOpen(std::string_view context) override;
   void onClose() override;
 
-  float preferredWidth() const override { return scaled(720.0F); }
-  float preferredHeight() const override { return scaled(560.0F); }
+  float preferredWidth() const override { return scaled(860.0F); }
+  float preferredHeight() const override { return scaled(550.0F); }
   LayerShellKeyboard keyboardMode() const override { return LayerShellKeyboard::Exclusive; }
   bool handleGlobalKey(std::uint32_t sym, std::uint32_t modifiers, bool pressed, bool preedit, bool repeat) override;
   InputArea* initialFocusArea() const override;
   PanelPlacement panelPlacement() const noexcept override;
+  std::string panelScreenPosition() const override;
 
 private:
+  enum class FilterCategory : std::uint8_t {
+    All = 0,
+    Text,
+    Image,
+    Pinned,
+  };
+
   void doLayout(Renderer& renderer, float width, float height) override;
   void doUpdate(Renderer& renderer) override;
   void onPanelCardOpacityChanged(float opacity) override;
+  void applyGlassChrome(float opacity);
   void schedulePreviewPayloadRefresh(bool debounced);
   void updateListState();
+  void updateFilterPills();
+  void setFilterCategory(FilterCategory category);
+  void cycleFilterCategory(bool backwards);
   void updatePreviewActions();
   void rebuildPreview(Renderer& renderer, float width, float height);
   void selectIndex(std::size_t index);
@@ -64,6 +77,7 @@ private:
   bool handleKeyEvent(std::uint32_t sym, std::uint32_t modifiers);
   void scrollToSelected();
   void requestDeleteSelectedEntry();
+  void requestDeleteEntryAt(std::size_t filterIndex);
   void deleteSelectedEntry();
   void performDeleteSelectedEntry();
   void resetDeleteConfirmation();
@@ -79,9 +93,15 @@ private:
 
   InputArea* m_focusArea = nullptr;
   Flex* m_rootLayout = nullptr;
+  Flex* m_searchBar = nullptr;
+  Glyph* m_searchGlyph = nullptr;
+  Flex* m_filterRow = nullptr;
+  Button* m_filterAllButton = nullptr;
+  Button* m_filterTextButton = nullptr;
+  Button* m_filterImageButton = nullptr;
+  Button* m_filterPinnedButton = nullptr;
+  Box* m_headerDivider = nullptr;
   Flex* m_sidebar = nullptr;
-  Flex* m_sidebarHeaderRow = nullptr;
-  Label* m_sidebarTitle = nullptr;
   Button* m_clearHistoryButton = nullptr;
   Button* m_clearKeepPinnedButton = nullptr;
   Flex* m_clearConfirmPanel = nullptr;
@@ -89,15 +109,18 @@ private:
   Button* m_closeButton = nullptr;
   Input* m_filterInput = nullptr;
   VirtualGridView* m_listGrid = nullptr;
+  Flex* m_listEmptyState = nullptr;
+  Glyph* m_listEmptyGlyph = nullptr;
   Label* m_listEmptyLabel = nullptr;
+  Box* m_verticalDivider = nullptr;
   std::unique_ptr<ClipboardListAdapter> m_listAdapter;
   std::vector<std::size_t> m_filteredIndices;
   std::string m_filterQuery;
+  FilterCategory m_filterCategory = FilterCategory::All;
 
   Flex* m_previewCard = nullptr;
-  Flex* m_previewHeaderRow = nullptr;
-  Label* m_previewTitle = nullptr;
   Label* m_previewMeta = nullptr;
+  Flex* m_previewFooter = nullptr;
   Button* m_imageActionButton = nullptr;
   Button* m_pinButton = nullptr;
   Button* m_copyButton = nullptr;

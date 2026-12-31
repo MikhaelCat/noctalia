@@ -316,7 +316,36 @@
       "unknown-resolution": "未知分辨率"
     },
     "home": {
+      "actions": {
+        "settings": "設定"
+      },
+      "active-session": "目前工作階段",
+      "appearance": {
+        "dark": "深色",
+        "light": "淺色",
+        "title": "外觀"
+      },
+      "audio": {
+        "title": "聲音"
+      },
       "avatar-error-title": "頭像更新失敗",
+      "battery": {
+        "charged": "已充飽",
+        "charging": "充電中",
+        "empty": "電量耗盡",
+        "on-ac": "已接通電源",
+        "on-battery": "使用電池"
+      },
+      "bluetooth": {
+        "no-adapter": "無配接器"
+      },
+      "display": {
+        "title": "顯示"
+      },
+      "focus": {
+        "active": "已開啟",
+        "title": "專注模式"
+      },
       "media": {
         "idle": "閒置",
         "no-active-player": "暫無活動播放器",
@@ -328,12 +357,24 @@
         "unknown-artist": "未知表演者",
         "unknown-track": "未知曲目"
       },
+      "mic": {
+        "title": "麥克風"
+      },
+      "power-profiles": {
+        "balanced": "平衡",
+        "eco": "節能",
+        "performance": "效能"
+      },
       "select-avatar": "選擇頭像",
       "unknown": "未知",
       "uptime": "運作時間 – {uptime}",
       "weather": {
         "data-unavailable": "無天氣資料。",
         "fetching": "正在擷取天氣資料…"
+      },
+      "wifi": {
+        "connecting": "連線中…",
+        "unavailable": "無法使用"
       }
     },
     "media": {
@@ -437,6 +478,12 @@
       },
       "notification": "勿擾模式",
       "power-profile": "電源配置",
+      "screen-record": "螢幕錄影",
+      "screen-record-active": "錄影中...",
+      "screen-record-failed": "無法啟動螢幕錄影。",
+      "screen-record-missing": "請安裝 gpu-screen-recorder 或 wl-screenrec 以進行螢幕錄影。",
+      "screen-record-saved": "已儲存錄影",
+      "screen-record-started": "已開始螢幕錄影，再次點擊即可停止。",
       "screen-time": "螢幕時間",
       "session": "會話",
       "system": "系統",
@@ -1216,7 +1263,10 @@
         "weather": "天氣",
         "widget-list": "小工具列表",
         "widgets": "小工具",
-        "window-switcher": "視窗切換器"
+        "window-switcher": "視窗切換器",
+        "glass": "Liquid Glass",
+        "calendar": "Calendar",
+        "screen-recorder": "Screen Recorder"
       },
       "sections": {
         "accessibility": "輔助功能",
@@ -1293,6 +1343,113 @@
         "screenshot-show-cursor": {
           "description": "在截圖內顯示滑鼠游標",
           "label": "顯示游標"
+        },
+        "screen-recorder-directory": {
+          "label": "Screen recording folder",
+          "description": "Directory where screen recordings are saved (defaults to ~/Pictures)",
+          "placeholder": "~/Pictures"
+        },
+        "glass-tint": {
+          "label": "Liquid Glass Tint",
+          "description": "Translucent backdrop tint opacity of glass panels for text legibility"
+        },
+        "glass-panel-card-opacity": {
+          "label": "Glass Card & Input Translucency",
+          "description": "Fill opacity of inner cards, list items and inputs inside glass panels"
+        },
+        "glass-panel-border-opacity": {
+          "label": "Specular Border Highlight Opacity",
+          "description": "Opacity of the crisp specular border highlight around glass panels and cards"
+        },
+        "glass-panel-border-width": {
+          "label": "Glass Panel Border Width",
+          "description": "Stroke width of the specular border around glass panels in pixels"
+        },
+        "glass-panel-radius": {
+          "label": "Glass Panel Corner Radius",
+          "description": "Corner radius of floating glass panels in pixels"
+        },
+        "glass-strength": {
+          "label": "Liquid Glass Strength",
+          "description": "Overall optical volume, Fresnel reflection and glass depth intensity"
+        },
+        "glass-specular": {
+          "label": "Specular Rim Highlights",
+          "description": "Intensity of directional Blinn-Phong specular rim and counter-reflection"
+        },
+        "glass-refraction": {
+          "label": "Lens Refraction",
+          "description": "Edge meniscus refraction and internal caustic concentration strength"
+        },
+        "glass-bevel": {
+          "label": "Lens Bevel Thickness",
+          "description": "Width of the convex optical meniscus bevel along glass edges"
+        },
+        "glass-dispersion": {
+          "label": "Chromatic Dispersion",
+          "description": "Three-wavelength RGB spectral dispersion along grazing lens edges"
+        },
+        "glass-adaptive-contrast": {
+          "label": "Adaptive Glass Contrast",
+          "description": "Automatically adapt glass rim polarity and contrast for light and dark themes"
+        },
+        "glass-island-opacity": {
+          "label": "Bar Glass Island Opacity",
+          "description": "Fill opacity of floating glass islands when bar background is transparent"
+        },
+        "glass-island-border-opacity": {
+          "label": "Bar Island Border Opacity",
+          "description": "Border opacity of floating glass islands on the bar"
+        },
+        "glass-island-border-width": {
+          "label": "Bar Island Border Width",
+          "description": "Border stroke width of floating glass islands on the bar in pixels"
+        },
+        "glass-island-radius": {
+          "label": "Bar Island Corner Radius",
+          "description": "Corner radius of floating glass islands on the bar"
+        },
+        "glass-popups": {
+          "label": "Liquid Glass on Menus & Tooltips",
+          "description": "Apply refractive Liquid Glass to context menus, dropdowns, tray menus and tooltips"
+        },
+        "glass-settings-window": {
+          "label": "Liquid Glass Settings Window",
+          "description": "Apply refractive Liquid Glass to the Settings window"
+        },
+        "glass-dock": {
+          "label": "Liquid Glass on Dock",
+          "description": "Apply clear Liquid Glass opacity to the dock"
+        },
+        "glass-notifications": {
+          "label": "Liquid Glass on Notifications",
+          "description": "Apply clear Liquid Glass opacity to notification toasts"
+        },
+        "glass-osd": {
+          "label": "Liquid Glass on OSD",
+          "description": "Apply clear Liquid Glass opacity to OSD overlays"
+        }
+      },
+      "panels": {
+        "island-bloom": {
+          "label": "Island-Bloom animation",
+          "description": "Spring scale and slide reveal animation for floating panels"
+        },
+        "placement-calendar": {
+          "label": "Calendar placement",
+          "description": "Choose whether the Calendar panel attaches to the bar or floats freely"
+        },
+        "position-calendar": {
+          "label": "Calendar position",
+          "description": "Screen anchor position when Calendar is floating"
+        },
+        "placement-weather": {
+          "label": "Weather placement",
+          "description": "Choose whether the Weather panel attaches to the bar or floats freely"
+        },
+        "position-weather": {
+          "label": "Weather position",
+          "description": "Screen anchor position when Weather is floating"
         }
       }
     }

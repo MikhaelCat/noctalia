@@ -133,18 +133,21 @@ void BatteryWidget::createGraphicMode() {
   container->addChild(
       ui::box({
           .out = &m_bodyBg,
+          .configure = [](Box& box) { box.setSkipGlass(true); },
       })
   );
 
   container->addChild(
       ui::box({
           .out = &m_fillRect,
+          .configure = [](Box& box) { box.setSkipGlass(true); },
       })
   );
 
   container->addChild(
       ui::box({
           .out = &m_terminalNub,
+          .configure = [](Box& box) { box.setSkipGlass(true); },
       })
   );
 

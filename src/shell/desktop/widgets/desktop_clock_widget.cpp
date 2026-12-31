@@ -350,10 +350,11 @@ void DesktopClockWidget::create() {
 
   auto secondsPill = ui::box({
       .out = &m_secondsPill,
-      .fill = scaleAlpha(colorSpecFromRole(ColorRole::OnSurface), 0.08F),
+      .fill = shell::panel_surface::specularRimColor(0.08F),
       .border = shell::panel_surface::specularRimColor(0.18F),
       .borderWidth = 1.0F,
       .visible = shouldShowSecondsPill(),
+      .configure = [](Box& box) { box.setSkipGlass(true); },
   });
   m_digitalRoot->addChild(std::move(secondsPill));
 
@@ -441,6 +442,7 @@ void DesktopClockWidget::create() {
   m_paletteConn = paletteChanged().connect([this] {
     syncAnalogColors();
     if (m_secondsPill != nullptr) {
+      m_secondsPill->setFill(shell::panel_surface::specularRimColor(0.08F));
       m_secondsPill->setBorder(shell::panel_surface::specularRimColor(0.18F), 1.0F);
     }
     requestRedraw();

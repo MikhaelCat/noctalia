@@ -1,32 +1,34 @@
 // ============================================================================
 // Noctalia Liquid Glass + Vitrum Wallpaper Strip + HDMI Mirror Rules for Niri
-// Добавь эти блоки в ~/.config/niri/config.kdl (для Niri 25.x / 26.04+ с поддержкой background-effect)
+// Add these blocks to ~/.config/niri/config.kdl (Niri 25.x / 26.04+ with background-effect)
 // ============================================================================
 
-// 1. Автозапуск (добавь в корень config.kdl при необходимости):
+// 1. Autostart (add to root of config.kdl if needed):
 // spawn-at-startup "noctalia"
 // spawn-at-startup "~/.local/bin/live-wallpaper-changer.sh"
 
-// 2. Хоткеи (добавь внутрь блока binds { ... }):
+// 2. Keybindings (add inside binds { ... }):
 // binds {
-//     // Переключение живых/фото обоев с лентой Vitrum Accordion (35мс повтор при зажатии)
+//     // Vitrum Accordion live/photo wallpaper switcher (35ms repeat while held)
 //     Mod+Ctrl+Right cooldown-ms=35 hotkey-overlay-title="Next Wallpaper"     { spawn "sh" "-c" "$HOME/.local/bin/live-wallpaper-changer.sh next"; }
 //     Mod+Ctrl+Left  cooldown-ms=35 hotkey-overlay-title="Previous Wallpaper" { spawn "sh" "-c" "$HOME/.local/bin/live-wallpaper-changer.sh prev"; }
 //
-//     // Переключение HDMI монитора по Fn+F11 (1-е нажатие: Продолжение, 2-е: Зеркало под формат экрана)
+//     // HDMI display toggle via Fn+F11 / Mod+P (Extend <-> Mirror fitted to laptop aspect)
 //     XF86Display repeat=false hotkey-overlay-title="Switch Display Mode" { spawn "sh" "-c" "$HOME/.local/bin/display-mode-toggle.sh"; }
 //     Mod+P       repeat=false hotkey-overlay-title="Switch Display Mode" { spawn "sh" "-c" "$HOME/.local/bin/display-mode-toggle.sh"; }
 // }
 
-// --- Apple iOS 26 / Vitrum Optical Liquid Glass Layer Rules ---
-// ВАЖНО: Не добавляй `blur true` в layer-rule для noctalia — Noctalia сама управляет точным
-// `ext-background-effect-v1` регионом размытия под каждую капсулу и очищает его при скрытии бара.
+// --- Unified Apple Liquid Glass Optical Rules (0.22 blur / 0.65 inner-rim / 0.24 adaptive-dim) ---
+// IMPORTANT: Do NOT force `blur true` on Noctalia layer-rules — Noctalia dynamically sets and clears
+// its exact `ext-background-effect-v1` blur regions per surface (so auto-hidden bars, OSD, and hidden
+// widgets leave zero glass strip when hidden). `liquid-glass` + `xray false` apply whenever a region is active.
 
+// Bar islands & attached popups/tooltips: shaped IOR=1.50 lenses with double inner-rim contour
 layer-rule {
     match namespace="^noctalia-bar-"
     geometry-corner-radius 15
     background-effect {
-        blur-amount 0.45
+        blur-amount 0.22
         saturation 1.16
         xray false
         noise 0
@@ -40,198 +42,221 @@ layer-rule {
             inner-rim 0.65
             edge-lighting 1.15
             saturation 1.05
-            vibrancy 0.36
-            sheen 0.10
-            adaptive-dim 0.34
-            adaptive-boost 0.16
+            vibrancy 0.20
+            sheen 0.03
+            adaptive-dim 0.24
+            adaptive-boost 0.06
         }
     }
     popups {
         geometry-corner-radius 12
         background-effect {
             blur true
-            blur-amount 0.78
+            blur-amount 0.22
+            saturation 1.16
             xray false
             noise 0
             liquid-glass {
-                refraction-strength 3.8
-                edge-thickness 0.10
-                corner-fan 1.45
-                depth-effect 0.5
-                glow-weight 1.0
-                edge-lighting 1.1
+                shape-fillet 12.0
+                refraction-strength 4.6
+                edge-thickness 0.12
+                corner-fan 1.5
+                depth-effect 0.58
+                glow-weight 1.08
+                inner-rim 0.65
+                edge-lighting 1.15
                 saturation 1.05
-                vibrancy 0.26
-                sheen 0.09
-                adaptive-dim 0.34
-                adaptive-boost 0.16
+                vibrancy 0.20
+                sheen 0.03
+                adaptive-dim 0.24
+                adaptive-boost 0.06
             }
         }
     }
 }
 
+// Floating panels (Control Center, Launcher, Clipboard, Weather, Calendar, Session, Performance)
 layer-rule {
     match namespace="^noctalia-panel$"
-    geometry-corner-radius 20
-    background-effect {
-        blur-amount 0.36
-        saturation 1.22
-        xray false
-        noise 0
-        liquid-glass {
-            shape-fillet 20.0
-            refraction-strength 5.0
-            edge-thickness 0.12
-            corner-fan 1.5
-            depth-effect 0.55
-            glow-weight 1.08
-            edge-lighting 1.15
-            saturation 1.0
-            vibrancy 0.42
-            sheen 0.10
-            adaptive-dim 0.40
-            adaptive-boost 0.16
-        }
-    }
-    popups {
-        geometry-corner-radius 12
-        background-effect {
-            blur true
-            blur-amount 0.78
-            xray false
-            noise 0
-            liquid-glass {
-                refraction-strength 3.8
-                edge-thickness 0.10
-                corner-fan 1.45
-                depth-effect 0.5
-                glow-weight 1.0
-                edge-lighting 1.1
-                saturation 1.05
-                vibrancy 0.26
-                sheen 0.09
-                adaptive-dim 0.34
-                adaptive-boost 0.16
-            }
-        }
-    }
-}
-
-layer-rule {
-    match namespace="^noctalia-attached-panel$"
-    background-effect {
-        blur-amount 0.42
-        saturation 1.22
-        xray false
-        noise 0
-        liquid-glass {
-            refraction-strength 5.0
-            edge-thickness 0.12
-            corner-fan 1.5
-            depth-effect 0.55
-            glow-weight 1.05
-            edge-lighting 1.15
-            saturation 1.0
-            vibrancy 0.42
-            sheen 0.10
-            adaptive-dim 0.40
-            adaptive-boost 0.16
-        }
-    }
-    popups {
-        geometry-corner-radius 12
-        background-effect {
-            blur true
-            blur-amount 0.78
-            xray false
-            noise 0
-            liquid-glass {
-                refraction-strength 3.8
-                edge-thickness 0.10
-                corner-fan 1.45
-                depth-effect 0.5
-                glow-weight 1.0
-                edge-lighting 1.1
-                saturation 1.05
-                vibrancy 0.26
-                sheen 0.09
-                adaptive-dim 0.34
-                adaptive-boost 0.16
-            }
-        }
-    }
-}
-
-layer-rule {
-    match namespace="^noctalia-desktop-widget-"
-    geometry-corner-radius 15
-    background-effect {
-        blur-amount 0.78
-        xray false
-        noise 0
-        liquid-glass {
-            shape-fillet 15.0
-            refraction-strength 4.4
-            edge-thickness 0.11
-            corner-fan 1.5
-            depth-effect 0.55
-            glow-weight 1.05
-            edge-lighting 1.15
-            saturation 1.05
-            vibrancy 0.30
-            sheen 0.10
-            adaptive-dim 0.55
-            adaptive-boost 0.15
-        }
-    }
-}
-
-layer-rule {
-    match namespace="^noctalia-(dock|notification|osd|window-switcher|wallpaper-strip)$"
     geometry-corner-radius 18
     background-effect {
-        blur-amount 0.75
+        blur-amount 0.22
+        saturation 1.16
         xray false
         noise 0
         liquid-glass {
             shape-fillet 18.0
-            refraction-strength 4.8
+            refraction-strength 4.6
             edge-thickness 0.12
             corner-fan 1.5
-            depth-effect 0.6
-            glow-weight 1.1
+            depth-effect 0.58
+            glow-weight 1.08
+            inner-rim 0.65
             edge-lighting 1.15
             saturation 1.05
-            vibrancy 0.30
-            sheen 0.10
-            adaptive-dim 0.34
-            adaptive-boost 0.16
+            vibrancy 0.20
+            sheen 0.03
+            adaptive-dim 0.24
+            adaptive-boost 0.06
         }
     }
     popups {
         geometry-corner-radius 12
         background-effect {
             blur true
-            blur-amount 0.78
+            blur-amount 0.22
+            saturation 1.16
             xray false
             noise 0
             liquid-glass {
-                refraction-strength 3.8
-                edge-thickness 0.10
-                corner-fan 1.45
-                depth-effect 0.5
-                glow-weight 1.0
-                edge-lighting 1.1
+                shape-fillet 12.0
+                refraction-strength 4.6
+                edge-thickness 0.12
+                corner-fan 1.5
+                depth-effect 0.58
+                glow-weight 1.08
+                inner-rim 0.65
+                edge-lighting 1.15
                 saturation 1.05
-                vibrancy 0.26
-                sheen 0.09
-                adaptive-dim 0.34
-                adaptive-boost 0.16
+                vibrancy 0.20
+                sheen 0.03
+                adaptive-dim 0.24
+                adaptive-boost 0.06
             }
         }
     }
 }
 
+// Bar-attached panels (fused Control Center / Calendar / Notifications): concave fillet attachment
+layer-rule {
+    match namespace="^noctalia-attached-panel$"
+    background-effect {
+        blur-amount 0.22
+        saturation 1.16
+        xray false
+        noise 0
+        liquid-glass {
+            refraction-strength 4.6
+            edge-thickness 0.12
+            corner-fan 1.5
+            depth-effect 0.58
+            glow-weight 1.08
+            inner-rim 0.65
+            edge-lighting 1.15
+            saturation 1.05
+            vibrancy 0.20
+            sheen 0.03
+            adaptive-dim 0.24
+            adaptive-boost 0.06
+        }
+    }
+    popups {
+        geometry-corner-radius 12
+        background-effect {
+            blur true
+            blur-amount 0.22
+            saturation 1.16
+            xray false
+            noise 0
+            liquid-glass {
+                shape-fillet 12.0
+                refraction-strength 4.6
+                edge-thickness 0.12
+                corner-fan 1.5
+                depth-effect 0.58
+                glow-weight 1.08
+                inner-rim 0.65
+                edge-lighting 1.15
+                saturation 1.05
+                vibrancy 0.20
+                sheen 0.03
+                adaptive-dim 0.24
+                adaptive-boost 0.06
+            }
+        }
+    }
+}
+
+// Desktop widgets directly over 4K live wallpapers: crisp clear glass with unified adaptive-dim
+layer-rule {
+    match namespace="^noctalia-desktop-widget-"
+    geometry-corner-radius 15
+    background-effect {
+        blur-amount 0.22
+        saturation 1.16
+        xray false
+        noise 0
+        liquid-glass {
+            shape-fillet 15.0
+            refraction-strength 4.6
+            edge-thickness 0.12
+            corner-fan 1.5
+            depth-effect 0.58
+            glow-weight 1.08
+            inner-rim 0.65
+            edge-lighting 1.15
+            saturation 1.05
+            vibrancy 0.20
+            sheen 0.03
+            adaptive-dim 0.24
+            adaptive-boost 0.06
+        }
+    }
+}
+
+// Elevated overlays (Dock, Notifications, Top-Right OSD, Alt+Tab Window Switcher, Vitrum Wallpaper Strip)
+layer-rule {
+    match namespace="^noctalia-(dock|notification|osd|window-switcher|wallpaper-strip)$"
+    geometry-corner-radius 18
+    background-effect {
+        blur-amount 0.22
+        saturation 1.16
+        xray false
+        noise 0
+        liquid-glass {
+            shape-fillet 18.0
+            refraction-strength 4.6
+            edge-thickness 0.12
+            corner-fan 1.5
+            depth-effect 0.58
+            glow-weight 1.08
+            inner-rim 0.65
+            edge-lighting 1.15
+            saturation 1.05
+            vibrancy 0.20
+            sheen 0.03
+            adaptive-dim 0.24
+            adaptive-boost 0.06
+        }
+    }
+    popups {
+        geometry-corner-radius 12
+        background-effect {
+            blur true
+            blur-amount 0.22
+            saturation 1.16
+            xray false
+            noise 0
+            liquid-glass {
+                shape-fillet 12.0
+                refraction-strength 4.6
+                edge-thickness 0.12
+                corner-fan 1.5
+                depth-effect 0.58
+                glow-weight 1.08
+                inner-rim 0.65
+                edge-lighting 1.15
+                saturation 1.05
+                vibrancy 0.20
+                sheen 0.03
+                adaptive-dim 0.24
+                adaptive-boost 0.06
+            }
+        }
+    }
+}
+
+// Non-glass utility layers never blur
 layer-rule {
     match namespace="^noctalia-(backdrop|wallpaper|screen-corner)$"
     background-effect {
@@ -240,52 +265,59 @@ layer-rule {
     }
 }
 
+// Noctalia Settings window (Mod+I) & its dropdown popups: genuine refractive Liquid Glass
 window-rule {
     match app-id=r#"^dev\.noctalia\.Noctalia$"#
+    draw-border-with-background false
     background-effect {
         blur true
-        blur-amount 0.85
+        blur-amount 0.22
+        saturation 1.16
         xray false
         noise 0
         liquid-glass {
-            refraction-strength 2.8
-            edge-thickness 0.09
-            corner-fan 1.45
-            depth-effect 0.5
-            glow-weight 0.85
-            edge-lighting 0.85
-            saturation 1.0
-            vibrancy 0.24
-            sheen 0.07
-            adaptive-dim 0.36
-            adaptive-boost 0.18
+            refraction-strength 4.6
+            edge-thickness 0.12
+            corner-fan 1.5
+            depth-effect 0.58
+            glow-weight 1.08
+            inner-rim 0.65
+            edge-lighting 1.15
+            saturation 1.05
+            vibrancy 0.20
+            sheen 0.03
+            adaptive-dim 0.24
+            adaptive-boost 0.06
         }
     }
     popups {
         geometry-corner-radius 12
         background-effect {
             blur true
-            blur-amount 0.82
+            blur-amount 0.22
+            saturation 1.16
             xray false
             noise 0
             liquid-glass {
-                refraction-strength 3.8
-                edge-thickness 0.10
-                corner-fan 1.45
-                depth-effect 0.5
-                glow-weight 1.0
-                edge-lighting 1.1
+                shape-fillet 12.0
+                refraction-strength 4.6
+                edge-thickness 0.12
+                corner-fan 1.5
+                depth-effect 0.58
+                glow-weight 1.08
+                inner-rim 0.65
+                edge-lighting 1.15
                 saturation 1.05
-                vibrancy 0.26
-                sheen 0.09
-                adaptive-dim 0.36
-                adaptive-boost 0.16
+                vibrancy 0.20
+                sheen 0.03
+                adaptive-dim 0.24
+                adaptive-boost 0.06
             }
         }
     }
 }
 
-// Зеркало HDMI монитора (wl-mirror по Fn+F11 / Mod+P) — без рамок и без перехвата фокуса
+// HDMI monitor mirror (wl-mirror via Fn+F11 / Mod+P) — borderless, non-focus-stealing
 window-rule {
     match title="^niri-hdmi-mirror$"
     open-fullscreen true

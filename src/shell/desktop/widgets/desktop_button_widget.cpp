@@ -212,7 +212,11 @@ void DesktopButtonWidget::doLayout(Renderer& renderer) {
   m_button->setFontSize(Style::fontSizeBody * scale);
   m_button->setGlyphSize(Style::baseGlyphSize * scale);
   m_button->setPadding(Style::spaceSm * scale, Style::spaceMd * scale);
-  m_button->setStyleRadius(Style::radiusLg, scale);
+  if (shell::panel_surface::isGlassMode()) {
+    m_button->setRadius(shell::panel_surface::cornerRadius(nullptr, scale));
+  } else {
+    m_button->setStyleRadius(Style::radiusLg, scale);
+  }
 
   if (fillBox) {
     m_button->setMinWidth(innerW);
@@ -276,18 +280,32 @@ void DesktopButtonWidget::syncButtonStyle() {
   const ColorSpec baseLabel = m_labelColor.value_or(buttonPalette.normal.label);
   const bool customHoverBg = !(m_hoverBackground == colorSpecFromRole(ColorRole::Hover));
 
-  const ColorSpec darkGlassBg = scaleAlpha(colorSpecFromRole(ColorRole::SurfaceContainer), 0.56F);
+  const bool glassMode = shell::panel_surface::isGlassMode();
+  const ColorSpec darkGlassBg = glassMode ? shell::panel_surface::glassOuterFill()
+                                          : scaleAlpha(colorSpecFromRole(ColorRole::SurfaceContainer), 0.56F);
   const ColorSpec hoverGlassBg = customHoverBg ? m_hoverBackground
+      : glassMode                              ? shell::panel_surface::glassHoverFill(glassSettings().panelCardOpacity)
                                                : scaleAlpha(colorSpecFromRole(ColorRole::SurfaceContainerHigh), 0.72F);
-  const ColorSpec pressedGlassBg = scaleAlpha(colorSpecFromRole(ColorRole::SurfaceContainerHighest), 0.82F);
-  const ColorSpec disabledGlassBg = scaleAlpha(colorSpecFromRole(ColorRole::SurfaceContainer), 0.28F);
+  const ColorSpec pressedGlassBg = glassMode
+      ? shell::panel_surface::glassHoverFill(std::min(1.0F, glassSettings().panelCardOpacity + 0.16F))
+      : scaleAlpha(colorSpecFromRole(ColorRole::SurfaceContainerHighest), 0.82F);
+  const ColorSpec disabledGlassBg = glassMode
+      ? shell::panel_surface::glassSubtleFill(glassSettings().panelCardOpacity)
+      : scaleAlpha(colorSpecFromRole(ColorRole::SurfaceContainer), 0.28F);
 
-  const ColorSpec normalRim = shell::panel_surface::specularRimColor(0.18F);
-  const ColorSpec hoverRim = shell::panel_surface::specularRimColor(0.38F);
-  const ColorSpec pressedRim = shell::panel_surface::specularRimColor(0.46F);
+  const ColorSpec normalRim = shell::panel_surface::specularRimColor(
+      glassMode ? glassSettings().panelBorderOpacity : 0.18F
+  );
+  const ColorSpec hoverRim = shell::panel_surface::specularRimColor(
+      glassMode ? std::min(1.0F, glassSettings().panelBorderOpacity + 0.16F) : 0.38F
+  );
+  const ColorSpec pressedRim = shell::panel_surface::specularRimColor(
+      glassMode ? std::min(1.0F, glassSettings().panelBorderOpacity + 0.24F) : 0.46F
+  );
   const ColorSpec disabledRim = shell::panel_surface::specularRimColor(0.08F);
 
-  buttonPalette.borderWidth = 1.0F;
+  buttonPalette.borderWidth =
+      glassMode ? std::clamp(glassSettings().panelBorderWidth, 0.0F, 4.0F) : 1.0F;
 
   if (!m_showBackground) {
     buttonPalette.normal = {

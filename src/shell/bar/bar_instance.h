@@ -115,6 +115,13 @@ struct BarInstance {
   Box* startIslandBg = nullptr;
   Box* centerIslandBg = nullptr;
   Box* endIslandBg = nullptr;
+  std::vector<Box*> centerIslandDividers;
+  bool startIslandHovered = false;
+  bool centerIslandHovered = false;
+  bool endIslandHovered = false;
+  float startIslandHover = 0.0F;
+  float centerIslandHover = 0.0F;
+  float endIslandHover = 0.0F;
 
   std::vector<std::unique_ptr<Widget>> startWidgets;
   std::vector<std::unique_ptr<Widget>> centerWidgets;

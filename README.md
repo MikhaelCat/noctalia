@@ -1,135 +1,100 @@
-<p align="center">
-  <img src="https://assets.noctalia.dev/noctalia-logo.svg?v=2" alt="Noctalia Logo" style="width: 192px" />
-</p>
+# Noctalia — Liquid Glass Edition
 
-<p align="center">
-  <a href="https://docs.noctalia.dev/noctalia/getting-started/installation/">
-    <img
-      src="https://img.shields.io/badge/Install_Noctalia-FFF59B?style=for-the-badge&labelColor=FFF59B"
-      alt="Install Noctalia"
-      style="height: 50px"
-    />
-  </a>
-</p>
-
-<p><br/></p>
-
-<p align="center">
-  <a href="https://github.com/noctalia-dev/noctalia/commits">
-    <img src="https://img.shields.io/github/last-commit/noctalia-dev/noctalia?style=for-the-badge&labelColor=FFF59B&color=FFF59B&logo=git&logoColor=070722&label=commit" alt="Last commit" />
-  </a>
-  <a href="https://github.com/noctalia-dev/noctalia/stargazers">
-    <img src="https://img.shields.io/github/stars/noctalia-dev/noctalia?style=for-the-badge&labelColor=FFF59B&color=FFF59B&logo=github&logoColor=070722" alt="GitHub stars" />
-  </a>
-  <a href="https://docs.noctalia.dev">
-    <img src="https://img.shields.io/badge/docs-FFF59B?style=for-the-badge&logo=gitbook&logoColor=070722&labelColor=FFF59B" alt="Documentation" />
-  </a>
-  <a href="https://discord.noctalia.dev">
-    <img src="https://img.shields.io/badge/discord-FFF59B?style=for-the-badge&labelColor=FFF59B&logo=discord&logoColor=070722" alt="Discord" />
-  </a>
-</p>
-
-# Noctalia — Liquid Glass & Vitrum Edition (+ HDMI Mirror)
-
-Кастомная сборка Wayland-оболочки **Noctalia** с 5-слойным оптическим **Apple iOS 26 Liquid Glass** шейдером (преломление SDF-мениска, дисперсия Снеллиуса, Fresnel/Blinn-Phong блики, адаптивный контраст и динамические `ext-background-effect-v1` регионы для Niri), скошенной аккордеон-лентой обоев **Vitrum** с мгновенным кэшем превью и скриптом переключения внешнего монитора **HDMI Extend ↔ Mirror (`Fn+F11` / `Mod+P`)**.
-
-### Быстрая установка (Arch / CachyOS / любой Linux с Wayland + Niri)
-
-1. **Установи пакеты зависимостей** (пример для Arch / CachyOS):
-   ```bash
-   sudo pacman -S --needed git meson ninja pkgconf gcc wayland wayland-protocols \
-     cairo pango glib2 librsvg gdk-pixbuf2 pipewire wireplumber libsecret polkit \
-     wl-mirror mpvpaper ffmpegthumbnailer socat jq libnotify
-   ```
-   *(Полный список системных библиотек для других дистрибутивов — в [BUILDING.md](BUILDING.md)).*
-
-2. **Клонируй и запусти автоустановщик**:
-   ```bash
-   git clone https://github.com/MikhaelCat/noctalia.git ~/noctalia
-   cd ~/noctalia
-   ./contrib/install.sh
-   ```
-   Скрипт соберёт `noctalia` в Release-режиме (`~/.local/bin/noctalia`), установит `display-mode-toggle.sh` (переключение HDMI `Продолжение ↔ Зеркало` с подгоном под формат экрана ноутбука и полным охватом) и `live-wallpaper-changer.sh` (живые/фото обои + лента Vitrum), а также создаст стартовый конфиг Liquid Glass `~/.local/state/noctalia/settings.toml`.
-
-3. **Подключи правила Liquid Glass и хоткеи в Niri**:
-   Скопируй содержимое [`contrib/niri/liquid-glass-and-mirror.kdl`](contrib/niri/liquid-glass-and-mirror.kdl) в конец своего `~/.config/niri/config.kdl` и раскомментируй хоткеи (`XF86Display` / `Mod+P` для монитора и `Mod+Ctrl+Left/Right` для ленты обоев).
+A standalone-grade **Wayland Desktop Shell** built directly on Wayland and OpenGL ES (zero Qt/GTK runtime dependencies), engineered around **unified Apple Liquid Glass optics**, a **Dynamic Island** top bar with **Island-Bloom** spring animations, and a cohesive suite of redesigned floating panels, desktop widgets, and live settings.
 
 ---
 
-Noctalia is a native Wayland desktop shell for people who want a polished, configurable Linux desktop without stitching together a separate bar, launcher, notification daemon, lock screen, wallpaper tool, and settings UI.
+## Core Architecture & Visual System
 
-It provides the shell layer around your compositor: bars, widgets, dock, launcher, control center, notifications, wallpaper, lock screen, session actions, clipboard history, OSDs, tray integration, and desktop widgets. The project is built directly on Wayland and OpenGL ES with no Qt or GTK dependency, so the UI, rendering, configuration, and IPC model are designed as one cohesive shell instead of a collection of unrelated panels and scripts.
+### Unified Apple Liquid Glass Optics
+- **100% Optical Parity Across All Surfaces**: Every shell surface — the Dynamic Island bar, floating panels, Settings window, popups, Top-Right OSD, Performance Monitor, Session Overlay, and Desktop Widgets — shares the exact same outer fill, specular rim (`inner-rim 0.65`), refraction (`IOR = 1.50`), and adaptive contrast (`adaptive-dim 0.24`, `blur-amount 0.22`).
+- **GPU Interior Fast-Path Shader**: Custom OpenGL ES SDF/meniscus rect shader with an interior fast-path optimization that skips full edge-refraction math for deep interior pixels while preserving crisp Snell dispersion, Fresnel/Blinn-Phong highlights, and specular rims along rounded borders.
+- **Dynamic Compositor Regions**: Manages exact `ext-background-effect-v1` blur regions per capsule and surface, automatically clearing regions when auto-hidden bars, OSDs, or overlays retract.
 
-## Why Noctalia?
+### Dynamic Island Bar & Island-Bloom Animations
+- **Full-Pill Floating Top Island**: Clean floating capsule bar with hairline cluster dividers separating workspaces, active window/media context, system telemetry, and status controls.
+- **Island-Bloom Transitions**: Panels emerge and retract directly from the top island using spring `easeOutBack` animations, giving every surface a continuous physical origin (toggleable live in Settings).
 
-Most Wayland setups leave the desktop shell to a stack of small tools: one bar, another launcher, another notification daemon, a lock screen, a wallpaper daemon, scripts for session actions, and separate config formats for each piece. That can be flexible, but it also makes a complete desktop feel fragile and hard to keep visually consistent.
+---
 
-Noctalia solves that by providing one configurable shell layer that owns the common desktop surfaces and services while still fitting into compositor-driven Wayland workflows. It is meant for users who want the control of a custom desktop environment with fewer moving parts and a consistent UI.
+## Standalone-Grade Redesigned Panels
 
-To understand the values and philosophy guiding the project, read our [ethos](https://noctalia.dev/ethos).
+- **Control Center (`400px`)**:
+  - Fused directly under the central island with a single-column layout (no sidebar).
+  - **Connectivity + Focus/Theme**: Wi-Fi, Bluetooth, and theme/focus toggles.
+  - **Studio Media Player Tile**: Album art, transport controls, and track metadata.
+  - **Brightness + Audio Output/Input**: Sliders paired with smoked-glass device pickers for instant PipeWire sink/source switching.
+  - **Quick Actions Row**: Caffeine (idle inhibit), **one-click hardware-accelerated Screen Recorder** (`gpu-screen-recorder` → `wl-screenrec` → `wf-recorder`, saving to `~/Pictures` or a custom directory), Screen Time, and Notifications.
+  - **Battery + Power Profiles & Session Footer**: Live battery telemetry, power profile selector, and lock/session actions.
+- **App Launcher**:
+  - Borderless Spotlight-style search bar with minimal category chips and a full-height application list.
+  - **Gliding Liquid Glass Selection Lens**: Smoothly interpolates across items during keyboard and mouse navigation.
+- **Clipboard History**:
+  - Spotlight two-column layout with inline category filters, rounded image previews, and one-click pin, delete, and copy actions.
+- **Apple Weather**:
+  - Full-bleed animated GLSL weather shader background reacting to current conditions.
+  - Aligned `5px` icy-to-warm thermal range bars with Today indicator dot, 1px hairline row dividers, hourly forecast strip, 2×2 metric tiles with UV severity bar, and localized weekday abbreviations.
+- **Apple Calendar**:
+  - Editorial Month/Year header, circular day grid, Today highlight pill, event indicator dots, and smooth month slide transitions.
+- **Overlays & Desktop Widgets**:
+  - **Top-Right OSD** for volume, brightness, and media feedback.
+  - **Performance Monitor** (`sysmon`) and **Session Overlay** (lock, suspend, reboot, shutdown).
+  - **Desktop Widgets** (Clock, Media Player, Weather, System Monitor, Volume, Login Box, Buttons) rendered directly over live 4K wallpapers.
 
-## What It Includes
+---
 
-- Multi-monitor bars with configurable widgets, taskbar, workspaces, system tray, media, network, battery, brightness, weather, clipboard, and custom script-backed widgets.
-- Dock, launcher, control center, notification toasts/history, wallpaper picker, OSD overlays, lock screen, session panel, and desktop widgets.
-- TOML configuration with hot reload, GUI-managed overrides, theme/palette support, template application, and IPC for runtime control.
-- Direct Wayland integration for layer-shell, session lock, idle behavior, clipboard, foreign toplevels, workspaces, fractional scaling, and compositor-specific workspace backends where needed.
+## Full Live Settings & 30-Locale i18n
 
-## Wayland Compositor Support
+- **Live Optical & Layout Controls**: Every Liquid Glass optical slider (tint, blur, specular rim, refraction), panel placement/position/gap, Island-Bloom toggle, Screen Recorder output directory, and LockScreen idle timeout rules update live without restarting the shell.
+- **30-Locale Internationalization**: Instant runtime language switching across 30 locales (`en`, `en-GB`, `ru`, `uk-UA`, `be`, `be-Latn`, `de`, `fr`, `es`, `it`, `pt-BR`, `pl`, `cs`, `nl`, `sv`, `nn`, `ca`, `gl-ES`, `ro`, `hu`, `tr`, `ar`, `he`, `ku`, `ja`, `ko`, `zh-Hans`, `zh-Hant`, `th`, `vi`).
 
-Noctalia supports Wayland compositors that provide the layer-shell protocols it needs for shell surfaces. Workspace integration works through compositor-native backends where needed, or through `ext-workspace-v1` on compositors that implement it.
+---
 
-Current compositor integrations include Niri, Hyprland, Sway, Scroll, Mango, Labwc, dwl, and other compatible Wayland compositors. Other compositors may run Noctalia but can have reduced workspace, window, output, or session-action integration depending on the protocols and IPC they expose.
+## Build, Install & Run
 
-## Scope
+### 1. Dependencies (Arch / CachyOS example)
+```bash
+sudo pacman -S --needed git meson ninja pkgconf gcc wayland wayland-protocols \
+  cairo pango glib2 librsvg gdk-pixbuf2 pipewire wireplumber libsecret polkit \
+  wl-mirror mpvpaper ffmpegthumbnailer socat jq libnotify
+```
+*(See [BUILDING.md](BUILDING.md) for dependencies on other Linux distributions.)*
 
-Noctalia is a desktop shell, not a full desktop environment. It provides the visual and service layer around your Wayland compositor; window management, compositor configuration, and standalone desktop applications belong elsewhere, and non-essential features live in plugins. See [SCOPE.md](SCOPE.md) for what the project takes on and declines.
+### 2. Build from Source
+```bash
+meson setup build --buildtype=release
+ninja -C build
+```
+Or use the helper installer (builds Release binary to `~/.local/bin/noctalia`, installs `display-mode-toggle.sh` and `live-wallpaper-changer.sh`, and writes a starter config):
+```bash
+./contrib/install.sh
+```
 
-## Build from source
+### 3. Run via `systemd-run` (Recommended for Live Session)
+```bash
+systemd-run --user --unit=noctalia-live --collect /home/mihail/noctalia/build/noctalia
+```
+Or run directly after installing to `~/.local/bin/noctalia`:
+```bash
+noctalia
+```
 
-Source dependencies, distro-specific package commands, build modes, and install layouts live in [BUILDING.md](BUILDING.md).
+### 4. Niri Liquid Glass Config & Extras
+Copy the rules from [`contrib/niri/liquid-glass-and-mirror.kdl`](contrib/niri/liquid-glass-and-mirror.kdl) into `~/.config/niri/config.kdl` to enable the unified `0.22` blur / `0.65` inner-rim / `0.24` adaptive-dim Niri `background-effect` rules across all Noctalia layers and Settings windows, plus:
+- **Vitrum Wallpaper Strip** (`Mod+Ctrl+Left/Right` via `live-wallpaper-changer.sh`)
+- **HDMI Extend ↔ Mirror** (`XF86Display` / `Mod+P` via `display-mode-toggle.sh` and `wl-mirror`)
 
-## Configuration
+---
 
-A ready-to-use starting config with all defaults is at [example.toml](example.toml). The full configuration reference lives in the [documentation site](https://docs.noctalia.dev/noctalia/). The source MDX files are in [`docs/user/`](docs/user/); sync them to a local docs checkout with `tools/sync-docs.sh`.
+## Documentation & Configuration
 
-## Contributing
+- Starter configuration: [example.toml](example.toml)
+- Build guide: [BUILDING.md](BUILDING.md)
+- Architecture & developer notes: [ARCHITECTURE.md](ARCHITECTURE.md), [CONTRIBUTING.md](CONTRIBUTING.md)
+- Packaging notes: [PACKAGING.md](PACKAGING.md)
 
-Developer notes, code style, contribution rules, testing, project layout, and debugging commands live in [CONTRIBUTING.md](CONTRIBUTING.md). The architecture and its invariants are described in [ARCHITECTURE.md](ARCHITECTURE.md).
+## Attribution & License
 
-See [MAINTAINERS.md](MAINTAINERS.md) for trusted release signers and the signature policy.
+Forked from [noctalia-dev/noctalia](https://github.com/noctalia-dev/noctalia) and substantially evolved with unified Apple Liquid Glass optics, Island-Bloom physics, redesigned standalone panels, and Niri `ext-background-effect-v1` integration.
 
-Bug reports, fixes, documentation updates, themes, and configuration examples are welcome. For general help and design discussion, join the community on [Discord](https://discord.noctalia.dev).
-
-## Credits
-
-Thank you to the [contributors](https://github.com/noctalia-dev/noctalia/graphs/contributors) and community members who test Noctalia, report issues, share configurations, and help shape the project.
-
-## Donations
-
-Donations are appreciated but completely optional.
-
-<p>
-  <a href="https://www.buymeacoffee.com/noctalia">
-    <img src="https://img.shields.io/badge/Buy_Me_a_Coffee-FFF59B?style=for-the-badge&logo=buymeacoffee&logoColor=070722&labelColor=FFF59B" alt="Buy Me a Coffee">
-  </a>
-  <a href="https://ko-fi.com/noctaliadev">
-    <img src="https://img.shields.io/badge/Ko--fi-FFF59B?style=for-the-badge&logo=kofi&logoColor=070722&labelColor=FFF59B" alt="Ko-fi">
-  </a>
-</p>
-
-## License
-
-MIT License. See [LICENSE](LICENSE) for details.
-
-## Packaging
-
-Distro packaging notes (description, deps, install layout, Meson options) live in [PACKAGING.md](PACKAGING.md).
-
-## Star History
-
-<p align="center">
-  <a href="https://noctalia.dev/shell">
-    <img src="https://api.noctalia.dev/stars-animated/noctalia" alt="Star History" />
-  </a>
-</p>
+Licensed under the **MIT License** — see [LICENSE](LICENSE) for details.

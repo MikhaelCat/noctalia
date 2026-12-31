@@ -37,7 +37,7 @@ namespace settings {
 
     ColorSpec cardDescriptionColor() {
       if (shell::panel_surface::isGlassMode() && !shell::panel_surface::isLightGlassTheme()) {
-        return fixedColorSpec(Color{139.0F / 255.0F, 149.0F / 255.0F, 168.0F / 255.0F, 1.0F});
+        return fixedColorSpec(Color{188.0F / 255.0F, 197.0F / 255.0F, 214.0F / 255.0F, 1.0F});
       }
       return colorSpecFromRole(ColorRole::OnSurfaceVariant);
     }
@@ -375,9 +375,11 @@ namespace settings {
         .gap = Style::spaceSm * scale,
         .visible = !props.message.empty(),
         .configure = [scale, error](Flex& row) {
+          const bool glassMode = shell::panel_surface::isGlassMode();
+          row.setSkipGlass(glassMode);
           row.setPadding(Style::spaceSm * scale, Style::spaceMd * scale);
           row.setStyleRadius(Style::radiusXl, scale);
-          row.setFill(colorSpecFromRole(error ? ColorRole::Error : ColorRole::Secondary, 0.14F));
+          row.setFill(colorSpecFromRole(error ? ColorRole::Error : ColorRole::Secondary, glassMode ? 0.22F : 0.14F));
           row.setBorder(colorSpecFromRole(error ? ColorRole::Error : ColorRole::Secondary, 0.45F), Style::borderWidth);
         },
     });
@@ -494,8 +496,10 @@ namespace settings {
         .gap = Style::spaceXs * scale,
         .padding = Style::spaceMd * scale,
         .configure = [scale](Flex& column) {
+          const bool glassMode = shell::panel_surface::isGlassMode();
+          column.setSkipGlass(glassMode);
           column.setStyleRadius(Style::radiusXl, scale);
-          column.setFill(colorSpecFromRole(ColorRole::ErrorContainer, shell::panel_surface::isGlassMode() ? 0.55F : 1.0F));
+          column.setFill(colorSpecFromRole(ColorRole::ErrorContainer, glassMode ? 0.72F : 1.0F));
           column.setBorder(colorSpecFromRole(ColorRole::Error, 0.55F), Style::borderWidth);
         },
     });

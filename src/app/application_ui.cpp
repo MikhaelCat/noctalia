@@ -649,12 +649,16 @@ void Application::initPanelManagerAndPanels() {
   m_panelManager.registerPanel(
       "calendar",
       std::make_unique<TabHostPanel>(
-          std::make_unique<CalendarTab>(&m_configService, &m_calendarService, &m_compositorPlatform), 340.0F, 360.0F
+          std::make_unique<CalendarTab>(&m_configService, &m_calendarService, &m_compositorPlatform), 460.0F, 480.0F,
+          &m_configService, &ShellConfig::PanelConfig::calendarPlacement, &ShellConfig::PanelConfig::calendarPosition
       )
   );
   m_panelManager.registerPanel(
       "weather",
-      std::make_unique<TabHostPanel>(std::make_unique<WeatherTab>(&m_weatherService, &m_configService), 440.0F, 420.0F)
+      std::make_unique<TabHostPanel>(
+          std::make_unique<WeatherTab>(&m_weatherService, &m_configService), 820.0F, 540.0F, &m_configService,
+          &ShellConfig::PanelConfig::weatherPlacement, &ShellConfig::PanelConfig::weatherPosition
+      )
   );
   m_panelManager.registerPanel("test", std::make_unique<TestPanel>());
   auto controlCenterPanel = std::make_unique<ControlCenterPanel>(ControlCenterServices{
@@ -1150,21 +1154,29 @@ void Application::initWidgetControllersAndCallbacks() {
       "shell-font-family"
   );
 
+  std::string lastLang = std::string(i18n::Service::instance().language());
   bool lastRtl = i18n::Service::instance().rtl();
   m_configService.addReloadCallback(
-      [this, lastRtl] mutable {
+      [this, lastLang = std::move(lastLang), lastRtl] mutable {
+        const std::string lang(i18n::Service::instance().language());
         const bool rtl = i18n::Service::instance().rtl();
-        if (rtl == lastRtl) {
+        if (lang == lastLang && rtl == lastRtl) {
           return;
         }
 
-        lastRtl = rtl;
-        Style::setRtl(rtl);
-        m_renderContext.setTextBaseDirection(rtl);
-        m_bar.requestLayout();
-        m_dock.requestLayout();
+        lastLang = lang;
+        if (rtl != lastRtl) {
+          lastRtl = rtl;
+          Style::setRtl(rtl);
+          m_renderContext.setTextBaseDirection(rtl);
+        }
+        m_bar.reload();
+        m_dock.reload();
         m_desktopWidgetsController.requestLayout();
         m_lockscreenWidgetsController.requestLayout();
+        if (m_panelManager.isOpen()) {
+          m_panelManager.close();
+        }
         m_panelManager.requestLayout();
         m_notificationToast.requestLayout();
         m_lockScreen.onFontChanged();

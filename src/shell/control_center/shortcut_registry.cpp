@@ -10,6 +10,7 @@
 #include "i18n/i18n.h"
 #include "idle/idle_inhibitor.h"
 #include "notification/notification_manager.h"
+#include "notification/notifications.h"
 #include "pipewire/pipewire_service.h"
 #include "scripting/plugin_manifest.h"
 #include "scripting/plugin_registry.h"
@@ -19,11 +20,17 @@
 #include "shell/keyboard_layout_label.h"
 #include "shell/panel/panel_manager.h"
 #include "system/gamma_service.h"
+#include "system/process.h"
 #include "system/weather_service.h"
 #include "theme/theme_service.h"
 
 #include <array>
+#include <cerrno>
 #include <cmath>
+#include <csignal>
+#include <cstdlib>
+#include <ctime>
+#include <filesystem>
 #include <format>
 #include <optional>
 #include <ranges>
@@ -165,6 +172,18 @@ namespace {
     NotificationManager* m_svc;
   };
 
+  class NotificationsHistoryShortcut final : public Shortcut {
+  public:
+    std::string_view id() const override { return "notifications_history"; }
+    std::string defaultLabel() const override { return i18n::tr("control-center.tabs.notifications"); }
+    static constexpr std::string_view kIcon = "bell";
+    std::string_view iconOn() const override { return kIcon; }
+    std::string_view iconOff() const override { return kIcon; }
+    bool isToggle() const override { return false; }
+    bool active() const override { return false; }
+    void onClick() override { openTab("notifications"); }
+  };
+
   class DarkModeShortcut final : public Shortcut {
   public:
     explicit DarkModeShortcut(noctalia::theme::ThemeService* svc) : m_svc(svc) {}
@@ -218,6 +237,145 @@ namespace {
 
   private:
     IdleInhibitor* m_svc;
+  };
+
+  struct ScreenRecordState {
+    pid_t pid = -1;
+    std::string outputPath;
+
+    bool isRunning() {
+      if (pid <= 0) {
+        return false;
+      }
+      if (::kill(pid, 0) != 0 && errno == ESRCH) {
+        pid = -1;
+        outputPath.clear();
+        return false;
+      }
+      return true;
+    }
+
+  private:
+    ConfigService* m_config = nullptr;
+  };
+
+  ScreenRecordState& screenRecordState() {
+    static ScreenRecordState state;
+    return state;
+  }
+
+  class ScreenRecordShortcut final : public Shortcut {
+  public:
+    explicit ScreenRecordShortcut(ConfigService* config) : m_config(config) {}
+    std::string_view id() const override { return "screen-record"; }
+    std::string defaultLabel() const override { return i18n::tr("control-center.shortcuts.screen-record"); }
+    std::string displayLabel() const override {
+      return active() ? i18n::tr("control-center.shortcuts.screen-record-active") : defaultLabel();
+    }
+    static constexpr std::string_view kIconOn = "player-record";
+    static constexpr std::string_view kIconOff = "video";
+    std::string_view iconOn() const override { return kIconOn; }
+    std::string_view iconOff() const override { return kIconOff; }
+    bool isToggle() const override { return true; }
+    bool active() const override { return screenRecordState().isRunning(); }
+    void onClick() override {
+      auto& state = screenRecordState();
+      if (state.isRunning()) {
+        ::kill(state.pid, SIGINT);
+        const std::string filename = std::filesystem::path(state.outputPath).filename().string();
+        state.pid = -1;
+        state.outputPath.clear();
+        notify::info("Noctalia", i18n::tr("control-center.shortcuts.screen-record-saved"), filename);
+        return;
+      }
+
+      std::filesystem::path dir;
+      if (m_config != nullptr) {
+        std::string_view rawDir = m_config->config().shell.screenRecorder.directory;
+        const auto first = rawDir.find_first_not_of(" \t\r\n");
+        const auto last = rawDir.find_last_not_of(" \t\r\n");
+        const std::string configured =
+            (first == std::string_view::npos) ? std::string{} : std::string(rawDir.substr(first, last - first + 1));
+        if (!configured.empty()) {
+          if (configured == "~" || configured.starts_with("~/")) {
+            if (const char* home = std::getenv("HOME"); home != nullptr && *home != '\0') {
+              dir = std::filesystem::path(home) / configured.substr(configured.size() > 1 ? 2 : 1);
+            }
+          } else {
+            dir = std::filesystem::path(configured);
+          }
+        }
+      }
+      if (dir.empty()) {
+        if (const char* xdgPictures = std::getenv("XDG_PICTURES_DIR");
+            xdgPictures != nullptr && *xdgPictures != '\0') {
+          dir = std::filesystem::path(xdgPictures);
+        } else {
+          const char* home = std::getenv("HOME");
+          if (home == nullptr || *home == '\0') {
+            notify::error(
+                "Noctalia", i18n::tr("control-center.shortcuts.screen-record"),
+                i18n::tr("control-center.shortcuts.screen-record-failed")
+            );
+            return;
+          }
+          dir = std::filesystem::path(home) / "Pictures";
+        }
+      }
+
+      std::error_code ec;
+      std::filesystem::create_directories(dir, ec);
+      if (ec) {
+        notify::error(
+            "Noctalia", i18n::tr("control-center.shortcuts.screen-record"),
+            i18n::tr("control-center.shortcuts.screen-record-failed")
+        );
+        return;
+      }
+
+      const std::time_t now = std::time(nullptr);
+      std::tm tm{};
+      ::localtime_r(&now, &tm);
+      const std::string filename = std::format(
+          "recording_{:04d}-{:02d}-{:02d}_{:02d}-{:02d}-{:02d}.mp4",
+          tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec
+      );
+      const std::string outputPath = (dir / filename).string();
+
+      std::vector<std::string> args;
+      if (process::commandExists("gpu-screen-recorder")) {
+        args = {"gpu-screen-recorder", "-w", "screen", "-f", "60", "-c", "mp4", "-o", outputPath};
+      } else if (process::commandExists("wl-screenrec")) {
+        args = {"wl-screenrec", "-f", outputPath};
+      } else if (process::commandExists("wf-recorder")) {
+        args = {"wf-recorder", "-f", outputPath};
+      } else {
+        notify::error(
+            "Noctalia", i18n::tr("control-center.shortcuts.screen-record"),
+            i18n::tr("control-center.shortcuts.screen-record-missing")
+        );
+        return;
+      }
+
+      const std::optional<int> pid = process::launchDetachedTracked(args);
+      if (!pid.has_value() || *pid <= 0) {
+        notify::error(
+            "Noctalia", i18n::tr("control-center.shortcuts.screen-record"),
+            i18n::tr("control-center.shortcuts.screen-record-failed")
+        );
+        return;
+      }
+
+      state.pid = static_cast<pid_t>(*pid);
+      state.outputPath = outputPath;
+      notify::info(
+          "Noctalia", i18n::tr("control-center.shortcuts.screen-record"),
+          i18n::tr("control-center.shortcuts.screen-record-started")
+      );
+    }
+
+  private:
+    ConfigService* m_config = nullptr;
   };
 
   class AudioShortcut final : public Shortcut {
@@ -514,6 +672,11 @@ namespace {
           .labelKey = "control-center.shortcuts.notification",
           .icon = NotificationShortcut::kIconOff,
       }),
+      builtinShortcut<NotificationsHistoryShortcut>({
+          .type = "notifications_history",
+          .labelKey = "control-center.tabs.notifications",
+          .icon = NotificationsHistoryShortcut::kIcon,
+      }),
       builtinShortcut<DarkModeShortcut, &ShortcutServices::theme>({
           .type = "dark_mode",
           .labelKey = "control-center.shortcuts.dark-mode.dark",
@@ -523,6 +686,11 @@ namespace {
           .type = "caffeine",
           .labelKey = "control-center.shortcuts.caffeine",
           .icon = IdleInhibitorShortcut::kIconOff,
+      }),
+      builtinShortcut<ScreenRecordShortcut, &ShortcutServices::config>({
+          .type = "screen-record",
+          .labelKey = "control-center.shortcuts.screen-record",
+          .icon = ScreenRecordShortcut::kIconOff,
       }),
       builtinShortcut<AudioShortcut, &ShortcutServices::audio>({
           .type = "audio",
@@ -560,7 +728,6 @@ namespace {
           .type = "screen_time",
           .labelKey = "control-center.shortcuts.screen-time",
           .icon = ScreenTimeShortcut::kIcon,
-          .isAvailable = [](const Config& config) { return config.shell.screenTimeEnabled; },
       }),
       builtinShortcut<KeyboardLayoutShortcut, &ShortcutServices::platform, &ShortcutServices::config>({
           .type = "keyboard_layout",
@@ -586,6 +753,9 @@ namespace {
   });
 
   const BuiltinShortcutDescriptor* findBuiltinShortcut(std::string_view type) {
+    if (type == "screen-time") {
+      type = "screen_time";
+    }
     for (const auto& shortcut : kBuiltinShortcuts) {
       if (shortcut.type == type) {
         return &shortcut;

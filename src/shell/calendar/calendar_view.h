@@ -45,11 +45,15 @@ namespace calendar_view {
     float weekLaneInset = 0.0F;
     float weekDividerWidth = 0.0F;
     float weekDaysGap = 0.0F;
+    float weekdayFontSize = 0.0F;
+    float dayFontSize = 0.0F;
+    bool showWeekdayHairline = false;
   };
 
   struct MonthBuildOptions {
     Flex& grid;
     Label& monthLabel;
+    Label* yearLabel = nullptr;
     const CalendarSnapshot* snapshot = nullptr;
     Date selected;
     int monthOffset = 0;

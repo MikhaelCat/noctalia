@@ -52,6 +52,7 @@ void WeatherWidget::create() {
           .fontSize = Style::fontSizeBody * fontScale(),
           .fontWeight = labelFontWeight(),
           .fontFamily = labelFontFamily(),
+          .fontFeatures = "tnum",
           .maxWidth = m_maxWidth * m_contentScale,
           .maxLines = 1,
       })
@@ -67,7 +68,7 @@ void WeatherWidget::doLayout(Renderer& renderer, float containerWidth, float con
   m_isVertical = containerHeight > containerWidth;
   sync(renderer);
 
-  m_glyph->setGlyphSize(Style::baseGlyphSize * m_contentScale);
+  m_glyph->setGlyphSize(Style::baseGlyphSize * 0.90F * m_contentScale);
   m_glyph->setColor(widgetIconColorOr(colorSpecFromRole(ColorRole::OnSurface)));
   m_glyph->measure(renderer);
   m_label->setTextAlign(m_isVertical ? TextAlign::Center : TextAlign::Start);
@@ -75,7 +76,7 @@ void WeatherWidget::doLayout(Renderer& renderer, float containerWidth, float con
   m_label->setColor(widgetForegroundOr(colorSpecFromRole(ColorRole::OnSurface)));
   m_label->measure(renderer);
 
-  const float spacing = m_label->text().empty() ? 0.0F : (Style::spaceXs * m_contentScale);
+  const float spacing = m_label->text().empty() ? 0.0F : std::round(3.5F * m_contentScale);
   layoutGlyphValue({
       .glyph = m_glyph,
       .value = m_label->text().empty() ? nullptr : m_label,

@@ -43,14 +43,14 @@ namespace settings {
         return colorSpecFromRole(active ? ColorRole::OnSurface : ColorRole::OnSurfaceVariant);
       }
       return active ? fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 1.0F})
-                    : fixedColorSpec(Color{142.0F / 255.0F, 152.0F / 255.0F, 172.0F / 255.0F, 1.0F});
+                    : fixedColorSpec(Color{194.0F / 255.0F, 202.0F / 255.0F, 218.0F / 255.0F, 1.0F});
     }
 
     ColorSpec monochromeHoverText(bool light) {
       if (light) {
         return colorSpecFromRole(ColorRole::OnSurface);
       }
-      return fixedColorSpec(Color{232.0F / 255.0F, 236.0F / 255.0F, 244.0F / 255.0F, 1.0F});
+      return fixedColorSpec(Color{242.0F / 255.0F, 245.0F / 255.0F, 250.0F / 255.0F, 1.0F});
     }
 
     void attachNavIndicator(Button& button, bool selected, float scale, float indicatorHeight) {
@@ -564,7 +564,7 @@ namespace settings {
           .fontSize = Style::fontSizeCaption * scale,
           .controlHeight = Style::controlHeightSm * scale,
           .horizontalPadding = Style::spaceSm * scale,
-          .surfaceOpacity = glassMode ? std::optional<float>{0.55F} : std::nullopt,
+          .surfaceOpacity = glassMode ? std::optional<float>{0.72F} : std::nullopt,
           .height = Style::controlHeightSm * scale,
           .configure = [scale](Input& field) { field.setFrameRadius(10.0F * scale); },
       });

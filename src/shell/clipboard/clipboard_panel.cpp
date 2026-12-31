@@ -14,6 +14,7 @@
 #include "render/core/renderer.h"
 #include "render/core/texture_manager.h"
 #include "render/scene/input_area.h"
+#include "render/scene/rect_node.h"
 #include "shell/control_center/tab.h"
 #include "shell/panel/panel_manager.h"
 #include "shell/panel/panel_surface_style.h"
@@ -39,14 +40,30 @@
 
 namespace {
 
-  constexpr float kRowHeightEstimate = 46.0F;
-  constexpr float kPreviewImageHeight = 280.0F;
-  constexpr float kListGlyphSize = 24.0F;
-  constexpr float kListThumbSize = 40.0F;
-  constexpr float kListPinGlyphSize = 16.0F;
+  constexpr float kRowHeightEstimate = 54.0F;
+  constexpr float kPreviewImageHeight = 320.0F;
+  constexpr float kListGlyphSize = 18.0F;
+  constexpr float kListLeadBoxSize = 36.0F;
+  constexpr float kListThumbSize = 36.0F;
+  constexpr float kListActionGlyphSize = 15.0F;
   constexpr float kPreviewPlaceholderGlyphSize = 64.0F;
   constexpr std::size_t kListOverscanRows = 3;
   constexpr auto kPreviewPayloadDebounceInterval = std::chrono::milliseconds(75);
+
+  void setSubtreeSkipGlass(Node& root) {
+    if (auto* rect = dynamic_cast<RectNode*>(&root)) {
+      auto style = rect->style();
+      if (!style.skipGlass) {
+        style.skipGlass = true;
+        rect->setStyle(style);
+      }
+    }
+    for (const auto& child : root.children()) {
+      if (child != nullptr) {
+        setSubtreeSkipGlass(*child);
+      }
+    }
+  }
   constexpr auto kFilterDebounceInterval = std::chrono::milliseconds(120);
   constexpr Logger kLog("clipboard");
 
@@ -54,9 +71,104 @@ namespace {
   // declared line extents still fit the title + meta stack.
   float listRowHeight(Renderer& renderer, float scale) {
     const TextMetrics title = renderer.measureFont(Style::fontSizeBody * scale, {FontWeight::SemiBold});
-    const TextMetrics meta = renderer.measureFont(Style::fontSizeCaption * scale, {FontWeight::Normal});
-    const float textHeight = std::round(title.bottom - title.top) + std::round(meta.bottom - meta.top);
-    return std::ceil(std::max(kListThumbSize * scale, textHeight) + Style::spaceXs * scale * 2.0F);
+    const TextMetrics meta = renderer.measureFont(Style::fontSizeMini * scale, {FontWeight::Normal});
+    const float textHeight = std::round(title.bottom - title.top) + std::round(meta.bottom - meta.top) + 2.0F * scale;
+    return std::ceil(std::max(kListLeadBoxSize * scale, textHeight) + Style::spaceSm * scale * 2.0F);
+  }
+
+  bool isLinkPreview(std::string_view text) {
+    const std::string_view trimmed = StringUtils::trim(text);
+    return trimmed.starts_with("http://") || trimmed.starts_with("https://");
+  }
+
+  ColorSpec hairlineColor(const ConfigService* config) {
+    return shell::panel_surface::isGlassMode(config) ? shell::panel_surface::specularRimColor(0.10F)
+                                                     : colorSpecFromRole(ColorRole::OutlineVariant, 0.35F);
+  }
+
+  Button::ButtonPalette ghostIconPalette(
+      const ConfigService* config, float cardOpacity, bool destructive, bool armed
+  ) {
+    const bool glass = shell::panel_surface::isGlassMode(config);
+    const auto makeState = [](ColorSpec bg, ColorSpec label) {
+      return Button::ButtonStateColors{.bg = bg, .border = clearColorSpec(), .label = label};
+    };
+    const ColorSpec hoverBg = destructive
+        ? colorSpecFromRole(ColorRole::Error, 0.18F)
+        : (glass ? shell::panel_surface::glassHoverFill(cardOpacity) : colorSpecFromRole(ColorRole::Hover));
+    const ColorSpec pressedBg = destructive
+        ? colorSpecFromRole(ColorRole::Error, 0.28F)
+        : (glass ? shell::panel_surface::glassCardFill(cardOpacity) : colorSpecFromRole(ColorRole::Hover));
+    const ColorSpec normalLabel =
+        destructive && armed ? colorSpecFromRole(ColorRole::Error) : colorSpecFromRole(ColorRole::OnSurfaceVariant);
+    const ColorSpec hoverLabel =
+        destructive ? colorSpecFromRole(ColorRole::Error) : colorSpecFromRole(ColorRole::OnSurface);
+    return Button::ButtonPalette{
+        .borderWidth = 0.0F,
+        .normal = makeState(destructive && armed ? colorSpecFromRole(ColorRole::Error, 0.18F) : clearColorSpec(), normalLabel),
+        .hover = makeState(hoverBg, hoverLabel),
+        .pressed = makeState(pressedBg, hoverLabel),
+        .disabled = makeState(clearColorSpec(), colorSpecFromRole(ColorRole::OnSurface, Style::disabledAlpha)),
+        .selected = makeState(hoverBg, hoverLabel),
+    };
+  }
+
+  Button::ButtonPalette filterChipPalette(const ConfigService* config, float cardOpacity, bool active) {
+    const bool glass = shell::panel_surface::isGlassMode(config);
+    const auto makeState = [](ColorSpec bg, ColorSpec label) {
+      return Button::ButtonStateColors{.bg = bg, .border = clearColorSpec(), .label = label};
+    };
+    const ColorSpec activeBg = colorSpecFromRole(ColorRole::Primary, glass ? 0.24F : 0.18F);
+    const ColorSpec activeHoverBg = colorSpecFromRole(ColorRole::Primary, glass ? 0.32F : 0.24F);
+    const ColorSpec inactiveHoverBg =
+        glass ? shell::panel_surface::glassHoverFill(cardOpacity) : colorSpecFromRole(ColorRole::Hover);
+    return Button::ButtonPalette{
+        .borderWidth = 0.0F,
+        .normal = active ? makeState(activeBg, colorSpecFromRole(ColorRole::Primary))
+                         : makeState(clearColorSpec(), colorSpecFromRole(ColorRole::OnSurfaceVariant)),
+        .hover = active ? makeState(activeHoverBg, colorSpecFromRole(ColorRole::Primary))
+                        : makeState(inactiveHoverBg, colorSpecFromRole(ColorRole::OnSurface)),
+        .pressed = makeState(colorSpecFromRole(ColorRole::Primary, 0.28F), colorSpecFromRole(ColorRole::Primary)),
+        .disabled = makeState(clearColorSpec(), colorSpecFromRole(ColorRole::OnSurface, Style::disabledAlpha)),
+        .selected = makeState(activeBg, colorSpecFromRole(ColorRole::Primary)),
+    };
+  }
+
+  Button::ButtonPalette glassPillPalette(
+      const ConfigService* config, float /*scale*/, float cardOpacity, bool active
+  ) {
+    if (!shell::panel_surface::isGlassMode(config)) {
+      return Button::defaultPalette(active ? ButtonVariant::TabActive : ButtonVariant::Default);
+    }
+    const auto makeState = [](ColorSpec bg, ColorSpec label) {
+      return Button::ButtonStateColors{.bg = bg, .border = clearColorSpec(), .label = label};
+    };
+    const ColorSpec activeBg = colorSpecFromRole(ColorRole::Primary, 0.86F);
+    const ColorSpec activeHoverBg = colorSpecFromRole(ColorRole::Primary, 0.94F);
+    const ColorSpec subtleBg = shell::panel_surface::glassSubtleFill(cardOpacity);
+    const ColorSpec hoverBg = shell::panel_surface::glassHoverFill(cardOpacity);
+    return Button::ButtonPalette{
+        .borderWidth = 0.0F,
+        .normal = active ? makeState(activeBg, colorSpecFromRole(ColorRole::OnPrimary))
+                         : makeState(subtleBg, colorSpecFromRole(ColorRole::OnSurface)),
+        .hover = active ? makeState(activeHoverBg, colorSpecFromRole(ColorRole::OnPrimary))
+                        : makeState(hoverBg, colorSpecFromRole(ColorRole::OnSurface)),
+        .pressed = makeState(colorSpecFromRole(ColorRole::Primary, 0.92F), colorSpecFromRole(ColorRole::OnPrimary)),
+        .disabled = makeState(
+            shell::panel_surface::glassSubtleFill(cardOpacity * 0.5F),
+            colorSpecFromRole(ColorRole::OnSurface, Style::disabledAlpha)
+        ),
+        .selected = makeState(activeBg, colorSpecFromRole(ColorRole::OnPrimary)),
+    };
+  }
+
+  Button::ButtonPalette glassDestructiveActionPalette(
+      const ConfigService* config, float /*scale*/, float cardOpacity, bool armed
+  ) {
+    if (!shell::panel_surface::isGlassMode(config)) {
+      return Button::defaultPalette(ButtonVariant::Destructive);
+    }
+    return ghostIconPalette(config, cardOpacity, true, armed);
   }
 
   bool isDescendantOf(const Node* node, const Node* ancestor) {
@@ -179,13 +291,6 @@ namespace {
     return entry.dataMimeType.empty() ? i18n::tr("clipboard.entry.title") : entry.dataMimeType;
   }
 
-  std::string previewTitle(const ClipboardEntry& entry) {
-    if (entry.isImage()) {
-      return i18n::tr("clipboard.preview.image-title");
-    }
-    return i18n::tr("clipboard.preview.text-title");
-  }
-
   std::unique_ptr<Button> makeCompactIconButton(
       Button** out, std::string glyph, ButtonVariant variant, float scale, std::function<void()> onClick,
       bool visible = true, bool participatesInLayout = true
@@ -220,6 +325,7 @@ namespace {
         .fillWidth = true,
         .visible = false,
         .participatesInLayout = false,
+        .configure = [](Flex& panel) { panel.setSkipGlass(true); },
     });
   }
 
@@ -260,6 +366,7 @@ namespace {
               .out = &m_background,
               .styleRadius = glassSettings().glassModeActive ? Style::radiusLg : Style::radiusMd,
               .styleRadiusScale = scale,
+              .configure = [](Box& box) { box.setSkipGlass(true); },
           })
       );
 
@@ -267,26 +374,28 @@ namespace {
           {.out = &m_row,
            .align = FlexAlign::Center,
            .gap = Style::spaceMd * scale,
-           .paddingV = Style::spaceXs * scale,
+           .paddingV = Style::spaceSm * scale,
            .paddingH = Style::spaceSm * scale}
       );
       addChild(std::move(row));
 
       m_row->addChild(
-          ui::row({
+          ui::box({
               .out = &m_lead,
-              .align = FlexAlign::Center,
-              .justify = FlexJustify::Center,
+              .styleRadius = Style::radiusMd,
+              .styleRadiusScale = scale,
+              .configure = [](Box& box) { box.setSkipGlass(true); },
           })
       );
 
-      m_lead->addChild(
+      m_row->addChild(
           ui::image({
               .out = &m_image,
               .fit = ImageFit::Cover,
-              .styleRadius = Style::radiusSm,
+              .styleRadius = Style::radiusMd,
               .styleRadiusScale = scale,
               .visible = false,
+              .participatesInLayout = false,
               .configure = [](Image& image) {
                 image.setAsyncReadyCallback([] { PanelManager::instance().refresh(); });
               },
@@ -307,6 +416,7 @@ namespace {
               .styleRadiusScale = scale,
               .visible = false,
               .participatesInLayout = false,
+              .configure = [](Box& box) { box.setSkipGlass(true); },
           })
       );
 
@@ -315,7 +425,7 @@ namespace {
               {
                   .out = &m_textColumn,
                   .align = FlexAlign::Start,
-                  .gap = 0.0F,
+                  .gap = 2.0F * scale,
                   .flexGrow = 1.0F,
               },
               ui::label({
@@ -329,7 +439,7 @@ namespace {
               }),
               ui::label({
                   .out = &m_meta,
-                  .fontSize = Style::fontSizeCaption * scale,
+                  .fontSize = Style::fontSizeMini * scale,
                   .maxLines = 1,
                   .ellipsize = TextEllipsize::End,
                   .baselineMode = LabelBaselineMode::TextFixedHeight,
@@ -342,7 +452,18 @@ namespace {
           ui::glyph({
               .out = &m_pinGlyph,
               .glyph = "pin",
-              .glyphSize = kListPinGlyphSize * scale,
+              .glyphSize = kListActionGlyphSize * scale,
+              .visible = false,
+              .participatesInLayout = false,
+              .configure = [](Glyph& glyph) { glyph.setHitTestVisible(false); },
+          })
+      );
+
+      m_row->addChild(
+          ui::glyph({
+              .out = &m_deleteGlyph,
+              .glyph = "trash",
+              .glyphSize = kListActionGlyphSize * scale,
               .visible = false,
               .participatesInLayout = false,
               .configure = [](Glyph& glyph) { glyph.setHitTestVisible(false); },
@@ -354,6 +475,14 @@ namespace {
       m_listItemBackground = listItemBackground;
     }
 
+    void setOverlayHovered(bool hovered) {
+      if (m_overlayHovered == hovered) {
+        return;
+      }
+      m_overlayHovered = hovered;
+      applyVisualState();
+    }
+
     void bind(
         Renderer& renderer, const ClipboardEntry& entry, std::size_t historyIndex, float width, float height,
         bool selected, bool hovered, std::string imageSource, const ClipboardThumbnailer::Thumbnail* thumbnail
@@ -362,6 +491,7 @@ namespace {
       m_selected = selected;
       m_hovered = hovered;
       m_isImage = entry.isImage();
+      m_isLink = !m_isImage && isLinkPreview(entry.textPreview);
       m_pinned = entry.pinned;
       setVisible(true);
       setEnabled(true);
@@ -371,6 +501,7 @@ namespace {
         if (m_image != nullptr) {
           m_image->clear(renderer);
           m_image->setVisible(false);
+          m_image->setParticipatesInLayout(false);
         }
         m_imageSource = std::move(imageSource);
         m_thumbnail = thumbnail;
@@ -382,7 +513,7 @@ namespace {
       m_meta->setText(formatTimeAgo(entry.capturedAt) + "  •  " + formatBytes(entry.byteSize));
 
       if (m_glyph != nullptr) {
-        m_glyph->setGlyph(m_isImage ? "photo" : "file-text");
+        m_glyph->setGlyph(m_isImage ? "photo" : (m_isLink ? "link" : "file-text"));
       }
 
       Color parsedColor;
@@ -406,12 +537,15 @@ namespace {
     }
 
     void refreshThumbnail(Renderer& renderer) {
-      if (m_image == nullptr || m_glyph == nullptr || m_colorSwatch == nullptr) {
+      if (m_image == nullptr || m_glyph == nullptr || m_colorSwatch == nullptr || m_lead == nullptr) {
         return;
       }
       if (!m_isImage || (m_imageSource.empty() && m_thumbnail == nullptr)) {
         m_image->clear(renderer);
         m_image->setVisible(false);
+        m_image->setParticipatesInLayout(false);
+        m_lead->setVisible(true);
+        m_lead->setParticipatesInLayout(true);
         const bool showGlyph = !m_colorSwatch->visible();
         m_glyph->setVisible(showGlyph);
         m_glyph->setParticipatesInLayout(showGlyph);
@@ -432,12 +566,16 @@ namespace {
         ready = m_image->setSourceFile(renderer, m_imageSource, {.targetSize = targetSize});
       }
       m_image->setVisible(ready);
+      m_image->setParticipatesInLayout(ready);
+      m_lead->setVisible(!ready);
+      m_lead->setParticipatesInLayout(!ready);
       m_glyph->setVisible(!ready);
       m_glyph->setParticipatesInLayout(!ready);
     }
 
   private:
     void doLayout(Renderer& renderer) override {
+      const float leadPx = kListLeadBoxSize * m_scale;
       const float thumbPx = kListThumbSize * m_scale;
       const float rowW = width();
       const float rowH = height();
@@ -450,21 +588,33 @@ namespace {
         m_row->setSize(rowW, rowH);
       }
       if (m_lead != nullptr) {
-        m_lead->setSize(thumbPx, thumbPx);
-        m_lead->setMinWidth(thumbPx);
-        m_lead->setMinHeight(thumbPx);
+        m_lead->setSize(leadPx, leadPx);
       }
       if (m_image != nullptr) {
         m_image->setSize(thumbPx, thumbPx);
       }
+      if (m_glyph != nullptr && m_glyph->visible()) {
+        const float glyphPx = kListGlyphSize * m_scale;
+        m_glyph->setPosition(std::round((leadPx - glyphPx) * 0.5F), std::round((leadPx - glyphPx) * 0.5F));
+      }
       if (m_colorSwatch != nullptr && m_colorSwatch->visible()) {
-        const float swatchPx = std::round(thumbPx * 0.82F);
+        const float swatchPx = std::round(leadPx * 0.72F);
+        const float offset = std::round((leadPx - swatchPx) * 0.5F);
+        m_colorSwatch->setPosition(offset, offset);
         m_colorSwatch->setSize(swatchPx, swatchPx);
       }
       if (m_title != nullptr && m_meta != nullptr) {
-        const float pinW = m_pinned ? kListPinGlyphSize * m_scale + Style::spaceMd * m_scale : 0.0F;
+        const bool showPin = m_pinned || m_hovered || m_selected;
+        const bool showDelete = m_hovered || m_selected;
+        float actionsW = 0.0F;
+        if (showPin) {
+          actionsW += kListActionGlyphSize * m_scale + Style::spaceSm * m_scale;
+        }
+        if (showDelete) {
+          actionsW += kListActionGlyphSize * m_scale + Style::spaceSm * m_scale;
+        }
         const float textWidth =
-            std::max(0.0F, rowW - thumbPx - pinW - Style::spaceMd * m_scale - Style::spaceSm * m_scale * 2.0F);
+            std::max(0.0F, rowW - leadPx - actionsW - Style::spaceMd * m_scale - Style::spaceSm * m_scale * 2.0F);
         m_title->setMaxWidth(textWidth);
         m_meta->setMaxWidth(textWidth);
       }
@@ -478,36 +628,19 @@ namespace {
       }
 
       const auto& gs = glassSettings();
-      const bool glassHover = gs.glassModeActive && m_hovered && !m_selected;
+      m_background->clearBorder();
       if (gs.glassModeActive) {
         m_background->setRadius(shell::panel_surface::itemCornerRadius(nullptr, m_scale));
-        const float rimWidth = shell::panel_surface::cardBorderWidth(nullptr, m_scale);
-        const bool showRim = rimWidth > 0.0F && gs.panelBorderOpacity > 0.0F;
         if (m_selected) {
-          m_background->setFill(colorSpecFromRole(ColorRole::Primary, 0.86F));
-          if (showRim) {
-            m_background->setBorder(shell::panel_surface::selectedBorderColor(), rimWidth);
-          } else {
-            m_background->clearBorder();
-          }
+          const float selAlpha = shell::panel_surface::isLightGlassTheme() ? 0.26F : 0.32F;
+          m_background->setFill(colorSpecFromRole(ColorRole::Primary, selAlpha));
         } else if (m_hovered) {
           m_background->setFill(shell::panel_surface::glassHoverFill(gs.panelCardOpacity));
-          if (showRim) {
-            m_background->setBorder(shell::panel_surface::hoverBorderColor(), rimWidth);
-          } else {
-            m_background->clearBorder();
-          }
         } else {
           m_background->setFill(m_listItemBackground.value_or(clearColorSpec()));
-          if (m_listItemBackground.has_value() && showRim) {
-            m_background->setBorder(shell::panel_surface::cardBorderColor(), rimWidth);
-          } else {
-            m_background->clearBorder();
-          }
         }
       } else {
         m_background->setStyleRadius(Style::radiusMd, m_scale);
-        m_background->clearBorder();
         if (m_selected) {
           m_background->setFill(colorSpecFromRole(ColorRole::Primary));
         } else if (m_hovered) {
@@ -517,18 +650,48 @@ namespace {
         }
       }
 
-      const auto activeRole = m_selected ? ColorRole::OnPrimary : ColorRole::OnHover;
-      const bool active = m_selected || (m_hovered && !glassHover);
-      m_glyph->setColor(
-          active ? colorSpecFromRole(activeRole)
-                 : colorSpecFromRole(m_isImage ? ColorRole::Secondary : ColorRole::Primary)
+      const bool solidSelected = m_selected && !gs.glassModeActive;
+      const auto activeRole = solidSelected ? ColorRole::OnPrimary : ColorRole::OnSurface;
+      const ColorRole kindRole = m_isImage ? ColorRole::Secondary : ColorRole::Primary;
+      if (m_lead != nullptr) {
+        if (m_colorSwatch != nullptr && m_colorSwatch->visible()) {
+          m_lead->setFill(clearColorSpec());
+        } else {
+          m_lead->setFill(
+              solidSelected ? colorSpecFromRole(ColorRole::OnPrimary, 0.16F) : colorSpecFromRole(kindRole, 0.14F)
+          );
+        }
+      }
+      m_glyph->setColor(solidSelected ? colorSpecFromRole(ColorRole::OnPrimary) : colorSpecFromRole(kindRole));
+      m_title->setColor(colorSpecFromRole(activeRole));
+      m_meta->setColor(
+          solidSelected ? colorSpecFromRole(ColorRole::OnPrimary, 0.78F)
+                        : colorSpecFromRole(ColorRole::OnSurfaceVariant)
       );
-      m_title->setColor(colorSpecFromRole(active ? activeRole : ColorRole::OnSurface));
-      m_meta->setColor(active ? colorSpecFromRole(activeRole, 0.7F) : colorSpecFromRole(ColorRole::OnSurfaceVariant));
       if (m_pinGlyph != nullptr) {
-        m_pinGlyph->setVisible(m_pinned);
-        m_pinGlyph->setParticipatesInLayout(m_pinned);
-        m_pinGlyph->setColor(colorSpecFromRole(active ? activeRole : ColorRole::Primary));
+        const bool showPin = m_pinned || m_hovered || m_selected;
+        m_pinGlyph->setVisible(showPin);
+        m_pinGlyph->setParticipatesInLayout(showPin);
+        m_pinGlyph->setGlyph(m_pinned ? "pinned" : "pin");
+        if (solidSelected) {
+          m_pinGlyph->setColor(colorSpecFromRole(ColorRole::OnPrimary, m_pinned || m_overlayHovered ? 1.0F : 0.72F));
+        } else if (m_pinned || m_overlayHovered) {
+          m_pinGlyph->setColor(colorSpecFromRole(ColorRole::Primary));
+        } else {
+          m_pinGlyph->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant, 0.60F));
+        }
+      }
+      if (m_deleteGlyph != nullptr) {
+        const bool showDelete = m_hovered || m_selected;
+        m_deleteGlyph->setVisible(showDelete);
+        m_deleteGlyph->setParticipatesInLayout(showDelete);
+        if (solidSelected) {
+          m_deleteGlyph->setColor(colorSpecFromRole(ColorRole::OnPrimary, m_overlayHovered ? 1.0F : 0.65F));
+        } else if (m_overlayHovered) {
+          m_deleteGlyph->setColor(colorSpecFromRole(ColorRole::Error));
+        } else {
+          m_deleteGlyph->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant, 0.55F));
+        }
       }
     }
 
@@ -536,18 +699,21 @@ namespace {
     std::optional<ColorSpec> m_listItemBackground;
     Box* m_background = nullptr;
     Flex* m_row = nullptr;
-    Flex* m_lead = nullptr;
+    Box* m_lead = nullptr;
     Image* m_image = nullptr;
     Glyph* m_glyph = nullptr;
     Box* m_colorSwatch = nullptr;
     Glyph* m_pinGlyph = nullptr;
+    Glyph* m_deleteGlyph = nullptr;
     Flex* m_textColumn = nullptr;
     Label* m_title = nullptr;
     Label* m_meta = nullptr;
     std::size_t m_historyIndex = static_cast<std::size_t>(-1);
     bool m_selected = false;
     bool m_hovered = false;
+    bool m_overlayHovered = false;
     bool m_isImage = false;
+    bool m_isLink = false;
     bool m_pinned = false;
     std::string m_imageSource;
     const ClipboardThumbnailer::Thumbnail* m_thumbnail = nullptr;
@@ -564,7 +730,56 @@ public:
   void setRenderer(Renderer* renderer) { m_renderer = renderer; }
   void setFilteredIndices(const std::vector<std::size_t>* indices) { m_filteredIndices = indices; }
   void setOnActivate(std::function<void(std::size_t)> callback) { m_onActivate = std::move(callback); }
+  void setOnTogglePin(std::function<void(std::size_t)> callback) { m_onTogglePin = std::move(callback); }
+  void setOnDeleteRow(std::function<void(std::size_t)> callback) { m_onDeleteRow = std::move(callback); }
   void setListItemBackground(std::optional<ColorSpec> listItemBackground) { m_listItemBackground = listItemBackground; }
+
+  bool overlayHitTest(
+      std::size_t /*index*/, float cellLocalX, float cellLocalY, float cellWidth, float cellHeight
+  ) const override {
+    return actionAt(cellLocalX, cellLocalY, cellWidth, cellHeight) != RowAction::None;
+  }
+
+  void applyOverlayHover(Node& tile, bool hovered) override {
+    static_cast<ClipboardListRow&>(tile).setOverlayHovered(hovered);
+  }
+
+  bool onPointerPress(
+      std::size_t index, float cellLocalX, float cellLocalY, float cellWidth, float cellHeight
+  ) override {
+    const RowAction action = actionAt(cellLocalX, cellLocalY, cellWidth, cellHeight);
+    if (action != RowAction::None) {
+      m_pressedIndex = index;
+      m_pressedAction = action;
+      return true;
+    }
+    m_pressedIndex.reset();
+    m_pressedAction = RowAction::None;
+    return false;
+  }
+
+  PointerReleaseResult onPointerRelease(std::optional<std::size_t> index) override {
+    const auto pressed = m_pressedIndex;
+    const RowAction action = m_pressedAction;
+    m_pressedIndex.reset();
+    m_pressedAction = RowAction::None;
+    if (pressed.has_value() && index == pressed) {
+      if (action == RowAction::Pin && m_onTogglePin) {
+        m_onTogglePin(*pressed);
+        return {.rebind = true};
+      }
+      if (action == RowAction::Delete && m_onDeleteRow) {
+        m_onDeleteRow(*pressed);
+        return {.rebind = true};
+      }
+    }
+    return {};
+  }
+
+  void onPointerCancel() override {
+    m_pressedIndex.reset();
+    m_pressedAction = RowAction::None;
+  }
 
   std::size_t itemCount() const override { return m_filteredIndices == nullptr ? 0 : m_filteredIndices->size(); }
 
@@ -611,12 +826,39 @@ public:
   }
 
 private:
+  enum class RowAction : std::uint8_t {
+    None = 0,
+    Pin,
+    Delete,
+  };
+
+  RowAction actionAt(float cellLocalX, float cellLocalY, float cellWidth, float cellHeight) const {
+    if (cellLocalY < 0.0F || cellLocalY > cellHeight) {
+      return RowAction::None;
+    }
+    const float rightPad = Style::spaceSm * m_scale;
+    const float hitW = (kListActionGlyphSize + Style::spaceXs * 2.0F) * m_scale;
+    const float deleteXMin = cellWidth - rightPad - hitW;
+    const float pinXMin = deleteXMin - hitW;
+    if (cellLocalX >= deleteXMin && cellLocalX <= cellWidth) {
+      return RowAction::Delete;
+    }
+    if (cellLocalX >= pinXMin && cellLocalX < deleteXMin) {
+      return RowAction::Pin;
+    }
+    return RowAction::None;
+  }
+
   float m_scale = 1.0F;
   ClipboardService* m_clipboard = nullptr;
   std::optional<ColorSpec> m_listItemBackground;
   Renderer* m_renderer = nullptr;
   const std::vector<std::size_t>* m_filteredIndices = nullptr;
   std::function<void(std::size_t)> m_onActivate;
+  std::function<void(std::size_t)> m_onTogglePin;
+  std::function<void(std::size_t)> m_onDeleteRow;
+  std::optional<std::size_t> m_pressedIndex;
+  RowAction m_pressedAction = RowAction::None;
 };
 
 ClipboardPanel::ClipboardPanel(ClipboardService* clipboard, ConfigService* config, AsyncTextureCache* asyncTextures)
@@ -641,21 +883,21 @@ PanelPlacement ClipboardPanel::panelPlacement() const noexcept {
   return m_config != nullptr ? m_config->config().shell.panel.clipboardPlacement : PanelPlacement::Floating;
 }
 
+std::string ClipboardPanel::panelScreenPosition() const {
+  return m_config != nullptr ? m_config->config().shell.panel.clipboardPosition : "top_center";
+}
+
 void ClipboardPanel::setActivateCallback(std::function<void(const ClipboardEntry&)> callback) {
   m_activateCallback = std::move(callback);
 }
 
 void ClipboardPanel::create() {
   const float scale = contentScale();
+  const float cardOpacity = panelCardOpacity();
   auto rootLayout = ui::column({
       .out = &m_rootLayout,
       .align = FlexAlign::Stretch,
       .gap = Style::spaceSm * scale,
-  });
-  auto contentRow = ui::row({
-      .align = FlexAlign::Stretch,
-      .gap = Style::spaceSm * scale,
-      .flexGrow = 1.0F,
   });
 
   auto focusArea = ui::inputArea({});
@@ -669,37 +911,115 @@ void ClipboardPanel::create() {
   });
   m_focusArea = static_cast<InputArea*>(rootLayout->addChild(std::move(focusArea)));
 
-  auto sidebar = ui::column({
-      .out = &m_sidebar,
-      .align = FlexAlign::Stretch,
-      .gap = Style::spaceSm * scale,
-      .padding = Style::spaceSm * scale,
-      .flexGrow = 2.0F,
-  });
-
-  auto sidebarHeader = ui::row(
+  // Top Spotlight-style borderless search bar + subtle ghost clear/close actions
+  auto searchBar = ui::row(
       {
-          .out = &m_sidebarHeaderRow,
+          .out = &m_searchBar,
           .align = FlexAlign::Center,
-          .justify = FlexJustify::SpaceBetween,
           .gap = Style::spaceSm * scale,
-          .minHeight = Style::controlHeightSm * scale,
-      },
-      ui::label({
-          .out = &m_sidebarTitle,
-          .text = i18n::tr("clipboard.title"),
-          .fontSize = Style::fontSizeTitle * scale,
-          .fontWeight = FontWeight::Bold,
-          .color = colorSpecFromRole(ColorRole::Primary),
-          .maxLines = 1,
-          .ellipsize = TextEllipsize::End,
+          .paddingV = 0.0F,
+          .paddingH = Style::spaceSm * scale,
+          .minHeight = 46.0F * scale,
           .flexGrow = 1.0F,
+          .configure = [](Flex& bar) {
+            bar.setSkipGlass(true);
+            bar.clearFill();
+            bar.clearBorder();
+          },
+      },
+      ui::glyph({
+          .out = &m_searchGlyph,
+          .glyph = "search",
+          .glyphSize = 19.0F * scale,
+          .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+          .configure = [](Glyph& glyph) { glyph.setHitTestVisible(false); },
       }),
-      makeCompactIconButton(&m_clearHistoryButton, "trash", ButtonVariant::Destructive, scale, [this] {
-        requestClearUnpinnedHistory();
+      ui::input({
+          .out = &m_filterInput,
+          .placeholder = i18n::tr("clipboard.filter-placeholder"),
+          .fontSize = Style::fontSizeTitle * scale,
+          .controlHeight = 42.0F * scale,
+          .horizontalPadding = Style::spaceXs * scale,
+          .clearButtonEnabled = true,
+          .frameVisible = false,
+          .surfaceOpacity = cardOpacity,
+          .flexGrow = 1.0F,
+          .onChange = [this](const std::string& text) { onFilterChanged(text); },
+          .onSubmit = [this](const std::string& /*text*/) { activateSelected(); },
+          .onKeyEvent = [this](std::uint32_t sym, std::uint32_t modifiers) { return handleKeyEvent(sym, modifiers); },
       })
   );
-  sidebar->addChild(std::move(sidebarHeader));
+
+  auto topHeaderRow = ui::row(
+      {.align = FlexAlign::Center, .gap = Style::spaceXs * scale}, std::move(searchBar),
+      ui::button({
+          .out = &m_clearHistoryButton,
+          .glyph = "trash",
+          .glyphSize = Style::fontSizeBody * scale,
+          .customPalette = ghostIconPalette(m_config, cardOpacity, true, false),
+          .tooltip = i18n::tr("clipboard.actions.clear-all"),
+          .minWidth = Style::controlHeightSm * scale,
+          .minHeight = Style::controlHeightSm * scale,
+          .padding = Style::spaceXs * scale,
+          .radius = Style::controlHeightSm * 0.5F * scale,
+          .onClick = [this] { requestClearUnpinnedHistory(); },
+      })
+  );
+  if (Style::closeButtonsEnabled()) {
+    topHeaderRow->addChild(
+        ui::button({
+            .out = &m_closeButton,
+            .glyph = "close",
+            .glyphSize = Style::fontSizeBody * scale,
+            .customPalette = ghostIconPalette(m_config, cardOpacity, false, false),
+            .minWidth = Style::controlHeightSm * scale,
+            .minHeight = Style::controlHeightSm * scale,
+            .padding = Style::spaceXs * scale,
+            .radius = Style::controlHeightSm * 0.5F * scale,
+            .onClick = [] { PanelManager::instance().close(); },
+        })
+    );
+  }
+  rootLayout->addChild(std::move(topHeaderRow));
+
+  // Category filter pills row (All, Text, Image, Pinned)
+  auto makeFilterPill = [this, scale, cardOpacity](
+                            Button** out, std::string text, FilterCategory category
+                        ) {
+    return ui::button({
+        .out = out,
+        .text = std::move(text),
+        .fontSize = Style::fontSizeCaption * scale,
+        .controlHeight = 28.0F * scale,
+        .customPalette = filterChipPalette(m_config, cardOpacity, category == m_filterCategory),
+        .paddingV = 0.0F,
+        .paddingH = Style::spaceMd * scale,
+        .radius = 14.0F * scale,
+        .onClick = [this, category] { setFilterCategory(category); },
+    });
+  };
+
+  auto filterRow = ui::row(
+      {
+          .out = &m_filterRow,
+          .align = FlexAlign::Center,
+          .gap = Style::spaceXs * scale,
+      },
+      makeFilterPill(&m_filterAllButton, i18n::tr("control-center.notifications.filter.all"), FilterCategory::All),
+      makeFilterPill(&m_filterTextButton, i18n::tr("settings.widgets.types.text"), FilterCategory::Text),
+      makeFilterPill(&m_filterImageButton, i18n::tr("clipboard.entry.image"), FilterCategory::Image),
+      makeFilterPill(&m_filterPinnedButton, i18n::tr("launcher.browser.sections.pinned"), FilterCategory::Pinned)
+  );
+  rootLayout->addChild(std::move(filterRow));
+
+  rootLayout->addChild(
+      ui::box({
+          .out = &m_headerDivider,
+          .fill = hairlineColor(m_config),
+          .height = 1.0F,
+          .configure = [](Box& box) { box.setSkipGlass(true); },
+      })
+  );
 
   auto clearConfirmPanel = makeInlineConfirmPanel(&m_clearConfirmPanel, scale);
   clearConfirmPanel->addChild(
@@ -741,121 +1061,6 @@ void ClipboardPanel::create() {
   );
   rootLayout->addChild(std::move(clearConfirmPanel));
 
-  sidebar->addChild(
-      ui::input({
-          .out = &m_filterInput,
-          .placeholder = i18n::tr("clipboard.filter-placeholder"),
-          .fontSize = Style::fontSizeBody * scale,
-          .controlHeight = Style::controlHeight * scale,
-          .horizontalPadding = Style::spaceMd * scale,
-          .clearButtonEnabled = true,
-          .surfaceOpacity = panelCardOpacity(),
-          .onChange = [this](const std::string& text) { onFilterChanged(text); },
-          .onSubmit = [this](const std::string& /*text*/) { activateSelected(); },
-          .onKeyEvent = [this](std::uint32_t sym, std::uint32_t modifiers) { return handleKeyEvent(sym, modifiers); },
-      })
-  );
-
-  const bool listItemBackground = m_config != nullptr && m_config->config().shell.panel.listItemBackground;
-  m_listAdapter = std::make_unique<ClipboardListAdapter>(
-      scale, m_clipboard,
-      listItemBackground ? std::optional(shell::panel_surface::subtleItemFillColor(m_config, panelCardOpacity()))
-                         : std::nullopt
-  );
-  m_listAdapter->setFilteredIndices(&m_filteredIndices);
-  m_listAdapter->setOnActivate([this](std::size_t index) {
-    if (m_selectedIndex == index) {
-      activateSelected();
-      return;
-    }
-    selectIndex(index);
-  });
-
-  sidebar->addChild(
-      ui::virtualGridView({
-          .out = &m_listGrid,
-          .contentScale = scale,
-          .columns = 1,
-          .cellHeight = kRowHeightEstimate * scale,
-          .squareCells = false,
-          .columnGap = 0.0F,
-          .rowGap = Style::spaceXs * scale,
-          .overscanRows = kListOverscanRows,
-          .itemCursorShape = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER,
-          .scrollbarVisible = true,
-          .adapter = m_listAdapter.get(),
-          .flexGrow = 1.0F,
-      })
-  );
-
-  sidebar->addChild(
-      ui::label({
-          .out = &m_listEmptyLabel,
-          .fontSize = Style::fontSizeCaption * scale,
-          .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
-          .visible = false,
-          .participatesInLayout = false,
-      })
-  );
-
-  contentRow->addChild(std::move(sidebar));
-
-  auto preview = ui::column({
-      .out = &m_previewCard,
-      .align = FlexAlign::Stretch,
-      .gap = Style::spaceSm * scale,
-      .padding = Style::spaceSm * scale,
-      .flexGrow = 3.0F,
-  });
-
-  auto previewActions = ui::row(
-      {.align = FlexAlign::Center, .gap = Style::spaceSm * scale},
-      makeCompactIconButton(&m_copyButton, "copy", ButtonVariant::Default, scale, [this] { activateSelected(false); }),
-      makeCompactIconButton(
-          &m_imageActionButton, "photo-edit", ButtonVariant::Default, scale, [this] { runImageAction(); }, false, false
-      ),
-      makeCompactIconButton(&m_pinButton, "pin", ButtonVariant::Default, scale, [this] { togglePinSelected(); }),
-      makeCompactIconButton(&m_deleteEntryButton, "trash", ButtonVariant::Destructive, scale, [this] {
-        requestDeleteSelectedEntry();
-      })
-  );
-  if (Style::closeButtonsEnabled()) {
-    previewActions->addChild(makeCompactIconButton(&m_closeButton, "close", ButtonVariant::Default, scale, [] {
-      PanelManager::instance().close();
-    }));
-  }
-
-  auto previewHeader = ui::row(
-      {
-          .out = &m_previewHeaderRow,
-          .align = FlexAlign::Center,
-          .justify = FlexJustify::SpaceBetween,
-          .gap = Style::spaceSm * scale,
-      },
-      ui::label({
-          .out = &m_previewTitle,
-          .text = i18n::tr("clipboard.entry.title"),
-          .fontSize = Style::fontSizeTitle * scale,
-          .fontWeight = FontWeight::Bold,
-          .color = colorSpecFromRole(ColorRole::Primary),
-          .maxLines = 1,
-          .ellipsize = TextEllipsize::End,
-          .flexGrow = 1.0F,
-      }),
-      std::move(previewActions)
-  );
-  preview->addChild(std::move(previewHeader));
-
-  preview->addChild(
-      ui::label({
-          .out = &m_previewMeta,
-          .fontSize = Style::fontSizeCaption * scale,
-          .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
-          .maxLines = 1,
-          .ellipsize = TextEllipsize::End,
-      })
-  );
-
   auto deleteConfirmPanel = makeInlineConfirmPanel(&m_deleteConfirmPanel, scale);
   deleteConfirmPanel->addChild(
       ui::label({
@@ -891,14 +1096,127 @@ void ClipboardPanel::create() {
   );
   rootLayout->addChild(std::move(deleteConfirmPanel));
 
+  auto contentRow = ui::row({
+      .align = FlexAlign::Stretch,
+      .gap = Style::spaceMd * scale,
+      .flexGrow = 1.0F,
+  });
+
+  auto sidebar = ui::column({
+      .out = &m_sidebar,
+      .align = FlexAlign::Stretch,
+      .gap = Style::spaceXs * scale,
+      .flexGrow = 2.0F,
+  });
+
+  const bool listItemBackground = m_config != nullptr && m_config->config().shell.panel.listItemBackground;
+  m_listAdapter = std::make_unique<ClipboardListAdapter>(
+      scale, m_clipboard,
+      listItemBackground ? std::optional(shell::panel_surface::subtleItemFillColor(m_config, cardOpacity))
+                         : std::nullopt
+  );
+  m_listAdapter->setFilteredIndices(&m_filteredIndices);
+  m_listAdapter->setOnActivate([this](std::size_t index) {
+    if (m_selectedIndex == index) {
+      activateSelected();
+      return;
+    }
+    selectIndex(index);
+  });
+  m_listAdapter->setOnTogglePin([this](std::size_t index) {
+    if (m_clipboard == nullptr || index >= m_filteredIndices.size()) {
+      return;
+    }
+    const std::size_t historyIndex = m_filteredIndices[index];
+    const auto& history = m_clipboard->history();
+    if (historyIndex >= history.size()) {
+      return;
+    }
+    const std::string storageId = history[historyIndex].storageId;
+    if (!m_clipboard->setEntryPinned(historyIndex, !history[historyIndex].pinned)) {
+      return;
+    }
+    selectByStorageId(storageId);
+    m_pendingScrollToSelected = true;
+    PanelManager::instance().refresh();
+  });
+  m_listAdapter->setOnDeleteRow([this](std::size_t index) { requestDeleteEntryAt(index); });
+
+  sidebar->addChild(
+      ui::virtualGridView({
+          .out = &m_listGrid,
+          .contentScale = scale,
+          .columns = 1,
+          .cellHeight = kRowHeightEstimate * scale,
+          .squareCells = false,
+          .columnGap = 0.0F,
+          .rowGap = Style::spaceXs * scale,
+          .overscanRows = kListOverscanRows,
+          .itemCursorShape = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER,
+          .scrollbarVisible = true,
+          .adapter = m_listAdapter.get(),
+          .flexGrow = 1.0F,
+      })
+  );
+
+  sidebar->addChild(
+      ui::column(
+          {
+              .out = &m_listEmptyState,
+              .align = FlexAlign::Center,
+              .justify = FlexJustify::Center,
+              .gap = Style::spaceSm * scale,
+              .padding = Style::spaceLg * scale,
+              .flexGrow = 1.0F,
+              .visible = false,
+              .participatesInLayout = false,
+          },
+          ui::glyph({
+              .out = &m_listEmptyGlyph,
+              .glyph = "clipboard",
+              .glyphSize = 36.0F * scale,
+              .color = colorSpecFromRole(ColorRole::OnSurfaceVariant, 0.55F),
+          }),
+          ui::label({
+              .out = &m_listEmptyLabel,
+              .fontSize = Style::fontSizeBody * scale,
+              .fontWeight = FontWeight::Medium,
+              .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+              .textAlign = TextAlign::Center,
+          })
+      )
+  );
+
+  contentRow->addChild(std::move(sidebar));
+
+  contentRow->addChild(
+      ui::box({
+          .out = &m_verticalDivider,
+          .fill = hairlineColor(m_config),
+          .width = 1.0F,
+          .configure = [](Box& box) { box.setSkipGlass(true); },
+      })
+  );
+
+  auto preview = ui::column({
+      .out = &m_previewCard,
+      .align = FlexAlign::Stretch,
+      .gap = Style::spaceSm * scale,
+      .flexGrow = 3.0F,
+  });
+
   auto previewScroll = ui::scrollView({
       .out = &m_previewScrollView,
       .contentScale = scale,
       .scrollbarVisible = true,
       .flexGrow = 1.0F,
-      .configure = [this, scale, opacity = panelCardOpacity()](ScrollView& scrollView) {
-        scrollView.setCardStyle(scale, opacity);
-        shell::panel_surface::applyGlassCardChrome(scrollView, m_config, scale, opacity);
+      .configure = [scale](ScrollView& scrollView) {
+        scrollView.setSkipGlass(true);
+        scrollView.clearFill();
+        scrollView.clearBorder();
+        setSubtreeSkipGlass(scrollView);
+        scrollView.setViewportPaddingH(Style::spaceMd * scale);
+        scrollView.setViewportPaddingV(Style::spaceMd * scale);
       },
   });
   m_previewContent = previewScroll->content();
@@ -906,6 +1224,73 @@ void ClipboardPanel::create() {
   m_previewContent->setAlign(FlexAlign::Start);
   m_previewContent->setGap(Style::spaceSm * scale);
   preview->addChild(std::move(previewScroll));
+
+  auto previewFooter = ui::row(
+      {
+          .out = &m_previewFooter,
+          .align = FlexAlign::Center,
+          .justify = FlexJustify::SpaceBetween,
+          .gap = Style::spaceSm * scale,
+          .minHeight = Style::controlHeightSm * scale,
+      },
+      ui::label({
+          .out = &m_previewMeta,
+          .fontSize = Style::fontSizeCaption * scale,
+          .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+          .maxLines = 1,
+          .ellipsize = TextEllipsize::End,
+          .flexGrow = 1.0F,
+      }),
+      ui::row(
+          {.align = FlexAlign::Center, .gap = Style::spaceXs * scale},
+          makeCompactIconButton(
+              &m_imageActionButton, "photo-edit", ButtonVariant::Default, scale, [this] { runImageAction(); }, false,
+              false
+          ),
+          ui::button({
+              .out = &m_pinButton,
+              .text = i18n::tr("tray.menu.pin"),
+              .glyph = "pin",
+              .fontSize = Style::fontSizeCaption * scale,
+              .glyphSize = Style::fontSizeCaption * scale,
+              .controlHeight = Style::controlHeightSm * scale,
+              .customPalette = glassPillPalette(m_config, scale, cardOpacity, false),
+              .paddingV = 0.0F,
+              .paddingH = Style::spaceMd * scale,
+              .radius = glassSettings().glassModeActive ? Style::controlHeightSm * 0.5F * scale
+                                                        : Style::scaledRadiusMd(scale),
+              .onClick = [this] { togglePinSelected(); },
+          }),
+          ui::button({
+              .out = &m_deleteEntryButton,
+              .glyph = "trash",
+              .glyphSize = Style::fontSizeBody * scale,
+              .customPalette = glassDestructiveActionPalette(m_config, scale, cardOpacity, false),
+              .tooltip = i18n::tr("clipboard.actions.delete-item"),
+              .minWidth = Style::controlHeightSm * scale,
+              .minHeight = Style::controlHeightSm * scale,
+              .padding = Style::spaceXs * scale,
+              .radius = glassSettings().glassModeActive ? Style::controlHeightSm * 0.5F * scale
+                                                        : Style::scaledRadiusMd(scale),
+              .onClick = [this] { requestDeleteSelectedEntry(); },
+          }),
+          ui::button({
+              .out = &m_copyButton,
+              .text = i18n::tr("settings.schema.keybinds.copy.label"),
+              .glyph = "copy",
+              .fontSize = Style::fontSizeCaption * scale,
+              .glyphSize = Style::fontSizeCaption * scale,
+              .controlHeight = Style::controlHeightSm * scale,
+              .customPalette = glassPillPalette(m_config, scale, cardOpacity, true),
+              .paddingV = 0.0F,
+              .paddingH = Style::spaceMd * scale,
+              .radius = glassSettings().glassModeActive ? Style::controlHeightSm * 0.5F * scale
+                                                        : Style::scaledRadiusMd(scale),
+              .onClick = [this] { activateSelected(false); },
+          })
+      )
+  );
+  preview->addChild(std::move(previewFooter));
 
   contentRow->addChild(std::move(preview));
   rootLayout->addChild(std::move(contentRow));
@@ -943,43 +1328,27 @@ void ClipboardPanel::doLayout(Renderer& renderer, float width, float height) {
     m_listGrid->setCellHeight(rowHeight);
   }
 
-  // Flex layout handles all sizing: sidebar title is measured automatically,
-  // listGrid fills remaining sidebar height (flexGrow), preview fills
-  // remaining root width (flexGrow), previewScroll fills remaining preview
-  // height (flexGrow). Stretch alignment propagates cross-axis sizes.
+  // Flex layout handles all sizing: listGrid fills remaining sidebar height
+  // (flexGrow), preview fills remaining root width (flexGrow), previewScroll
+  // fills remaining preview height (flexGrow). Stretch alignment propagates
+  // cross-axis sizes.
   m_rootLayout->setSize(width, height);
   m_rootLayout->layout(renderer);
 
   bool relayoutNeeded = false;
-  const float scale = contentScale();
-  if (m_sidebarTitle != nullptr && m_sidebarHeaderRow != nullptr) {
-    const float clearBtnW =
-        m_clearHistoryButton != nullptr && m_clearHistoryButton->visible()
-            ? m_clearHistoryButton->width() + Style::spaceSm * scale
-            : 0.0F;
-    const float sidebarTitleMaxW = std::max(1.0F, m_sidebarHeaderRow->width() - clearBtnW);
-    if (std::abs(m_sidebarTitle->maxWidth() - sidebarTitleMaxW) >= 0.5F) {
-      m_sidebarTitle->setMaxWidth(sidebarTitleMaxW);
-      relayoutNeeded = true;
-    }
-  }
-  if (m_previewTitle != nullptr && m_previewHeaderRow != nullptr) {
-    float actionsW = 0.0F;
-    for (Button* btn : {m_copyButton, m_imageActionButton, m_pinButton, m_deleteEntryButton, m_closeButton}) {
-      if (btn != nullptr && btn->visible()) {
-        actionsW += btn->width() + Style::spaceSm * scale;
-      }
-    }
-    const float previewTitleMaxW = std::max(1.0F, m_previewHeaderRow->width() - actionsW);
-    if (std::abs(m_previewTitle->maxWidth() - previewTitleMaxW) >= 0.5F) {
-      m_previewTitle->setMaxWidth(previewTitleMaxW);
-      relayoutNeeded = true;
-    }
-  }
   const float previewScrollH = m_previewScrollView->height();
   if (m_lastPreviewWidth != m_previewScrollView->contentViewportWidth() || m_lastPreviewHeight != previewScrollH) {
     rebuildPreview(renderer, m_previewScrollView->contentViewportWidth(), previewScrollH);
     relayoutNeeded = true;
+  }
+
+  if (m_previewFooter != nullptr && m_previewMeta != nullptr && m_previewFooter->children().size() >= 2) {
+    const float buttonsW = m_previewFooter->children()[1]->width();
+    const float metaMaxW = std::max(1.0F, m_previewFooter->width() - buttonsW - Style::spaceSm * contentScale());
+    if (std::abs(m_previewMeta->maxWidth() - metaMaxW) >= 0.5F) {
+      m_previewMeta->setMaxWidth(metaMaxW);
+      relayoutNeeded = true;
+    }
   }
 
   if (relayoutNeeded) {
@@ -1036,6 +1405,7 @@ void ClipboardPanel::onOpen(std::string_view /*context*/) {
   m_lastPreviewWidth = -1.0F;
   m_lastPreviewHeight = -1.0F;
   m_pendingScrollToSelected = false;
+  m_filterCategory = FilterCategory::All;
   m_filterQuery.clear();
   m_pendingFilterQuery.clear();
   m_filterDebounceTimer.stop();
@@ -1044,6 +1414,7 @@ void ClipboardPanel::onOpen(std::string_view /*context*/) {
   }
   applyFilter();
   updateListState();
+  applyGlassChrome(panelCardOpacity());
   if (m_listGrid != nullptr) {
     m_listGrid->notifyDataChanged();
     m_listGrid->setSelectedIndex(
@@ -1065,9 +1436,15 @@ void ClipboardPanel::onClose() {
   m_listAdapter.reset();
   m_rootLayout = nullptr;
   m_focusArea = nullptr;
+  m_searchBar = nullptr;
+  m_searchGlyph = nullptr;
+  m_filterRow = nullptr;
+  m_filterAllButton = nullptr;
+  m_filterTextButton = nullptr;
+  m_filterImageButton = nullptr;
+  m_filterPinnedButton = nullptr;
+  m_headerDivider = nullptr;
   m_sidebar = nullptr;
-  m_sidebarHeaderRow = nullptr;
-  m_sidebarTitle = nullptr;
   m_clearHistoryButton = nullptr;
   m_clearKeepPinnedButton = nullptr;
   m_clearConfirmPanel = nullptr;
@@ -1075,11 +1452,13 @@ void ClipboardPanel::onClose() {
   m_closeButton = nullptr;
   m_filterInput = nullptr;
   m_listGrid = nullptr;
+  m_listEmptyState = nullptr;
+  m_listEmptyGlyph = nullptr;
   m_listEmptyLabel = nullptr;
+  m_verticalDivider = nullptr;
   m_filteredIndices.clear();
   m_previewCard = nullptr;
-  m_previewHeaderRow = nullptr;
-  m_previewTitle = nullptr;
+  m_previewFooter = nullptr;
   m_previewMeta = nullptr;
   m_imageActionButton = nullptr;
   m_pinButton = nullptr;
@@ -1127,11 +1506,40 @@ bool ClipboardPanel::handleGlobalKey(
   return handleKeyEvent(sym, modifiers);
 }
 
-void ClipboardPanel::onPanelCardOpacityChanged(float opacity) {
-  if (m_previewScrollView != nullptr) {
-    m_previewScrollView->setCardStyle(contentScale(), opacity);
-    shell::panel_surface::applyGlassCardChrome(*m_previewScrollView, m_config, contentScale(), opacity);
+void ClipboardPanel::applyGlassChrome(float opacity) {
+  const float scale = contentScale();
+  if (m_searchBar != nullptr) {
+    m_searchBar->setSkipGlass(true);
+    m_searchBar->clearFill();
+    m_searchBar->clearBorder();
   }
+  const ColorSpec dividerColor = hairlineColor(m_config);
+  if (m_headerDivider != nullptr) {
+    m_headerDivider->setFill(dividerColor);
+  }
+  if (m_verticalDivider != nullptr) {
+    m_verticalDivider->setFill(dividerColor);
+  }
+  if (m_clearHistoryButton != nullptr) {
+    m_clearHistoryButton->setCustomPalette(ghostIconPalette(m_config, opacity, true, m_clearConfirm));
+  }
+  if (m_closeButton != nullptr) {
+    m_closeButton->setCustomPalette(ghostIconPalette(m_config, opacity, false, false));
+  }
+  if (m_copyButton != nullptr) {
+    m_copyButton->setCustomPalette(glassPillPalette(m_config, scale, opacity, true));
+  }
+  if (m_previewScrollView != nullptr) {
+    m_previewScrollView->setSkipGlass(true);
+    m_previewScrollView->clearFill();
+    m_previewScrollView->clearBorder();
+    setSubtreeSkipGlass(*m_previewScrollView);
+  }
+  updateFilterPills();
+}
+
+void ClipboardPanel::onPanelCardOpacityChanged(float opacity) {
+  applyGlassChrome(opacity);
   if (m_filterInput != nullptr) {
     m_filterInput->setSurfaceOpacity(opacity);
   }
@@ -1181,6 +1589,82 @@ void ClipboardPanel::schedulePreviewPayloadRefresh(bool debounced) {
   });
 }
 
+void ClipboardPanel::updateFilterPills() {
+  static const std::deque<ClipboardEntry> kNoHistory;
+  const auto& history = m_clipboard != nullptr ? m_clipboard->history() : kNoHistory;
+  std::size_t textCount = 0;
+  std::size_t imageCount = 0;
+  std::size_t pinnedCount = 0;
+  for (const auto& entry : history) {
+    if (entry.isImage()) {
+      ++imageCount;
+    } else {
+      ++textCount;
+    }
+    if (entry.pinned) {
+      ++pinnedCount;
+    }
+  }
+
+  const float scale = contentScale();
+  const float opacity = panelCardOpacity();
+  const auto updatePill = [this, scale, opacity](
+                              Button* btn, FilterCategory cat, std::string label, std::size_t count
+                          ) {
+    if (btn == nullptr) {
+      return;
+    }
+    if (count > 0) {
+      label += "  " + std::to_string(count);
+    }
+    btn->setText(label);
+    btn->setCustomPalette(filterChipPalette(m_config, opacity, m_filterCategory == cat));
+  };
+  updatePill(m_filterAllButton, FilterCategory::All, i18n::tr("control-center.notifications.filter.all"), history.size());
+  updatePill(m_filterTextButton, FilterCategory::Text, i18n::tr("settings.widgets.types.text"), textCount);
+  updatePill(m_filterImageButton, FilterCategory::Image, i18n::tr("clipboard.entry.image"), imageCount);
+  updatePill(m_filterPinnedButton, FilterCategory::Pinned, i18n::tr("launcher.browser.sections.pinned"), pinnedCount);
+}
+
+void ClipboardPanel::setFilterCategory(FilterCategory category) {
+  if (m_filterCategory == category) {
+    return;
+  }
+  m_filterCategory = category;
+  resetDeleteConfirmation();
+  applyFilter();
+  m_selectedIndex = 0;
+  updateListState();
+  if (m_listGrid != nullptr) {
+    m_listGrid->notifyDataChanged();
+    m_listGrid->setSelectedIndex(
+        m_filteredIndices.empty() ? std::nullopt : std::optional<std::size_t>(m_selectedIndex)
+    );
+  }
+  schedulePreviewPayloadRefresh(true);
+  m_pendingScrollToSelected = true;
+  PanelManager::instance().refresh();
+}
+
+void ClipboardPanel::cycleFilterCategory(bool backwards) {
+  constexpr FilterCategory kOrder[] = {
+      FilterCategory::All,
+      FilterCategory::Text,
+      FilterCategory::Image,
+      FilterCategory::Pinned,
+  };
+  const int count = static_cast<int>(std::size(kOrder));
+  int idx = 0;
+  for (int i = 0; i < count; ++i) {
+    if (kOrder[i] == m_filterCategory) {
+      idx = i;
+      break;
+    }
+  }
+  const int next = (idx + (backwards ? count - 1 : 1)) % count;
+  setFilterCategory(kOrder[next]);
+}
+
 void ClipboardPanel::updateListState() {
   static const std::deque<ClipboardEntry> kNoHistory;
   const auto& history = m_clipboard != nullptr ? m_clipboard->history() : kNoHistory;
@@ -1193,10 +1677,15 @@ void ClipboardPanel::updateListState() {
     resetClearConfirmation();
   }
 
+  updateFilterPills();
+
   if (m_clearHistoryButton != nullptr) {
     m_clearHistoryButton->setVisible(hasHistory);
     m_clearHistoryButton->setParticipatesInLayout(hasHistory);
     m_clearHistoryButton->setGlyph(m_clearConfirm ? "warning" : "trash");
+    m_clearHistoryButton->setCustomPalette(
+        glassDestructiveActionPalette(m_config, contentScale(), panelCardOpacity(), m_clearConfirm)
+    );
   }
   if (m_clearConfirmPanel != nullptr) {
     m_clearConfirmPanel->setVisible(hasHistory && m_clearConfirm);
@@ -1218,18 +1707,30 @@ void ClipboardPanel::updateListState() {
     }
   }
 
+  const bool noMatches = !history.empty() && (!m_filterQuery.empty() || m_filterCategory != FilterCategory::All);
+  if (m_listEmptyGlyph != nullptr) {
+    m_listEmptyGlyph->setGlyph(noMatches ? "search" : "clipboard");
+  }
   if (m_listEmptyLabel != nullptr) {
     m_listEmptyLabel->setText(
-        history.empty()             ? i18n::tr("clipboard.empty.history-title")
-            : m_filterQuery.empty() ? i18n::tr("clipboard.empty.history-title")
-                                    : i18n::tr("clipboard.empty.no-matches-title")
+        noMatches ? i18n::tr("clipboard.empty.no-matches-title") : i18n::tr("clipboard.empty.history-title")
     );
-    m_listEmptyLabel->setVisible(empty);
-    m_listEmptyLabel->setParticipatesInLayout(empty);
+  }
+  if (m_listEmptyState != nullptr) {
+    m_listEmptyState->setVisible(empty);
+    m_listEmptyState->setParticipatesInLayout(empty);
   }
   if (m_listGrid != nullptr) {
     m_listGrid->setVisible(!empty);
     m_listGrid->setParticipatesInLayout(!empty);
+  }
+  if (m_verticalDivider != nullptr) {
+    m_verticalDivider->setVisible(hasHistory);
+    m_verticalDivider->setParticipatesInLayout(hasHistory);
+  }
+  if (m_previewCard != nullptr) {
+    m_previewCard->setVisible(hasHistory);
+    m_previewCard->setParticipatesInLayout(hasHistory);
   }
 }
 
@@ -1253,6 +1754,14 @@ void ClipboardPanel::updatePreviewActions() {
     }
   }
 
+  const float scale = contentScale();
+  const float opacity = panelCardOpacity();
+
+  if (m_previewFooter != nullptr) {
+    m_previewFooter->setVisible(hasSelection);
+    m_previewFooter->setParticipatesInLayout(hasSelection);
+  }
+
   if (m_copyButton != nullptr) {
     m_copyButton->setVisible(hasSelection);
     m_copyButton->setParticipatesInLayout(hasSelection);
@@ -1262,6 +1771,9 @@ void ClipboardPanel::updatePreviewActions() {
     m_deleteEntryButton->setVisible(hasSelection);
     m_deleteEntryButton->setParticipatesInLayout(hasSelection);
     m_deleteEntryButton->setGlyph(deleteConfirmActive ? "warning" : "trash");
+    m_deleteEntryButton->setCustomPalette(
+        glassDestructiveActionPalette(m_config, scale, opacity, deleteConfirmActive)
+    );
   }
   if (m_deleteConfirmPanel != nullptr) {
     m_deleteConfirmPanel->setVisible(hasSelection && deleteConfirmActive);
@@ -1276,14 +1788,15 @@ void ClipboardPanel::updatePreviewActions() {
   if (m_pinButton != nullptr) {
     m_pinButton->setVisible(hasSelection);
     m_pinButton->setParticipatesInLayout(hasSelection);
-    m_pinButton->setGlyph(pinned ? "unpin" : "pin");
-    m_pinButton->setVariant(pinned ? ButtonVariant::Primary : ButtonVariant::Default);
+    m_pinButton->setGlyph(pinned ? "pinned" : "pin");
+    m_pinButton->setText(pinned ? i18n::tr("tray.menu.unpin") : i18n::tr("tray.menu.pin"));
+    m_pinButton->setCustomPalette(glassPillPalette(m_config, scale, opacity, pinned));
   }
 }
 
 void ClipboardPanel::rebuildPreview(Renderer& renderer, float width, float height) {
   uiAssertNotRendering("ClipboardPanel::rebuildPreview");
-  if (m_previewContent == nullptr || m_previewTitle == nullptr || m_previewMeta == nullptr) {
+  if (m_previewContent == nullptr || m_previewMeta == nullptr) {
     return;
   }
 
@@ -1299,27 +1812,14 @@ void ClipboardPanel::rebuildPreview(Renderer& renderer, float width, float heigh
   const auto& history = m_clipboard != nullptr ? m_clipboard->history() : std::deque<ClipboardEntry>{};
   const std::size_t historyIndex = selectedHistoryIndex();
   if (history.empty() || historyIndex == static_cast<std::size_t>(-1)) {
-    m_previewTitle->setText(i18n::tr("clipboard.entry.title"));
     m_previewMeta->setText("");
-
-    m_previewContent->addChild(
-        ui::label({
-            .text = history.empty() ? i18n::tr("clipboard.empty.history-message")
-                                    : i18n::tr("clipboard.empty.no-matches-message"),
-            .fontSize = Style::fontSizeBody * scale,
-            .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
-            .maxWidth = width,
-        })
-    );
     m_lastPreviewWidth = width;
     m_lastPreviewHeight = height;
     return;
   }
 
   const auto& entry = history[historyIndex];
-  m_previewTitle->setText(previewTitle(entry));
   m_previewMeta->setText(formatPreviewMeta(entry));
-  m_previewMeta->setMaxWidth(width);
 
   if (m_previewPayloadIndex != historyIndex) {
     m_previewContent->addChild(
@@ -1349,6 +1849,8 @@ void ClipboardPanel::rebuildPreview(Renderer& renderer, float width, float heigh
     // the entry is still listed and pasteable.
     auto image = ui::image({
         .fit = ImageFit::Contain,
+        .styleRadius = Style::radiusMd,
+        .styleRadiusScale = scale,
         .width = width,
         .height = imageHeight,
         .visible = false,
@@ -1414,6 +1916,7 @@ void ClipboardPanel::rebuildPreview(Renderer& renderer, float width, float heigh
               .styleRadiusScale = scale,
               .width = width,
               .height = swatchH,
+              .configure = [](Box& box) { box.setSkipGlass(true); },
           })
       );
     }
@@ -1496,13 +1999,6 @@ void ClipboardPanel::applyFilter() {
   }
   const auto& history = m_clipboard->history();
 
-  if (m_filterQuery.empty()) {
-    m_filteredIndices.resize(history.size());
-    std::iota(m_filteredIndices.begin(), m_filteredIndices.end(), std::size_t{0});
-    return;
-  }
-
-  // Case-insensitive substring match on the entry title.
   std::string needle;
   needle.reserve(m_filterQuery.size());
   for (char ch : m_filterQuery) {
@@ -1511,11 +2007,32 @@ void ClipboardPanel::applyFilter() {
 
   m_filteredIndices.reserve(history.size());
   for (std::size_t i = 0; i < history.size(); ++i) {
+    const auto& entry = history[i];
+    switch (m_filterCategory) {
+    case FilterCategory::All:
+      break;
+    case FilterCategory::Text:
+      if (entry.isImage()) {
+        continue;
+      }
+      break;
+    case FilterCategory::Image:
+      if (!entry.isImage()) {
+        continue;
+      }
+      break;
+    case FilterCategory::Pinned:
+      if (!entry.pinned) {
+        continue;
+      }
+      break;
+    }
+
     if (needle.empty()) {
       m_filteredIndices.push_back(i);
       continue;
     }
-    std::string haystack = entryTitle(history[i]);
+    std::string haystack = entryTitle(entry);
     for (char& ch : haystack) {
       ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
     }
@@ -1568,6 +2085,14 @@ void ClipboardPanel::selectIndex(std::size_t index) {
   schedulePreviewPayloadRefresh(true);
   m_pendingScrollToSelected = true;
   PanelManager::instance().refresh();
+}
+
+void ClipboardPanel::requestDeleteEntryAt(std::size_t filterIndex) {
+  if (m_clipboard == nullptr || filterIndex >= m_filteredIndices.size()) {
+    return;
+  }
+  selectIndex(filterIndex);
+  requestDeleteSelectedEntry();
 }
 
 void ClipboardPanel::requestDeleteSelectedEntry() {
@@ -1879,7 +2404,22 @@ void ClipboardPanel::activateSelected(bool paste) {
 }
 
 bool ClipboardPanel::handleKeyEvent(std::uint32_t sym, std::uint32_t modifiers) {
-  if (m_clipboard == nullptr || m_filteredIndices.empty()) {
+  if (m_clipboard == nullptr) {
+    return false;
+  }
+
+  if (KeySymbol::isTab(sym)) {
+    const bool backwards = sym == XKB_KEY_ISO_Left_Tab || (modifiers & KeyMod::Shift) != 0;
+    cycleFilterCategory(backwards);
+    return true;
+  }
+
+  if ((modifiers & KeyMod::Ctrl) != 0 && (sym == XKB_KEY_p || sym == XKB_KEY_P)) {
+    togglePinSelected();
+    return true;
+  }
+
+  if (m_filteredIndices.empty()) {
     return false;
   }
 

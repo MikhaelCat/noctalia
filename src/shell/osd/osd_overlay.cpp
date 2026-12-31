@@ -12,6 +12,8 @@
 #include "render/core/renderer.h"
 #include "render/render_context.h"
 #include "render/scene/node.h"
+#include "render/scene/rect_node.h"
+#include "shell/bar/bar_reserved_zone.h"
 #include "shell/panel/panel_surface_style.h"
 #include "shell/surface/edge_inset.h"
 #include "ui/builders.h"
@@ -111,7 +113,9 @@ namespace {
 
   ColorSpec osdBorderColor(const ConfigService* config) {
     if (isOsdGlass(config)) {
-      return shell::panel_surface::specularRimColor(glassSettings().panelBorderOpacity);
+      return shell::panel_surface::borderColor(
+          config, shell::panel_surface::glassOuterOpacity(glassSettings().tint)
+      );
     }
     if (config == nullptr) {
       return colorSpecFromRole(ColorRole::OutlineVariant);
@@ -121,8 +125,7 @@ namespace {
 
   float osdBorderWidth(const ConfigService* config, float scale) {
     if (isOsdGlass(config)) {
-      const auto& gs = glassSettings();
-      return gs.panelBorderOpacity > 0.0F ? std::clamp(gs.panelBorderWidth, 0.0F, 4.0F) * scale : 0.0F;
+      return glassSettings().panelBorderOpacity > 0.0F ? shell::panel_surface::borderWidth(config) * scale : 0.0F;
     }
     if (config == nullptr) {
       return Style::borderWidth * scale;
@@ -145,9 +148,45 @@ namespace {
       const std::string& verticalPosition
   ) {
     if (isVerticalOrientation(effectiveOrientation)) {
-      return verticalPosition.empty() ? "top_center" : verticalPosition;
+      return verticalPosition.empty() ? "top_right" : verticalPosition;
     }
-    return horizontalPosition.empty() ? "top_center" : horizontalPosition;
+    return horizontalPosition.empty() ? "top_right" : horizontalPosition;
+  }
+
+  void setSubtreeSkipGlass(Node& root) {
+    if (auto* rect = dynamic_cast<RectNode*>(&root)) {
+      auto style = rect->style();
+      if (!style.skipGlass) {
+        style.skipGlass = true;
+        rect->setStyle(style);
+      }
+    }
+    for (const auto& child : root.children()) {
+      if (child != nullptr) {
+        setSubtreeSkipGlass(*child);
+      }
+    }
+  }
+
+  std::int32_t extraTopBarClearance(const ConfigService* config, const WaylandOutput& output) {
+    if (config == nullptr) {
+      return 0;
+    }
+    std::int32_t maxExtra = 0;
+    for (const auto& bar : config->config().bars) {
+      const BarConfig resolved = ConfigService::resolveForOutput(bar, output);
+      if (!resolved.enabled || resolved.position != "top") {
+        continue;
+      }
+      if (resolved.isAutoHideEnabled() && !resolved.autoHideReserveSpace) {
+        continue;
+      }
+      const auto& shadow = config->config().shell.shadow;
+      const std::int32_t extra =
+          resolved.reserveSpace ? barEdgeLayerMargin(resolved, shadow) : reservedBarEdgeDistance(resolved, shadow);
+      maxExtra = std::max(maxExtra, extra);
+    }
+    return maxExtra;
   }
 
   // Base units at ui_scale=1; passive overlay (no hit targets), between bar and old OSD size.
@@ -414,8 +453,9 @@ OsdOverlay::SurfaceMargins OsdOverlay::surfaceMarginsForPosition(
   const float layoutScale = osdUiScale(m_config);
   const std::int32_t sideMargin = shell::surface_edge_inset::resolve(marginH, Style::spaceMd * layoutScale).layerMargin;
 
+  const std::int32_t topBarClearance = extraTopBarClearance(m_config, output);
   SurfaceMargins margins{
-      .top = marginV,
+      .top = marginV + topBarClearance,
       .right = sideMargin,
       .bottom = 0,
       .left = 0,
@@ -518,10 +558,10 @@ void OsdOverlay::ensureSurfaces() {
       : "horizontal";
   const std::string horizontalPosition = (m_config != nullptr && !m_config->config().osd.position.empty())
       ? m_config->config().osd.position
-      : "top_center";
+      : "top_right";
   const std::string verticalPosition = (m_config != nullptr && !m_config->config().osd.positionVertical.empty())
       ? m_config->config().osd.positionVertical
-      : "top_center";
+      : "top_right";
   const bool showProgress = m_content.showProgress;
   const std::string orientation = effectiveOsdOrientation(m_content, configOrientation);
   const std::string position = effectiveOsdPosition(orientation, horizontalPosition, verticalPosition);
@@ -726,7 +766,7 @@ void OsdOverlay::prepareFrame(Instance& inst, bool needsUpdate, bool needsLayout
       const float s = inst.uiLayoutScale;
       const float cw = cardWidth(s, m_lastOrientation);
       const float ch = cardHeight(s, m_lastOrientation, m_lastShowProgress);
-      inst.background->setRadius(osdCardRadius(cw, ch, s));
+      inst.background->setRadius(osdCardRadius(cw, ch, s, m_config));
       if (inst.progress != nullptr) {
         inst.progress->setRadius(osdProgressRadius(s));
       }
@@ -796,6 +836,7 @@ void OsdOverlay::buildScene(Instance& inst, std::uint32_t width, std::uint32_t h
       .width = cw,
       .height = ch,
       .configure = [cardX, cardY](Box& box) {
+        box.setSkipGlass(true);
         box.setPosition(cardX, cardY);
         box.setZIndex(1);
       },
@@ -837,10 +878,12 @@ void OsdOverlay::buildScene(Instance& inst, std::uint32_t width, std::uint32_t h
   value->setMinWidth(vertical ? 0.0F : inst.progressValueMinWidth);
 
   const float ph = progressHeight(s);
+  const ColorSpec trackFill = isOsdGlass(m_config) ? shell::panel_surface::specularRimColor(0.14F)
+                                                   : colorSpecFromRole(ColorRole::SurfaceContainer);
   auto progress = ui::progressBar({
       .out = &inst.progress,
       .fill = colorSpecFromRole(ColorRole::Primary),
-      .track = colorSpecFromRole(ColorRole::SurfaceContainer),
+      .track = trackFill,
       .radius = osdProgressRadius(s),
       .orientation = vertical ? ProgressBarOrientation::Vertical : ProgressBarOrientation::Horizontal,
       .width = vertical ? verticalProgressWidth(s) : 0.0F,
@@ -848,6 +891,7 @@ void OsdOverlay::buildScene(Instance& inst, std::uint32_t width, std::uint32_t h
       .flexGrow = 1.0F,
       .configure = [](ProgressBar& progressBar) { progressBar.setZIndex(1); },
   });
+  setSubtreeSkipGlass(*progress);
 
   std::unique_ptr<Flex> row;
   if (vertical) {
@@ -894,6 +938,10 @@ void OsdOverlay::updateInstanceContent(Instance& inst) {
   inst.glyph->setColor(colorSpecFromRole(accentRole));
   inst.progress->setVisible(m_content.showProgress);
   inst.progress->setFill(colorSpecFromRole(accentRole));
+  inst.progress->setTrack(
+      isOsdGlass(m_config) ? shell::panel_surface::specularRimColor(0.14F)
+                           : colorSpecFromRole(ColorRole::SurfaceContainer)
+  );
   inst.progress->setOrientation(vertical ? ProgressBarOrientation::Vertical : ProgressBarOrientation::Horizontal);
   inst.row->setJustify((vertical || !m_content.showProgress) ? FlexJustify::Center : FlexJustify::Start);
   inst.value->setFontSize(valueFontSize(s));

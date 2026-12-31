@@ -447,6 +447,7 @@ void TrayWidget::rebuild(Renderer& renderer) {
         .configure = [](Box& box) {
           box.setZIndex(-1);
           box.setHitTestVisible(false);
+          box.setSkipGlass(true);
         },
     });
 

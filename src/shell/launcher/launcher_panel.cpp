@@ -49,8 +49,12 @@ namespace {
   constexpr std::size_t kRowOverscan = 3;
   // Minimum trimmed query length before prefixed opt-in providers join the global search.
   constexpr std::size_t kGlobalOptInMinChars = 2;
-  constexpr float kIconSizeDefault = 40.0F;
+  constexpr float kIconSizeDefault = 36.0F;
   constexpr float kIconSizeCompact = 28.0F;
+  constexpr float kAppRowMinHeight = 52.0F;
+  constexpr float kAppTitleFontSize = 13.5F;
+  constexpr float kSearchHeaderHeight = 48.0F;
+  constexpr float kSearchGlyphSize = 20.0F;
   constexpr std::size_t kAppGridColumns = 5;
   constexpr float kLauncherHeight = 620.0F;
   constexpr std::int32_t kCompactNavigationWidth = 680;
@@ -71,6 +75,99 @@ namespace {
     toolbar.setCardStyle(scale, opacity);
     shell::panel_surface::applyGlassCardChrome(toolbar, config, scale, opacity);
     toolbar.setPadding(std::round((launcherDarkGlass() ? Style::cardPadding + 2.0F : Style::cardPadding) * scale));
+  }
+
+  void applySegmentedGlassStyle(
+      Segmented& segmented, const ConfigService* config, float scale, float opacity, bool insetPadding = false
+  ) {
+    segmented.setSurfaceOpacity(opacity);
+    segmented.setSkipGlass(true);
+    segmented.setFill(clearColorSpec());
+    segmented.clearBorder();
+    segmented.setGap(4.0F * scale);
+    if (insetPadding) {
+      segmented.setPadding(4.0F * scale, 12.0F * scale);
+    } else {
+      segmented.setPadding(0.0F);
+    }
+
+    const bool glassMode = shell::panel_surface::isGlassMode(config);
+    const bool darkGlass = launcherDarkGlass();
+    const float chipRadius =
+        glassMode ? shell::panel_surface::itemCornerRadius(config, scale) : Style::scaledRadiusMd(scale);
+
+    const ColorSpec activeBg = darkGlass
+        ? shell::panel_surface::specularRimColor(0.11F)
+        : colorSpecFromRole(ColorRole::Primary, glassMode ? 0.16F : 0.14F);
+    const ColorSpec activeHoverBg = darkGlass
+        ? shell::panel_surface::specularRimColor(0.16F)
+        : colorSpecFromRole(ColorRole::Primary, glassMode ? 0.22F : 0.20F);
+    const ColorSpec activePressedBg = darkGlass
+        ? shell::panel_surface::specularRimColor(0.20F)
+        : colorSpecFromRole(ColorRole::Primary, glassMode ? 0.26F : 0.24F);
+    const ColorSpec activeLabel =
+        darkGlass ? launcherWhite(0.96F) : colorSpecFromRole(ColorRole::Primary);
+
+    const ColorSpec inactiveHoverBg = darkGlass
+        ? shell::panel_surface::specularRimColor(0.06F)
+        : (glassMode ? shell::panel_surface::glassHoverFill(opacity) : colorSpecFromRole(ColorRole::Hover, 0.55F));
+    const ColorSpec inactivePressedBg = darkGlass
+        ? shell::panel_surface::specularRimColor(0.10F)
+        : colorSpecFromRole(ColorRole::Hover, 0.75F);
+    const ColorSpec inactiveLabel =
+        darkGlass ? launcherWhite(0.68F) : colorSpecFromRole(ColorRole::OnSurfaceVariant);
+
+    for (const auto& child : segmented.children()) {
+      if (auto* sep = dynamic_cast<Separator*>(child.get())) {
+        sep->setVisible(false);
+        sep->setParticipatesInLayout(false);
+        continue;
+      }
+      if (auto* btn = dynamic_cast<Button*>(child.get())) {
+        const bool active = btn->variant() == ButtonVariant::TabActive;
+        btn->setSkipGlass(true);
+        btn->setRadius(chipRadius);
+        btn->clearBorder();
+        btn->setCustomPalette(Button::ButtonPalette{
+            .borderWidth = 0.0F,
+            .normal =
+                {
+                    .bg = active ? activeBg : clearColorSpec(),
+                    .border = clearColorSpec(),
+                    .label = active ? activeLabel : inactiveLabel,
+                },
+            .hover =
+                {
+                    .bg = active ? activeHoverBg : inactiveHoverBg,
+                    .border = clearColorSpec(),
+                    .label = active ? activeLabel : colorSpecFromRole(ColorRole::OnSurface),
+                },
+            .pressed =
+                {
+                    .bg = active ? activePressedBg : inactivePressedBg,
+                    .border = clearColorSpec(),
+                    .label = active ? activeLabel : colorSpecFromRole(ColorRole::OnSurface),
+                },
+            .disabled =
+                {
+                    .bg = clearColorSpec(),
+                    .border = clearColorSpec(),
+                    .label = inactiveLabel,
+                },
+            .selected = std::nullopt,
+        });
+      }
+    }
+  }
+
+  ColorSpec launcherHairlineColor(const ConfigService* config) {
+    if (launcherDarkGlass()) {
+      return launcherWhite(0.10F);
+    }
+    if (shell::panel_surface::isGlassMode(config)) {
+      return shell::panel_surface::specularRimColor(0.10F);
+    }
+    return colorSpecFromRole(ColorRole::OutlineVariant, 0.35F);
   }
 
   double usageBoostForScore(double score, int usageCount, bool typedQuery) {
@@ -150,33 +247,34 @@ namespace {
   float stableLabelHeight(const TextMetrics& metrics) { return std::round(metrics.bottom - metrics.top); }
 
   float launcherTextStackHeight(Renderer& renderer, const LauncherListStyle& style) {
-    const float bodySize = Style::fontSizeBody * style.scale;
-    float textHeight = stableLabelHeight(renderer.measureFont(bodySize, {FontWeight::SemiBold}));
+    const float bodySize = (style.compact ? Style::fontSizeBody : kAppTitleFontSize) * style.scale;
+    float textHeight = stableLabelHeight(renderer.measureFont(bodySize, {FontWeight::Bold}));
     if (!style.compact) {
-      const float captionSize = Style::fontSizeCaption * style.scale;
+      const float captionSize = Style::fontSizeMini * style.scale;
+      textHeight += 2.0F * style.scale;
       textHeight += stableLabelHeight(renderer.measureFont(captionSize, {FontWeight::Normal}));
     }
     return textHeight;
   }
 
   float launcherRowHeight(Renderer& renderer, const LauncherListStyle& style) {
-    const float paddingY = (style.compact ? Style::spaceXs * 0.5F : Style::spaceXs) * style.scale;
+    const float paddingY = (style.compact ? Style::spaceXs * 0.75F : Style::spaceSm) * style.scale;
     const float textHeight = launcherTextStackHeight(renderer, style);
-    if (!style.showIcons) {
-      return std::ceil(textHeight + paddingY * 2.0F);
-    }
-    return std::ceil(std::max(launcherIconSize(style), textHeight) + paddingY * 2.0F);
+    const float computed = !style.showIcons
+        ? std::ceil(textHeight + paddingY * 2.0F)
+        : std::ceil(std::max(launcherIconSize(style), textHeight) + paddingY * 2.0F);
+    return style.compact ? computed : std::max(computed, std::ceil(kAppRowMinHeight * style.scale));
   }
 
   float launcherRowHeightEstimate(const LauncherListStyle& style) {
-    const float paddingY = (style.compact ? Style::spaceXs * 0.5F : Style::spaceXs) * style.scale;
-    const float bodySize = Style::fontSizeBody * style.scale;
-    const float captionSize = Style::fontSizeCaption * style.scale;
-    const float textHeight = bodySize + (style.compact ? 0.0F : captionSize);
-    if (!style.showIcons) {
-      return std::ceil(textHeight + paddingY * 2.0F);
-    }
-    return std::ceil(std::max(launcherIconSize(style), textHeight) + paddingY * 2.0F);
+    const float paddingY = (style.compact ? Style::spaceXs * 0.75F : Style::spaceSm) * style.scale;
+    const float bodySize = (style.compact ? Style::fontSizeBody : kAppTitleFontSize) * style.scale;
+    const float captionSize = Style::fontSizeMini * style.scale;
+    const float textHeight = bodySize + (style.compact ? 0.0F : captionSize + 2.0F * style.scale);
+    const float computed = !style.showIcons
+        ? std::ceil(textHeight + paddingY * 2.0F)
+        : std::ceil(std::max(launcherIconSize(style), textHeight) + paddingY * 2.0F);
+    return style.compact ? computed : std::max(computed, std::ceil(kAppRowMinHeight * style.scale));
   }
 
   float launcherAppGridLabelHeight(Renderer& renderer, const LauncherListStyle& style, float wrapWidth) {
@@ -225,16 +323,17 @@ namespace {
     explicit LauncherResultRow(LauncherListStyle style) : m_style(style) {
       const float iconSize = launcherIconSize(m_style);
       const float gap = (m_style.compact ? Style::spaceSm : Style::spaceMd) * m_style.scale;
-      const float paddingV = (m_style.compact ? Style::spaceXs * 0.5F : Style::spaceXs) * m_style.scale;
+      const float paddingV = (m_style.compact ? Style::spaceXs * 0.75F : Style::spaceSm) * m_style.scale;
       auto row = ui::row(
           {.out = &m_row,
            .align = FlexAlign::Center,
            .gap = gap,
            .paddingV = paddingV,
-           .paddingH = Style::spaceSm * m_style.scale,
-           .styleRadius = Style::radiusMd,
+           .paddingH = Style::spaceMd * m_style.scale,
+           .styleRadius = Style::radiusLg,
            .styleRadiusScale = m_style.scale}
       );
+      row->setSkipGlass(true);
       addChild(std::move(row));
 
       m_row->addChild(
@@ -243,6 +342,7 @@ namespace {
               .fill = clearColorSpec(),
               .visible = false,
               .participatesInLayout = false,
+              .configure = [](Box& box) { box.setSkipGlass(true); },
           })
       );
       m_badgeHost->addChild(
@@ -290,13 +390,13 @@ namespace {
               {
                   .out = &m_textCol,
                   .align = FlexAlign::Start,
-                  .gap = 0.0F,
+                  .gap = 2.0F * m_style.scale,
                   .flexGrow = 1.0F,
               },
               ui::label({
                   .out = &m_title,
-                  .fontSize = Style::fontSizeBody * m_style.scale,
-                  .fontWeight = FontWeight::SemiBold,
+                  .fontSize = (m_style.compact ? Style::fontSizeBody : kAppTitleFontSize) * m_style.scale,
+                  .fontWeight = FontWeight::Bold,
                   .color = colorSpecFromRole(ColorRole::OnSurface),
                   .maxLines = 1,
                   .ellipsize = TextEllipsize::End,
@@ -304,7 +404,7 @@ namespace {
               }),
               ui::label({
                   .out = &m_subtitle,
-                  .fontSize = Style::fontSizeCaption * m_style.scale,
+                  .fontSize = Style::fontSizeMini * m_style.scale,
                   .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
                   .maxLines = 1,
                   .ellipsize = TextEllipsize::End,
@@ -392,7 +492,7 @@ namespace {
       }
 
       const float gap = (m_style.compact ? Style::spaceSm : Style::spaceMd) * m_style.scale;
-      const float horizontalPad = Style::spaceSm * m_style.scale * 2.0F;
+      const float horizontalPad = Style::spaceMd * m_style.scale * 2.0F;
       const float leadingWidth = showLeadingVisual ? iconSize + gap : 0.0F;
       const float pinnedWidth = result.pinned ? Style::fontSizeBody * m_style.scale + gap : 0.0F;
       m_pinnedGlyph->setGlyphSize(Style::fontSizeBody * m_style.scale);
@@ -452,53 +552,39 @@ namespace {
   private:
     void applyVisualState() {
       const auto& gs = glassSettings();
-      const bool glassHover = gs.glassModeActive && m_hovered && !m_selected;
-      if (gs.glassModeActive) {
-        m_row->setRadius(launcherDarkGlass() ? 14.0F * m_style.scale : shell::panel_surface::itemCornerRadius(nullptr, m_style.scale));
-        const float rimWidth = shell::panel_surface::cardBorderWidth(nullptr, m_style.scale);
-        const bool showRim = rimWidth > 0.0F && gs.panelBorderOpacity > 0.0F;
-        if (m_selected) {
-          m_row->setFill(launcherDarkGlass() ? launcherWhite(0.13F) : colorSpecFromRole(ColorRole::Primary, 0.86F));
-        } else if (m_hovered) {
-          m_row->setFill(launcherDarkGlass() ? launcherWhite(0.07F) : shell::panel_surface::glassHoverFill(gs.panelCardOpacity));
+      m_row->setSkipGlass(true);
+      m_row->setRadius(
+          gs.glassModeActive ? shell::panel_surface::itemCornerRadius(nullptr, m_style.scale)
+                             : Style::scaledRadiusLg(m_style.scale)
+      );
+
+      if (m_selected) {
+        if (gs.glassModeActive) {
+          m_row->setFill(clearColorSpec());
         } else {
-          m_row->setFill(m_style.listItemBackground.value_or(clearColorSpec()));
+          m_row->setFill(colorSpecFromRole(ColorRole::Primary, 0.14F));
         }
-        if (m_reorderTarget) {
-          m_row->setBorder(colorSpecFromRole(ColorRole::Primary), Style::focusRingWidth);
-        } else if (m_selected && showRim) {
-          m_row->setBorder(shell::panel_surface::selectedBorderColor(), rimWidth);
-        } else if (m_hovered && showRim) {
-          m_row->setBorder(shell::panel_surface::hoverBorderColor(), rimWidth);
-        } else if (m_style.listItemBackground.has_value() && showRim) {
-          m_row->setBorder(shell::panel_surface::cardBorderColor(), rimWidth);
+      } else if (m_hovered) {
+        if (gs.glassModeActive) {
+          m_row->setFill(
+              launcherDarkGlass() ? shell::panel_surface::specularRimColor(0.06F)
+                                  : shell::panel_surface::glassHoverFill(gs.panelCardOpacity)
+          );
         } else {
-          m_row->clearBorder();
+          m_row->setFill(colorSpecFromRole(ColorRole::Hover, 0.55F));
         }
       } else {
-        m_row->setStyleRadius(Style::radiusMd, m_style.scale);
-        if (m_selected) {
-          m_row->setFill(colorSpecFromRole(ColorRole::Primary));
-        } else if (m_hovered) {
-          m_row->setFill(colorSpecFromRole(ColorRole::Hover));
-        } else {
-          m_row->setFill(m_style.listItemBackground.value_or(clearColorSpec()));
-        }
-        if (m_reorderTarget) {
-          m_row->setBorder(colorSpecFromRole(ColorRole::Primary), Style::focusRingWidth);
-        } else {
-          m_row->clearBorder();
-        }
+        m_row->setFill(m_style.listItemBackground.value_or(clearColorSpec()));
       }
 
-      const auto activeRole = m_selected ? ColorRole::OnPrimary : ColorRole::OnHover;
-      const bool active = m_selected || (m_hovered && !glassHover);
-      const bool darkGlass = launcherDarkGlass();
-      const ColorSpec foreground = darkGlass ? fixedColorSpec(Color{0.957F, 0.965F, 0.980F, 1.0F})
-                                             : colorSpecFromRole(active ? activeRole : ColorRole::OnSurface);
-      const ColorSpec mutedForeground =
-          darkGlass ? fixedColorSpec(Color{0.957F, 0.965F, 0.980F, 0.72F})
-                    : (active ? colorSpecFromRole(activeRole, 0.7F) : colorSpecFromRole(ColorRole::OnSurfaceVariant));
+      if (m_reorderTarget) {
+        m_row->setBorder(colorSpecFromRole(ColorRole::Primary), Style::focusRingWidth);
+      } else {
+        m_row->clearBorder();
+      }
+
+      const ColorSpec foreground = colorSpecFromRole(ColorRole::OnSurface);
+      const ColorSpec mutedForeground = colorSpecFromRole(ColorRole::OnSurfaceVariant);
       m_badgeLabel->setColor(foreground);
       m_glyph->setColor(foreground);
       m_title->setColor(foreground);
@@ -545,6 +631,7 @@ namespace {
           .fillWidth = true,
           .fillHeight = true,
       });
+      col->setSkipGlass(true);
       addChild(std::move(col));
 
       addChild(
@@ -577,6 +664,7 @@ namespace {
               .height = launcherIconSize(m_style),
               .visible = false,
               .participatesInLayout = false,
+              .configure = [](Box& box) { box.setSkipGlass(true); },
           })
       );
       m_badgeHost->addChild(
@@ -737,24 +825,23 @@ namespace {
     void applyVisualState() {
       const auto& gs = glassSettings();
       const bool glassHover = gs.glassModeActive && m_hovered && !m_selected;
+      m_col->setSkipGlass(true);
       if (gs.glassModeActive) {
-        m_col->setRadius(launcherDarkGlass() ? 14.0F * m_style.scale : shell::panel_surface::itemCornerRadius(nullptr, m_style.scale));
+        m_col->setRadius(shell::panel_surface::itemCornerRadius(nullptr, m_style.scale));
         const float rimWidth = shell::panel_surface::cardBorderWidth(nullptr, m_style.scale);
         const bool showRim = rimWidth > 0.0F && gs.panelBorderOpacity > 0.0F;
         if (m_selected) {
-          m_col->setFill(launcherDarkGlass() ? launcherWhite(0.13F) : colorSpecFromRole(ColorRole::Primary, 0.86F));
+          m_col->setFill(clearColorSpec());
         } else if (m_hovered) {
-          m_col->setFill(launcherDarkGlass() ? launcherWhite(0.07F) : shell::panel_surface::glassHoverFill(gs.panelCardOpacity));
+          m_col->setFill(
+              launcherDarkGlass() ? launcherWhite(0.08F) : shell::panel_surface::glassHoverFill(gs.panelCardOpacity)
+          );
         } else {
           m_col->setFill(m_style.listItemBackground.value_or(clearColorSpec()));
         }
         if (m_reorderTarget) {
           m_col->setBorder(colorSpecFromRole(ColorRole::Primary), Style::focusRingWidth);
-        } else if (m_selected && showRim) {
-          m_col->setBorder(shell::panel_surface::selectedBorderColor(), rimWidth);
-        } else if (m_hovered && showRim) {
-          m_col->setBorder(shell::panel_surface::hoverBorderColor(), rimWidth);
-        } else if (m_style.listItemBackground.has_value() && showRim) {
+        } else if ((m_hovered || m_style.listItemBackground.has_value()) && showRim) {
           m_col->setBorder(shell::panel_surface::cardBorderColor(), rimWidth);
         } else {
           m_col->clearBorder();
@@ -775,20 +862,19 @@ namespace {
         }
       }
 
-      const auto activeRole = m_selected ? ColorRole::OnPrimary : ColorRole::OnHover;
-      const bool active = m_selected || (m_hovered && !glassHover);
+      const auto activeRole = (m_selected && !gs.glassModeActive) ? ColorRole::OnPrimary : ColorRole::OnHover;
+      const bool active = (m_selected && !gs.glassModeActive) || (m_hovered && !glassHover);
       const bool darkGlass = launcherDarkGlass();
-      const ColorSpec foreground = darkGlass ? fixedColorSpec(Color{0.957F, 0.965F, 0.980F, 1.0F})
+      const ColorSpec foreground = darkGlass ? fixedColorSpec(Color{0.96F, 0.97F, 0.98F, 1.0F})
                                              : colorSpecFromRole(active ? activeRole : ColorRole::OnSurface);
-      const ColorSpec mutedGlyph =
-          darkGlass ? fixedColorSpec(Color{0.957F, 0.965F, 0.980F, 0.72F})
-                    : (active ? colorSpecFromRole(activeRole, 0.7F) : colorSpecFromRole(ColorRole::OnSurfaceVariant));
+      const ColorSpec mutedGlyph = darkGlass
+          ? fixedColorSpec(Color{0.96F, 0.97F, 0.98F, m_selected ? 0.78F : 0.65F})
+          : (active ? colorSpecFromRole(activeRole, 0.78F) : colorSpecFromRole(ColorRole::OnSurfaceVariant));
       m_badgeLabel->setColor(foreground);
       m_glyph->setColor(foreground);
       m_title->setColor(foreground);
       m_pinnedGlyph->setColor(mutedGlyph);
-      m_originGlyph->setColor(mutedGlyph
-      );
+      m_originGlyph->setColor(mutedGlyph);
     }
 
     LauncherListStyle m_style{};
@@ -1537,6 +1623,10 @@ PanelPlacement LauncherPanel::panelPlacement() const noexcept {
   return m_config != nullptr ? m_config->config().shell.panel.launcherPlacement : PanelPlacement::Floating;
 }
 
+std::string LauncherPanel::panelScreenPosition() const {
+  return m_config != nullptr ? m_config->config().shell.panel.launcherPosition : "top_center";
+}
+
 void LauncherPanel::applyProviderConfig(LauncherProvider& provider) const {
   std::string triggerWord = std::string(provider.defaultPrefix());
   std::string prefix = "/";
@@ -1615,12 +1705,14 @@ void LauncherPanel::create() {
   m_browserMode = usesBrowserLayout();
   const float scale = contentScale();
 
+  const float searchFontSize = Style::fontSizeTitle * scale;
+  const float searchControlHeight = (kSearchHeaderHeight - Style::spaceSm) * scale;
   auto input = ui::input({
       .out = &m_input,
       .placeholder = m_scopedPlaceholder.empty() ? i18n::tr("launcher.search-placeholder") : m_scopedPlaceholder,
-      .fontSize = Style::fontSizeBody * scale,
-      .controlHeight = Style::controlHeight * scale,
-      .horizontalPadding = Style::spaceMd * scale,
+      .fontSize = searchFontSize,
+      .controlHeight = searchControlHeight,
+      .horizontalPadding = 0.0F,
       .clearButtonEnabled = true,
       .surfaceOpacity = panelCardOpacity(),
       .onChange =
@@ -1641,9 +1733,44 @@ void LauncherPanel::create() {
       .onSubmit = [this](const std::string& /*text*/) { activateSelected(); },
       .onKeyEvent = [this](std::uint32_t sym, std::uint32_t modifiers) { return handleKeyEvent(sym, modifiers); },
   });
-  if (m_input != nullptr && m_input->inputArea() != nullptr) {
-    m_input->inputArea()->setTabFocusKey("launcher.search");
+  if (m_input != nullptr) {
+    m_input->setFrameVisible(false);
+    m_input->setOnFocusGain([this] {
+      m_inputFocused = true;
+      applySearchContainerStyle();
+      PanelManager::instance().requestRedraw();
+    });
+    m_input->setOnFocusLoss([this] {
+      m_inputFocused = false;
+      applySearchContainerStyle();
+      PanelManager::instance().requestRedraw();
+    });
+    if (m_input->inputArea() != nullptr) {
+      m_input->inputArea()->setTabFocusKey("launcher.search");
+    }
   }
+
+  auto searchContainer = ui::row({
+      .out = &m_searchContainer,
+      .align = FlexAlign::Center,
+      .gap = Style::spaceMd * scale,
+      .paddingV = Style::spaceXs * scale,
+      .paddingH = Style::spaceLg * scale,
+      .fillWidth = true,
+      .height = kSearchHeaderHeight * scale,
+  });
+  searchContainer->setSkipGlass(true);
+  searchContainer->addChild(
+      ui::glyph({
+          .out = &m_searchGlyph,
+          .glyph = "search",
+          .glyphSize = kSearchGlyphSize * scale,
+          .color = launcherDarkGlass() ? launcherWhite(0.68F) : colorSpecFromRole(ColorRole::OnSurfaceVariant),
+      })
+  );
+  input->setFlexGrow(1.0F);
+  searchContainer->addChild(std::move(input));
+  applySearchContainerStyle();
 
   auto categoryFilter = ui::segmented({
       .out = &m_categoryFilter,
@@ -1653,7 +1780,10 @@ void LauncherPanel::create() {
       .equalSegmentWidths = true,
       .visible = false,
       .participatesInLayout = false,
-      .configure = [](Segmented& segmented) { segmented.setAlign(FlexAlign::Center); },
+      .configure = [this, scale](Segmented& segmented) {
+        segmented.setAlign(FlexAlign::Center);
+        applySegmentedGlassStyle(segmented, m_config, scale, panelCardOpacity(), !m_browserMode);
+      },
   });
 
   auto body = ui::column({
@@ -1680,6 +1810,10 @@ void LauncherPanel::create() {
             .compact = true,
             .surfaceOpacity = panelCardOpacity(),
             .equalSegmentWidths = false,
+            .configure = [this, scale](Segmented& segmented) {
+              segmented.setPadding(3.0F * scale);
+              applySegmentedGlassStyle(segmented, m_config, scale, panelCardOpacity());
+            },
         })
     );
     const bool glassMode = shell::panel_surface::isGlassMode(m_config);
@@ -1778,6 +1912,7 @@ void LauncherPanel::create() {
       .fillWidth = true,
       .flexGrow = 1.0F,
   });
+  resultsViewport->setClipChildren(true);
 
   const LauncherListStyle initialStyle = launcherListStyleFrom(m_config, scale, panelCardOpacity());
   m_listAdapter = std::make_unique<LauncherResultAdapter>(initialStyle);
@@ -1810,6 +1945,22 @@ void LauncherPanel::create() {
   });
 
   resultsViewport->addChild(
+      ui::box({
+          .out = &m_selectionLens,
+          .fill = clearColorSpec(),
+          .visible = false,
+          .participatesInLayout = false,
+          .configure =
+              [](Box& box) {
+                box.setZIndex(0);
+                box.setHitTestVisible(false);
+                box.setSkipGlass(false);
+              },
+      })
+  );
+  styleSelectionLens();
+
+  resultsViewport->addChild(
       ui::virtualListView({
           .out = &m_launcherSections,
           .contentScale = scale,
@@ -1819,9 +1970,13 @@ void LauncherPanel::create() {
           .flexGrow = 1.0F,
           .visible = false,
           .participatesInLayout = false,
-          .configure = [](VirtualListView& list) {
+          .configure = [scale](VirtualListView& list) {
+            list.setZIndex(1);
             list.setFillWidth(true);
             list.scrollView().setReserveScrollbarGutter(true);
+            if (auto* content = list.scrollView().content()) {
+              content->setPadding(0.0F, 0.0F, 8.0F * scale, 0.0F);
+            }
           },
       })
   );
@@ -1842,9 +1997,16 @@ void LauncherPanel::create() {
               [this](std::optional<std::size_t> idx) {
                 if (idx.has_value() && *idx < m_results.size()) {
                   m_selectedIndex = *idx;
+                  animateSelectionLensTo(*idx);
                 }
               },
-          .configure = [](VirtualGridView& grid) { grid.setFillWidth(true); },
+          .configure = [scale](VirtualGridView& grid) {
+            grid.setZIndex(1);
+            grid.setFillWidth(true);
+            if (auto* content = grid.scrollView().content()) {
+              content->setPadding(0.0F, 0.0F, 8.0F * scale, 0.0F);
+            }
+          },
       })
   );
 
@@ -1903,14 +2065,15 @@ void LauncherPanel::create() {
   body->addChild(std::move(resultsViewport));
 
   if (m_browserMode) {
+    // PanelManager already applies Style::panelPadding around m_container.
     auto container = ui::column({
         .out = &m_container,
         .align = FlexAlign::Stretch,
         .gap = Style::spaceSm * scale,
-        .padding = Style::spaceSm * scale,
         .fillWidth = true,
         .fillHeight = true,
     });
+    searchContainer->setPadding(Style::spaceXs * scale, Style::spaceSm * scale);
 
     auto toolbar = ui::row({
         .out = &m_launcherToolbar,
@@ -1970,8 +2133,8 @@ void LauncherPanel::create() {
         })
     );
     toolbar->addChild(std::move(profile));
-    input->setFlexGrow(1.0F);
-    toolbar->addChild(std::move(input));
+    searchContainer->setFlexGrow(1.0F);
+    toolbar->addChild(std::move(searchContainer));
     const bool showSessionButton = m_config == nullptr || m_config->config().shell.launcher.showSessionButton;
     const bool searchOnTop = m_config != nullptr
         && m_config->config().shell.launcher.searchPosition == ShellConfig::LauncherSearchPosition::Top;
@@ -2014,10 +2177,28 @@ void LauncherPanel::create() {
     auto container = ui::column({
         .out = &m_container,
         .align = FlexAlign::Stretch,
-        .gap = Style::spaceSm * scale,
+        .gap = 0.0F,
+        .fillWidth = true,
+        .fillHeight = true,
     });
-    container->addChild(std::move(input));
+    container->addChild(std::move(searchContainer));
+    container->addChild(
+        ui::row(
+            {
+                .paddingH = Style::spaceLg * scale,
+                .fillWidth = true,
+            },
+            ui::box({
+                .out = &m_searchDivider,
+                .fill = launcherHairlineColor(m_config),
+                .height = 1.0F,
+                .flexGrow = 1.0F,
+                .configure = [](Box& box) { box.setSkipGlass(true); },
+            })
+        )
+    );
     container->addChild(std::move(categoryFilter));
+    body->setPadding(Style::spaceXs * scale, 0.0F, 0.0F, 0.0F);
     container->addChild(std::move(body));
     setRoot(std::move(container));
   }
@@ -2075,6 +2256,191 @@ void LauncherPanel::queueResultsTransition(ResultsTransition transition) {
     return;
   }
   m_pendingResultsTransition = transition;
+}
+
+void LauncherPanel::styleSelectionLens() {
+  if (m_selectionLens == nullptr) {
+    return;
+  }
+  if (!shell::panel_surface::isGlassMode(m_config)) {
+    m_selectionLens->setVisible(false);
+    return;
+  }
+  m_selectionLens->setSkipGlass(false);
+  m_selectionLens->setRadius(shell::panel_surface::itemCornerRadius(m_config, contentScale()));
+  const float fillAlpha = shell::panel_surface::isLightGlassTheme() ? 0.26F : 0.09F;
+  m_selectionLens->setFill(fixedColorSpec(Color{1.0F, 1.0F, 1.0F, fillAlpha}));
+  m_selectionLens->setBorder(shell::panel_surface::specularRimColor(0.24F), 1.0F);
+}
+
+std::optional<LayoutRect> LauncherPanel::selectionLensTargetRect() const {
+  if (m_selectionLens == nullptr
+      || m_resultsViewport == nullptr
+      || m_grid == nullptr
+      || !m_grid->visible()
+      || m_results.empty()
+      || shouldUseDetailPresentation()
+      || m_selectedIndex >= m_results.size()
+      || !shell::panel_surface::isGlassMode(m_config)) {
+    return std::nullopt;
+  }
+  const std::optional<LayoutRect> sceneRect = m_grid->itemRect(m_selectedIndex);
+  if (!sceneRect.has_value()) {
+    return std::nullopt;
+  }
+  float localX = 0.0F;
+  float localY = 0.0F;
+  if (!Node::mapFromScene(m_resultsViewport, sceneRect->x, sceneRect->y, localX, localY)) {
+    return std::nullopt;
+  }
+  return LayoutRect{localX, localY, sceneRect->width, sceneRect->height};
+}
+
+void LauncherPanel::applySelectionLensRect(float x, float y, float width, float height) {
+  if (m_selectionLens == nullptr) {
+    return;
+  }
+  m_selectionLens->setPosition(x, y);
+  m_selectionLens->setFrameSize(std::max(0.0F, width), std::max(0.0F, height));
+}
+
+void LauncherPanel::resetSelectionLens() {
+  if (m_selectionLens != nullptr) {
+    if (AnimationManager* animations = m_selectionLens->animationManager()) {
+      animations->cancelForOwner(m_selectionLens);
+    }
+    m_selectionLens->setVisible(false);
+  }
+  m_lensHasPosition = false;
+  m_lensAnimActive = false;
+  m_lensAnimProgress = 1.0F;
+  m_lensSelectedIndex.reset();
+  m_lensLastScrollOffset = 0.0F;
+}
+
+void LauncherPanel::animateSelectionLensTo(std::size_t index) {
+  if (m_selectionLens == nullptr
+      || !shell::panel_surface::isGlassMode(m_config)
+      || m_results.empty()
+      || index >= m_results.size()
+      || m_grid == nullptr
+      || !m_grid->visible()) {
+    resetSelectionLens();
+    return;
+  }
+  if (m_lensSelectedIndex == index) {
+    return;
+  }
+  m_lensSelectedIndex = index;
+
+  const std::optional<LayoutRect> target = selectionLensTargetRect();
+  if (!m_lensHasPosition) {
+    if (target.has_value()) {
+      m_lensTargetX = target->x;
+      m_lensTargetY = target->y;
+      m_lensTargetW = target->width;
+      m_lensTargetH = target->height;
+      m_lensLastScrollOffset = m_grid->scrollView().scrollOffset();
+      applySelectionLensRect(m_lensTargetX, m_lensTargetY, m_lensTargetW, m_lensTargetH);
+      styleSelectionLens();
+      m_selectionLens->setVisible(true);
+      m_lensHasPosition = true;
+    }
+    return;
+  }
+
+  m_lensStartX = m_selectionLens->x();
+  m_lensStartY = m_selectionLens->y();
+  m_lensStartW = m_selectionLens->width();
+  m_lensStartH = m_selectionLens->height();
+  if (target.has_value()) {
+    m_lensTargetX = target->x;
+    m_lensTargetY = target->y;
+    m_lensTargetW = target->width;
+    m_lensTargetH = target->height;
+    m_lensLastScrollOffset = m_grid->scrollView().scrollOffset();
+  }
+
+  AnimationManager* animations = m_selectionLens->animationManager();
+  if (animations == nullptr) {
+    m_lensAnimActive = false;
+    m_lensAnimProgress = 1.0F;
+    if (target.has_value()) {
+      applySelectionLensRect(m_lensTargetX, m_lensTargetY, m_lensTargetW, m_lensTargetH);
+      m_selectionLens->setVisible(true);
+    }
+    return;
+  }
+
+  animations->cancelForOwner(m_selectionLens);
+  m_lensAnimActive = true;
+  m_lensAnimProgress = 0.0F;
+  m_selectionLens->setVisible(true);
+  styleSelectionLens();
+
+  constexpr float kLensGlideDurationMs = 165.0F;
+  animations->animate(
+      0.0F, 1.0F, kLensGlideDurationMs, Easing::EaseOutCubic,
+      [this](float progress) {
+        m_lensAnimProgress = progress;
+        const float x = m_lensStartX + (m_lensTargetX - m_lensStartX) * progress;
+        const float y = m_lensStartY + (m_lensTargetY - m_lensStartY) * progress;
+        const float w = m_lensStartW + (m_lensTargetW - m_lensStartW) * progress;
+        const float h = m_lensStartH + (m_lensTargetH - m_lensStartH) * progress;
+        applySelectionLensRect(x, y, w, h);
+      },
+      [this] {
+        m_lensAnimActive = false;
+        m_lensAnimProgress = 1.0F;
+        if (selectionLensTargetRect().has_value()) {
+          applySelectionLensRect(m_lensTargetX, m_lensTargetY, m_lensTargetW, m_lensTargetH);
+        }
+      },
+      m_selectionLens
+  );
+}
+
+void LauncherPanel::syncSelectionLens() {
+  if (m_selectionLens == nullptr) {
+    return;
+  }
+  styleSelectionLens();
+  const std::optional<LayoutRect> target = selectionLensTargetRect();
+  if (!target.has_value()) {
+    if (m_results.empty() || m_grid == nullptr || !m_grid->visible() || !shell::panel_surface::isGlassMode(m_config)) {
+      resetSelectionLens();
+    } else {
+      m_selectionLens->setVisible(false);
+    }
+    return;
+  }
+
+  m_lensLastScrollOffset = m_grid->scrollView().scrollOffset();
+  m_lensTargetX = target->x;
+  m_lensTargetY = target->y;
+  m_lensTargetW = target->width;
+  m_lensTargetH = target->height;
+  m_selectionLens->setVisible(true);
+
+  if (!m_lensHasPosition) {
+    m_lensHasPosition = true;
+    m_lensSelectedIndex = m_selectedIndex;
+    applySelectionLensRect(m_lensTargetX, m_lensTargetY, m_lensTargetW, m_lensTargetH);
+    return;
+  }
+
+  if (m_lensAnimActive) {
+    const float p = m_lensAnimProgress;
+    applySelectionLensRect(
+        m_lensStartX + (m_lensTargetX - m_lensStartX) * p,
+        m_lensStartY + (m_lensTargetY - m_lensStartY) * p,
+        m_lensStartW + (m_lensTargetW - m_lensStartW) * p,
+        m_lensStartH + (m_lensTargetH - m_lensStartH) * p
+    );
+    return;
+  }
+
+  applySelectionLensRect(m_lensTargetX, m_lensTargetY, m_lensTargetW, m_lensTargetH);
 }
 
 void LauncherPanel::animateResultsTransition() {
@@ -2263,15 +2629,39 @@ void LauncherPanel::updateLauncherGridMetrics(Renderer& renderer) {
   }
 }
 
+void LauncherPanel::applySearchContainerStyle() {
+  if (m_searchContainer == nullptr) {
+    return;
+  }
+  const bool darkGlass = launcherDarkGlass();
+
+  m_searchContainer->setSkipGlass(true);
+  m_searchContainer->setFill(clearColorSpec());
+  m_searchContainer->clearBorder();
+  m_searchContainer->setRadius(0.0F);
+  if (m_searchGlyph != nullptr) {
+    m_searchGlyph->setColor(
+        darkGlass ? launcherWhite(m_inputFocused ? 0.92F : 0.62F)
+                  : colorSpecFromRole(m_inputFocused ? ColorRole::Primary : ColorRole::OnSurfaceVariant)
+    );
+  }
+
+  const ColorSpec hairline = launcherHairlineColor(m_config);
+  if (m_searchDivider != nullptr) {
+    m_searchDivider->setFill(hairline);
+  }
+}
+
 void LauncherPanel::onPanelCardOpacityChanged(float opacity) {
   if (m_input != nullptr) {
     m_input->setSurfaceOpacity(opacity);
   }
+  applySearchContainerStyle();
   if (m_categoryFilter != nullptr) {
-    m_categoryFilter->setSurfaceOpacity(opacity);
+    applySegmentedGlassStyle(*m_categoryFilter, m_config, contentScale(), opacity, !m_browserMode);
   }
   if (m_launcherNavigation != nullptr) {
-    m_launcherNavigation->setSurfaceOpacity(opacity);
+    applySegmentedGlassStyle(*m_launcherNavigation, m_config, contentScale(), opacity);
   }
   if (m_launcherToolbar != nullptr) {
     applyLauncherToolbarStyle(*m_launcherToolbar, contentScale(), opacity, m_config);
@@ -2293,6 +2683,7 @@ void LauncherPanel::onPanelCardOpacityChanged(float opacity) {
     m_detailScroll->setCardStyle(contentScale(), opacity);
     shell::panel_surface::applyGlassCardChrome(*m_detailScroll, m_config, contentScale(), opacity);
   }
+  styleSelectionLens();
 }
 
 void LauncherPanel::doLayout(Renderer& renderer, float width, float height) {
@@ -2333,11 +2724,18 @@ void LauncherPanel::doLayout(Renderer& renderer, float width, float height) {
   if (needsRelayout) {
     m_container->layout(renderer);
   }
+  syncSelectionLens();
 }
 
 void LauncherPanel::doUpdate(Renderer& renderer) {
   if (m_browserMode) {
     syncLauncherAvatar(renderer);
+  }
+  if (m_selectionLens != nullptr && m_grid != nullptr && m_grid->visible() && !m_results.empty()) {
+    const float scrollOffset = m_grid->scrollView().scrollOffset();
+    if (std::abs(scrollOffset - m_lensLastScrollOffset) >= 0.1F) {
+      syncSelectionLens();
+    }
   }
 }
 
@@ -2524,6 +2922,7 @@ void LauncherPanel::onClose() {
   m_usingAppGrid = false;
   m_launcherRowHeight = 0.0F;
 
+  resetSelectionLens();
   if (m_grid != nullptr) {
     m_grid->setAdapter(nullptr);
   }
@@ -2536,10 +2935,15 @@ void LauncherPanel::onClose() {
 
   // The scene tree (and all nodes) is destroyed by PanelManager after onClose().
   m_container = nullptr;
+  m_searchContainer = nullptr;
+  m_searchGlyph = nullptr;
+  m_inputFocused = false;
   m_input = nullptr;
+  m_searchDivider = nullptr;
   m_categoryFilter = nullptr;
   m_body = nullptr;
   m_resultsViewport = nullptr;
+  m_selectionLens = nullptr;
   m_launcherToolbar = nullptr;
   m_launcherNavigation = nullptr;
   m_launcherAvatar = nullptr;
@@ -3281,6 +3685,12 @@ void LauncherPanel::updateCategorySelectionChrome() {
     m_launcherPowerButton->setSelected(m_launcherProviderViewId == kSessionProviderId);
   }
   setCategoryFilterVisible(true);
+  if (m_categoryFilter != nullptr) {
+    applySegmentedGlassStyle(*m_categoryFilter, m_config, contentScale(), panelCardOpacity(), !m_browserMode);
+  }
+  if (m_launcherNavigation != nullptr) {
+    applySegmentedGlassStyle(*m_launcherNavigation, m_config, contentScale(), panelCardOpacity());
+  }
 }
 
 void LauncherPanel::setActiveProviderCategory(std::size_t index) {
@@ -3462,6 +3872,7 @@ void LauncherPanel::refreshResults() {
     if (m_launcherSections != nullptr) {
       m_launcherSections->scrollView().setScrollOffset(0.0F);
     }
+    resetSelectionLens();
   } else {
     selectResult(std::min(m_selectedIndex, m_results.size() - 1), false);
   }
@@ -3510,7 +3921,13 @@ void LauncherPanel::applyEmptyState() {
   }
   m_emptyLabel->setVisible(empty);
   m_emptyLabel->setParticipatesInLayout(empty);
+  if (empty || detail || sections) {
+    resetSelectionLens();
+  }
   if (empty) {
+    m_emptyLabel->setColor(
+        launcherDarkGlass() ? launcherWhite(0.68F) : colorSpecFromRole(ColorRole::OnSurfaceVariant)
+    );
     if (m_anyProviderLoading && !m_query.empty()) {
       m_emptyLabel->setText(i18n::tr("launcher.empty.loading"));
     } else {

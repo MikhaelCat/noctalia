@@ -179,6 +179,12 @@ vec4 apply_liquid_glass(vec3 rgb_pm, float out_alpha, float fill_alpha, float ou
     if (u_glass.x > 0.001 && u_outer_shadow == 0 && u_invert_fill == 0 && fill_alpha > 0.015 && min_dim >= 6.0) {
         // 1. Analytical SDF Meniscus Normal & Convex Lens Profile
         float bevel = clamp(min_dim * 0.30 * max(u_glass_optics.x, 0.25), 3.0, 26.0 * max(u_glass_optics.x, 0.25));
+        if (outer_distance < -max(bevel * 1.12, 10.1)) {
+            // Interior pixels have edge == 0 and zero rim/caustic/inner_depth; only Beer-Lambert vertical depth applies.
+            float shade_y = clamp(v_pixel.y / max(u_rect_size.y, 1.0), 0.0, 1.0);
+            rgb_pm *= 1.0 - 0.07 * shade_y * fill_alpha * u_glass.x;
+            return vec4(rgb_pm * outer_coverage, out_alpha);
+        }
         float edge = clamp(1.0 + outer_distance / bevel, 0.0, 1.0);
         vec2 rel = (v_pixel - u_rect_size * 0.5) / max(u_rect_size, vec2(1.0));
         float len_rel = length(rel);
@@ -205,50 +211,56 @@ vec4 apply_liquid_glass(vec3 rgb_pm, float out_alpha, float fill_alpha, float ou
         float caustic = smoothstep(-bevel * 1.08, -bevel * 0.56, outer_distance)
                       * (1.0 - smoothstep(-bevel * 0.56, -bevel * 0.28, outer_distance));
 
-        // 3. Volumetric Beer-Lambert Thickness & Internal Dome Depth
+        // 3. Volumetric Beer-Lambert Thickness & Internal Meniscus Depth (no milky interior wash)
         float shade_y = clamp(v_pixel.y / max(u_rect_size.y, 1.0), 0.0, 1.0);
-        rgb_pm *= 1.0 - 0.11 * shade_y * cos_theta * fill_alpha * u_glass.x;
-        rgb_pm += vec3(0.045) * (1.0 - cos_theta) * (1.0 - shade_y) * fill_alpha * u_glass.x;
-        rgb_pm *= 1.0 - 0.14 * bend_band * u_glass.y * fill_alpha * (1.0 - top_left * 0.45);
+        rgb_pm *= 1.0 - 0.07 * shade_y * cos_theta * fill_alpha * u_glass.x;
+        rgb_pm *= 1.0 - 0.12 * bend_band * u_glass.y * fill_alpha * (1.0 - top_left * 0.45);
         rgb_pm += prism * (0.55 + 0.45 * fill_alpha) * edge;
 
-        // 4. Schlick Fresnel (crown glass R0 = 0.04) & Dual-Lobe Blinn-Phong Specular Rim
-        float fresnel = 0.04 + 0.96 * pow(clamp(1.0 - cos_theta, 0.0, 1.0), 4.0);
+        // 4. Edge-Localized Fresnel & Dual-Lobe Pinched Specular Rim (crystal-clear center)
+        float fresnel = pow(clamp(1.0 - cos_theta, 0.0, 1.0), 3.2) * edge;
         vec3 H1 = normalize(vec3(-0.48, -0.72, 1.50));
         vec3 H2 = normalize(vec3(0.44, 0.64, 1.62));
-        float spec_primary = pow(max(dot(N, H1), 0.0), 26.0);
-        float spec_counter = pow(max(dot(N, H2), 0.0), 20.0) * 0.30;
+        float spec_primary = pow(max(dot(N, H1), 0.0), 26.0) * edge;
+        float spec_counter = pow(max(dot(N, H2), 0.0), 20.0) * 0.34 * edge;
 
-        float rim_dir = mix(0.30, 1.0, top_left);
-        float rim_line = smoothstep(-2.1, -0.35, outer_distance) * (1.0 - smoothstep(-0.35, 0.65, outer_distance));
-        float inner_line = smoothstep(-7.2, -3.2, outer_distance) * (1.0 - smoothstep(-3.2, -1.5, outer_distance));
-        float top_sheen = pow(clamp(1.0 - shade_y, 0.0, 1.0), 2.2) * 0.15;
-        float uv_diag = clamp(dot(v_pixel / max(u_rect_size, vec2(1.0)), vec2(0.7071, 0.7071)), 0.0, 1.5);
-        float large = smoothstep(56.0, 220.0, min_dim);
-        float streak_pos = (uv_diag - 0.24) * 4.0;
-        float streak = exp(-streak_pos * streak_pos) * 0.075 * large;
+        // Apple Liquid Glass pinched double-arc: bright top-left key + crisp bottom-right counter-arc
+        vec2 L = normalize(vec2(-0.52, -0.85));
+        float facing = dot(n2d, L);
+        float key_arc = pow(max(facing, 0.0), 1.95);
+        float back_arc = pow(max(-facing, 0.0), 2.35) * 0.72;
+        float rim_dir = 0.14 + 0.86 * max(key_arc * 1.12, back_arc);
+
+        float rim_line = smoothstep(-1.55, -0.15, outer_distance) * (1.0 - smoothstep(0.0, 0.50, outer_distance));
+        float inner_depth = smoothstep(-10.0, -4.5, outer_distance) * (1.0 - smoothstep(-4.5, -1.6, outer_distance));
+        rgb_pm *= 1.0 - inner_depth * 0.14 * u_glass.x;
 
         float spec_scale = u_glass_optics.z;
-        float glass_light = (
-            (fresnel * 0.34 + rim_line * 0.66 * spec_scale + inner_line * 0.15) * rim_dir
-            + (spec_primary * 0.26 + spec_counter * 0.20) * spec_scale
-            + top_sheen + streak
-        ) * u_glass.x;
-        glass_light += caustic * top_left * 0.065 * u_glass.y * u_glass.x;
+        float rim_highlight = rim_line * rim_dir * 0.86 * spec_scale * u_glass.x;
+        float glass_body_light = (
+            fresnel * 0.20 * rim_dir
+            + (spec_primary * 0.28 + spec_counter * 0.20) * spec_scale
+        ) * u_glass.x + caustic * top_left * 0.07 * u_glass.y * u_glass.x;
 
         // 5. Adaptive Light/Dark Polarity for Guaranteed Legibility
+        // Only the interior bevel/fresnel attenuates with fill_alpha; the outer 1px rim stays razor-sharp.
+        float body_atten = mix(1.0, 0.40, clamp(fill_alpha, 0.0, 1.0));
         float light_mode = u_glass_optics.w;
         if (light_mode > 0.5) {
-            // In light themes, add a crisp refractive slate shadow-rim just inside the bright
-            // specular edge so glass contours never vanish over bright white backgrounds.
-            float dark_contour = inner_line * 0.14 * u_glass.x;
+            float dark_contour = inner_depth * 0.16 * u_glass.x;
             rgb_pm *= (1.0 - dark_contour);
-            vec3 light_rim_tint = vec3(0.92, 0.95, 1.0);
-            rgb_pm += light_rim_tint * glass_light * (1.0 - fill_alpha * 0.30);
-            out_alpha = clamp(out_alpha + (glass_light * 0.30 + dark_contour * 0.45) * outer_coverage, 0.0, 1.0);
+            vec3 light_rim_tint = vec3(0.98, 0.99, 1.0);
+            rgb_pm += light_rim_tint * (glass_body_light * body_atten + rim_highlight * 0.85);
+            out_alpha = clamp(
+                out_alpha + (glass_body_light * 0.24 * body_atten + rim_highlight * 0.36 + dark_contour * 0.40) * outer_coverage,
+                0.0, 1.0
+            );
         } else {
-            rgb_pm += vec3(0.97, 0.985, 1.0) * glass_light * (1.0 - fill_alpha * 0.24);
-            out_alpha = clamp(out_alpha + glass_light * 0.34 * outer_coverage, 0.0, 1.0);
+            rgb_pm += vec3(0.98, 0.99, 1.0) * (glass_body_light * body_atten + rim_highlight);
+            out_alpha = clamp(
+                out_alpha + (glass_body_light * 0.26 * body_atten + rim_highlight * 0.42) * outer_coverage,
+                0.0, 1.0
+            );
         }
     }
     return vec4(rgb_pm * outer_coverage, out_alpha);

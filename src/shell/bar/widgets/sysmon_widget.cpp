@@ -248,10 +248,6 @@ void SysmonWidget::create() {
   markCustomLabelHandled();
 
   auto container = ui::inputArea({});
-  container->setOnClick([this](const InputArea::PointerData&) {
-    m_expandedTelemetry = !m_expandedTelemetry;
-    requestUpdate();
-  });
 
   std::unique_ptr<Node> iconNode;
   if (m_showGlyph && m_customImage.enabled()) {
@@ -279,7 +275,10 @@ void SysmonWidget::create() {
 
   std::unique_ptr<Node> identityNode;
   if (iconNode != nullptr || customLabelNode != nullptr) {
-    auto identityGroup = ui::box({.fill = clearColorSpec()});
+    auto identityGroup = ui::box({
+        .fill = clearColorSpec(),
+        .configure = [](Box& box) { box.setSkipGlass(true); },
+    });
     m_identityGroup = static_cast<Box*>(identityGroup.get());
     if (iconNode != nullptr) {
       m_identityGroup->addChild(std::move(iconNode));
@@ -292,7 +291,7 @@ void SysmonWidget::create() {
 
   std::unique_ptr<Node> graphOrGaugeNode;
   if (m_visualization == SysmonVisualization::Graph) {
-    graphOrGaugeNode = ui::box();
+    graphOrGaugeNode = ui::box({.configure = [](Box& box) { box.setSkipGlass(true); }});
     m_chartBg = static_cast<Box*>(graphOrGaugeNode.get());
 
     auto graph = std::make_unique<Graph>();

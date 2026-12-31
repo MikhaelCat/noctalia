@@ -52,11 +52,11 @@ namespace settings {
           .borderWidth = 0.0F,
           .normal =
               {
-                  .bg = light ? fixedColorSpec(Color{0.14F, 0.17F, 0.24F, 0.05F})
-                              : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.045F}),
+                  .bg = light ? fixedColorSpec(Color{0.14F, 0.17F, 0.24F, 0.06F})
+                              : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.06F}),
                   .border = clearColorSpec(),
                   .label = light ? colorSpecFromRole(ColorRole::OnSurfaceVariant)
-                                 : fixedColorSpec(Color{139.0F / 255.0F, 149.0F / 255.0F, 168.0F / 255.0F, 1.0F}),
+                                 : fixedColorSpec(Color{194.0F / 255.0F, 202.0F / 255.0F, 218.0F / 255.0F, 1.0F}),
               },
           .hover =
               {
@@ -82,8 +82,8 @@ namespace settings {
               },
           .selected =
               Button::ButtonStateColors{
-                  .bg = light ? fixedColorSpec(Color{0.14F, 0.17F, 0.24F, 0.13F})
-                              : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.14F}),
+                  .bg = light ? fixedColorSpec(Color{0.14F, 0.17F, 0.24F, 0.15F})
+                              : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.16F}),
                   .border = clearColorSpec(),
                   .label = light ? colorSpecFromRole(ColorRole::OnSurface)
                                  : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 1.0F}),
@@ -130,13 +130,13 @@ namespace settings {
               {
                   .bg = ghost ? clearColorSpec()
                               : (light ? shell::panel_surface::glassSubtleFill(gs.panelCardOpacity)
-                                       : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.06F})),
+                                       : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.09F})),
                   .border = ghost ? clearColorSpec()
                                   : (light ? shell::panel_surface::specularRimColor(0.18F)
-                                           : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.09F})),
+                                           : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.14F})),
                   .label = light
                       ? colorSpecFromRole(ghost ? ColorRole::OnSurfaceVariant : ColorRole::OnSurface)
-                      : (ghost ? fixedColorSpec(Color{139.0F / 255.0F, 149.0F / 255.0F, 168.0F / 255.0F, 1.0F})
+                      : (ghost ? fixedColorSpec(Color{194.0F / 255.0F, 202.0F / 255.0F, 218.0F / 255.0F, 1.0F})
                                : fixedColorSpec(Color{242.0F / 255.0F, 244.0F / 255.0F, 248.0F / 255.0F, 1.0F})),
               },
           .hover =
@@ -259,9 +259,6 @@ namespace settings {
     const auto sectionLabel = [](SettingsSection section) { return i18n::tr(settingsSectionLabelKey(section)); };
 
     const auto groupLabel = [](std::string_view group) -> std::string {
-      if (group == "glass") {
-        return i18n::Service::instance().language() == "ru" ? "Жидкое стекло (Liquid Glass)" : "Liquid Glass";
-      }
       return i18n::tr("settings.navigation.groups." + std::string(group));
     };
 
@@ -502,7 +499,10 @@ namespace settings {
         });
         item->addChild(std::move(checkbox));
         item->addChild(makeLabel(
-            option.label, Style::fontSizeBody * scale, colorSpecFromRole(ColorRole::OnSurface), FontWeight::Normal
+            option.label, Style::fontSizeBody * scale,
+            darkGlass ? fixedColorSpec(Color{242.0F / 255.0F, 244.0F / 255.0F, 248.0F / 255.0F, 1.0F})
+                      : colorSpecFromRole(ColorRole::OnSurface),
+            FontWeight::Normal
         ));
 
         checkRow->addChild(std::move(item));
@@ -951,7 +951,8 @@ namespace settings {
             .out = &summaryLabel,
             .text = sessionActionRowSummary(kindOptions, (*state)[idx]),
             .fontSize = Style::fontSizeBody * scale,
-            .color = colorSpecFromRole(ColorRole::OnSurface),
+            .color = darkGlass ? fixedColorSpec(Color{242.0F / 255.0F, 244.0F / 255.0F, 248.0F / 255.0F, 1.0F})
+                               : colorSpecFromRole(ColorRole::OnSurface),
             .maxLines = 2,
             .ellipsize = TextEllipsize::End,
             .flexGrow = 1.0F,
@@ -1009,6 +1010,8 @@ namespace settings {
           .fontSize = Style::fontSizeBody * scale,
           .glyphSize = Style::fontSizeBody * scale,
           .variant = ButtonVariant::Default,
+          .customPalette =
+              glassMode ? std::optional<Button::ButtonPalette>{makeGlassContentButtonPalette(scale)} : std::nullopt,
           .minHeight = Style::controlHeight * scale,
           .paddingV = Style::spaceSm * scale,
           .paddingH = Style::spaceMd * scale,
@@ -1078,7 +1081,8 @@ namespace settings {
         auto summary = ui::label({
             .text = idleBehaviorRowSummary((*state)[idx]),
             .fontSize = Style::fontSizeBody * scale,
-            .color = colorSpecFromRole(ColorRole::OnSurface),
+            .color = darkGlass ? fixedColorSpec(Color{242.0F / 255.0F, 244.0F / 255.0F, 248.0F / 255.0F, 1.0F})
+                               : colorSpecFromRole(ColorRole::OnSurface),
             .maxLines = 2,
             .ellipsize = TextEllipsize::End,
             .flexGrow = 1.0F,
@@ -1133,6 +1137,8 @@ namespace settings {
           .fontSize = Style::fontSizeBody * scale,
           .glyphSize = Style::fontSizeBody * scale,
           .variant = ButtonVariant::Default,
+          .customPalette =
+              glassMode ? std::optional<Button::ButtonPalette>{makeGlassContentButtonPalette(scale)} : std::nullopt,
           .minHeight = Style::controlHeight * scale,
           .paddingV = Style::spaceSm * scale,
           .paddingH = Style::spaceMd * scale,
@@ -1174,7 +1180,8 @@ namespace settings {
         auto summary = ui::label({
             .text = notificationFilterRowSummary((*state)[idx]),
             .fontSize = Style::fontSizeBody * scale,
-            .color = colorSpecFromRole(ColorRole::OnSurface),
+            .color = darkGlass ? fixedColorSpec(Color{242.0F / 255.0F, 244.0F / 255.0F, 248.0F / 255.0F, 1.0F})
+                               : colorSpecFromRole(ColorRole::OnSurface),
             .maxLines = 2,
             .ellipsize = TextEllipsize::End,
             .flexGrow = 1.0F,
@@ -1227,6 +1234,8 @@ namespace settings {
           .fontSize = Style::fontSizeBody * scale,
           .glyphSize = Style::fontSizeBody * scale,
           .variant = ButtonVariant::Default,
+          .customPalette =
+              glassMode ? std::optional<Button::ButtonPalette>{makeGlassContentButtonPalette(scale)} : std::nullopt,
           .minHeight = Style::controlHeight * scale,
           .paddingV = Style::spaceSm * scale,
           .paddingH = Style::spaceMd * scale,
@@ -1520,14 +1529,9 @@ namespace settings {
             activeGroupBody = activeSection;
           }
           if (entry.section == SettingsSection::Screenshot && entry.group == "screenshot-output") {
-            activeGroupBody->addChild(
-                ui::label({
-                    .text = i18n::tr("settings.schema.shell.screenshot-output.description"),
-                    .fontSize = Style::fontSizeBody * scale,
-                    .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
-                    .maxLines = 0,
-                })
-            );
+            activeGroupBody->addChild(makeSettingSubtitleLabel(
+                i18n::tr("settings.schema.shell.screenshot-output.description"), scale
+            ));
           }
         }
         if (!std::holds_alternative<KeybindListSetting>(entry.control)) {

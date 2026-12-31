@@ -147,16 +147,21 @@ namespace noctalia::config::schema {
           enumField(&ShellConfig::PanelConfig::launcherPlacement, "launcher_placement", kPanelPlacements),
           enumField(&ShellConfig::PanelConfig::clipboardPlacement, "clipboard_placement", kPanelPlacements),
           enumField(&ShellConfig::PanelConfig::controlCenterPlacement, "control_center_placement", kPanelPlacements),
+          enumField(&ShellConfig::PanelConfig::calendarPlacement, "calendar_placement", kPanelPlacements),
+          enumField(&ShellConfig::PanelConfig::weatherPlacement, "weather_placement", kPanelPlacements),
           enumField(&ShellConfig::PanelConfig::wallpaperPlacement, "wallpaper_placement", kPanelPlacements),
           enumField(&ShellConfig::PanelConfig::sessionPlacement, "session_placement", kPanelPlacements),
           enumField(&ShellConfig::PanelConfig::polkitPlacement, "polkit_placement", kPanelPlacements),
           field(&ShellConfig::PanelConfig::launcherPosition, "launcher_position"),
           field(&ShellConfig::PanelConfig::clipboardPosition, "clipboard_position"),
           field(&ShellConfig::PanelConfig::controlCenterPosition, "control_center_position"),
+          field(&ShellConfig::PanelConfig::calendarPosition, "calendar_position"),
+          field(&ShellConfig::PanelConfig::weatherPosition, "weather_position"),
           field(&ShellConfig::PanelConfig::wallpaperPosition, "wallpaper_position"),
           field(&ShellConfig::PanelConfig::sessionPosition, "session_position"),
           field(&ShellConfig::PanelConfig::polkitPosition, "polkit_position"),
           field(&ShellConfig::PanelConfig::floatingOffset, "floating_offset", Range<std::int64_t>{0, 100}),
+          field(&ShellConfig::PanelConfig::islandBloom, "island_bloom"),
           field(&ShellConfig::PanelConfig::openNearClickControlCenter, "open_near_click_control_center"),
           field(&ShellConfig::PanelConfig::openNearClickLauncher, "open_near_click_launcher"),
           field(&ShellConfig::PanelConfig::openNearClickClipboard, "open_near_click_clipboard"),
@@ -281,6 +286,13 @@ namespace noctalia::config::schema {
           field(&ShellConfig::ScreenshotConfig::appendModeSuffix, "append_mode_suffix"),
           enumField(&ShellConfig::ScreenshotConfig::format, "format", kScreenshotFormats),
           field(&ShellConfig::ScreenshotConfig::quality, "quality", kScreenshotQualityRange),
+      };
+      return s;
+    }
+
+    const Schema<ShellConfig::ScreenRecorderConfig>& shellScreenRecorderSchema() {
+      static const Schema<ShellConfig::ScreenRecorderConfig> s = {
+          field(&ShellConfig::ScreenRecorderConfig::directory, "directory"),
       };
       return s;
     }
@@ -508,6 +520,7 @@ namespace noctalia::config::schema {
         subTable(&ShellConfig::screenCorners, "screen_corners", shellScreenCornersSchema()),
         subTable(&ShellConfig::mpris, "mpris", shellMprisSchema()),
         subTable(&ShellConfig::screenshot, "screenshot", shellScreenshotSchema()),
+        subTable(&ShellConfig::screenRecorder, "screen_recorder", shellScreenRecorderSchema()),
         subTable(&ShellConfig::privacy, "privacy", shellPrivacySchema()),
         subTable(&ShellConfig::session, "session", shellSessionSchema()),
         subTable(&ShellConfig::greeterSync, "greeter_sync", shellGreeterSyncSchema()),

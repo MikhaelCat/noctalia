@@ -166,10 +166,16 @@ void DesktopSysmonWidget::create() {
   const ColorSpec shadow = colorSpecFromRole(ColorRole::Shadow, kShadowAlpha);
 
   if (m_displayMode == DesktopSysmonDisplayMode::Graph) {
-    auto pill1 = ui::box({.out = &m_pill1});
+    auto pill1 = ui::box({
+        .out = &m_pill1,
+        .configure = [](Box& box) { box.setSkipGlass(true); },
+    });
     rootNode->addChild(std::move(pill1));
     if (m_stat2.has_value()) {
-      auto pill2 = ui::box({.out = &m_pill2});
+      auto pill2 = ui::box({
+          .out = &m_pill2,
+          .configure = [](Box& box) { box.setSkipGlass(true); },
+      });
       rootNode->addChild(std::move(pill2));
     }
 
@@ -237,7 +243,10 @@ void DesktopSysmonWidget::create() {
     ring->setProgress(0.0F);
     m_gaugeRing = static_cast<Ring*>(rootNode->addChild(std::move(ring)));
 
-    auto disc = ui::box({.out = &m_gaugeDisc});
+    auto disc = ui::box({
+        .out = &m_gaugeDisc,
+        .configure = [](Box& box) { box.setSkipGlass(true); },
+    });
     rootNode->addChild(std::move(disc));
 
     auto glyph = ui::glyph({
@@ -605,7 +614,10 @@ void DesktopSysmonWidget::layoutGraphMode(Renderer& renderer) {
       m_pill1->setVisible(true);
       m_pill1->setPosition(pillX, pillY);
       m_pill1->setSize(pillW, pillH);
-      m_pill1->setFill(scaleAlpha(colorSpecFromRole(ColorRole::SurfaceContainer), 0.52F));
+      m_pill1->setFill(
+          shell::panel_surface::isGlassMode() ? shell::panel_surface::specularRimColor(0.08F)
+                                              : scaleAlpha(colorSpecFromRole(ColorRole::SurfaceContainer), 0.52F)
+      );
       m_pill1->setBorder(shell::panel_surface::specularRimColor(0.16F), pillBorderW);
       m_pill1->setRadius(pillH * 0.5F);
     }

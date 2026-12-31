@@ -10,6 +10,7 @@
 #include "render/core/color.h"
 #include "render/scene/input_area.h"
 #include "render/scene/node.h"
+#include "shell/panel/panel_surface_style.h"
 #include "time/time_format.h"
 #include "ui/builders.h"
 #include "ui/controls/button.h"
@@ -26,8 +27,11 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <climits>
 #include <cstddef>
 #include <ctime>
+#include <cwchar>
+#include <cwctype>
 #include <format>
 #include <memory>
 #include <string>
@@ -42,6 +46,55 @@ namespace {
     return static_cast<int>(static_cast<unsigned>(last.day()));
   }
 
+  std::string capitalizeFirst(std::string text) {
+    std::mbstate_t in{};
+    wchar_t wc = 0;
+    const std::size_t len = std::mbrtowc(&wc, text.data(), text.size(), &in);
+    if (len == 0 || len == static_cast<std::size_t>(-1) || len == static_cast<std::size_t>(-2)) {
+      return text;
+    }
+    char encoded[MB_LEN_MAX];
+    std::mbstate_t out{};
+    const std::size_t encodedLen =
+        std::wcrtomb(encoded, static_cast<wchar_t>(std::towupper(static_cast<std::wint_t>(wc))), &out);
+    if (encodedLen == static_cast<std::size_t>(-1)) {
+      return text;
+    }
+    text.replace(0, len, encoded, encodedLen);
+    return text;
+  }
+
+  std::string toUpperUtf8(std::string text) {
+    std::string out;
+    out.reserve(text.size());
+    std::mbstate_t in{};
+    std::mbstate_t outState{};
+    std::size_t offset = 0;
+    while (offset < text.size()) {
+      wchar_t wc = 0;
+      const std::size_t len = std::mbrtowc(&wc, text.data() + offset, text.size() - offset, &in);
+      if (len == 0) {
+        break;
+      }
+      if (len == static_cast<std::size_t>(-1) || len == static_cast<std::size_t>(-2)) {
+        out.push_back(text[offset]);
+        ++offset;
+        in = {};
+        continue;
+      }
+      char encoded[MB_LEN_MAX];
+      const std::size_t encodedLen =
+          std::wcrtomb(encoded, static_cast<wchar_t>(std::towupper(static_cast<std::wint_t>(wc))), &outState);
+      if (encodedLen == static_cast<std::size_t>(-1)) {
+        out.append(text, offset, len);
+      } else {
+        out.append(encoded, encodedLen);
+      }
+      offset += len;
+    }
+    return out;
+  }
+
   std::string monthName(int month) {
     if (month < 0 || month > 11) {
       return {};
@@ -50,9 +103,9 @@ namespace {
     value.tm_mon = month;
     value.tm_mday = 1;
 #ifdef __GLIBC__
-    return formatStrftime("%OB", value);
+    return capitalizeFirst(formatStrftime("%OB", value));
 #else
-    return formatStrftime("%B", value);
+    return capitalizeFirst(formatStrftime("%B", value));
 #endif
   }
 
@@ -175,6 +228,7 @@ namespace calendar_view {
 
   void rebuildMonth(const MonthBuildOptions& options) {
     uiAssertNotRendering("calendar_view::rebuildMonth");
+    options.grid.setSkipGlass(true);
     while (!options.grid.children().empty()) {
       options.grid.removeChild(options.grid.children().front().get());
     }
@@ -182,12 +236,25 @@ namespace calendar_view {
     const State state = stateForOffset(options.monthOffset);
     const int year = state.displayYear;
     const int month = state.displayMonth;
-    options.monthLabel.setText(monthName(month) + " " + std::to_string(year));
+    const std::string monthText = monthName(month);
+    if (options.yearLabel != nullptr) {
+      options.monthLabel.setText(monthText);
+      options.yearLabel->setText(std::to_string(year));
+    } else {
+      options.monthLabel.setText(monthText + " " + std::to_string(year));
+    }
     const bool focusedOnToday = options.monthOffset == 0 && options.selected == state.current;
     if (focusedOnToday) {
       options.monthLabel.clearTooltip();
+      if (options.yearLabel != nullptr) {
+        options.yearLabel->clearTooltip();
+      }
     } else {
-      options.monthLabel.setTooltip(i18n::tr("control-center.calendar.today"));
+      const std::string todayTip = i18n::tr("control-center.calendar.today");
+      options.monthLabel.setTooltip(todayTip);
+      if (options.yearLabel != nullptr) {
+        options.yearLabel->setTooltip(todayTip);
+      }
     }
 
     const MonthLayout& layout = options.layout;
@@ -202,8 +269,11 @@ namespace calendar_view {
       std::tm value{};
       value.tm_wday = (firstDayOfWeek + index) % 7;
       value.tm_mday = 1;
-      weekdays[static_cast<std::size_t>(index)] = formatStrftime("%a", value);
+      weekdays[static_cast<std::size_t>(index)] = toUpperUtf8(formatStrftime("%a", value));
     }
+
+    const float weekdayFontSize = layout.weekdayFontSize > 0.0F ? layout.weekdayFontSize : 11.0F * options.scale;
+    const float dayFontSize = layout.dayFontSize > 0.0F ? layout.dayFontSize : 14.0F * options.scale;
 
     auto weekdayRow = std::make_unique<GridView>();
     weekdayRow->setColumns(weekdays.size());
@@ -213,6 +283,7 @@ namespace calendar_view {
     weekdayRow->setMinCellHeight(layout.weekdayHeight);
     for (std::size_t index = 0; index < weekdays.size(); ++index) {
       auto tile = std::make_unique<GridTile>();
+      tile->setSkipGlass(true);
       tile->setDirection(FlexDirection::Vertical);
       tile->setAlign(FlexAlign::Center);
       tile->setJustify(FlexJustify::Center);
@@ -220,11 +291,11 @@ namespace calendar_view {
       tile->addChild(
           ui::label({
               .text = weekdays[index],
-              .fontSize = Style::fontSizeCaption * options.scale,
-              .fontWeight = FontWeight::Medium,
+              .fontSize = weekdayFontSize,
+              .fontWeight = FontWeight::Bold,
               .fontFamily = options.fontFamily,
-              .color =
-                  colorSpecFromRole(weekday == 0 || weekday == 6 ? ColorRole::Secondary : ColorRole::OnSurfaceVariant),
+              .color = weekday == 0 || weekday == 6 ? colorSpecFromRole(ColorRole::Tertiary, 0.85F)
+                                                    : colorSpecFromRole(ColorRole::OnSurfaceVariant),
               .maxLines = 1,
           })
       );
@@ -290,42 +361,90 @@ namespace calendar_view {
       }
 
       auto tile = std::make_unique<GridTile>();
+      tile->setSkipGlass(true);
       tile->setDirection(FlexDirection::Vertical);
       tile->setAlign(FlexAlign::Center);
       tile->setJustify(FlexJustify::Center);
       tile->setGap(layout.dotGap);
 
+      const int weekday = (firstDayOfWeek + (index % 7)) % 7;
+      const bool isWeekend = weekday == 0 || weekday == 6;
+      const bool isToday = inMonth && state.isCurrentMonth && date.day == state.current.day;
+      const bool isSelected = inMonth && options.selected == date;
+
       auto button = ui::button({
           .text = std::to_string(date.day),
-          .fontSize = Style::fontSizeBody * options.scale,
+          .fontSize = dayFontSize,
           .contentAlign = ButtonContentAlign::Center,
           .variant = ButtonVariant::Ghost,
           .minWidth = layout.dayButtonSize,
           .minHeight = layout.dayButtonSize,
           .padding = 0.0F,
-          .styleRadius = Style::radiusMd,
-          .styleRadiusScale = options.scale,
+          .radius = layout.dayButtonSize * 0.5F,
           .width = layout.dayButtonSize,
           .height = layout.dayButtonSize,
       });
+      button->setSkipGlass(true);
       if (button->label() != nullptr) {
         button->label()->setFontFamily(options.fontFamily);
+        button->label()->setFontFeatures("tnum");
       }
 
       if (!inMonth) {
         Button::ButtonPalette muted = Button::defaultPalette(ButtonVariant::Ghost);
-        muted.normal.label = colorSpecFromRole(ColorRole::OnSurfaceVariant, 0.75F);
+        const ColorRole role = isWeekend ? ColorRole::Tertiary : ColorRole::OnSurfaceVariant;
+        muted.normal.label = colorSpecFromRole(role, 0.26F);
+        muted.hover.bg = shell::panel_surface::specularRimColor(0.10F);
+        muted.hover.label = colorSpecFromRole(role, 0.60F);
+        muted.pressed.bg = shell::panel_surface::specularRimColor(0.16F);
+        muted.pressed.label = colorSpecFromRole(role, 0.72F);
         button->setCustomPalette(muted);
-      } else if (options.selected == date) {
-        button->setVariant(ButtonVariant::Primary);
-      } else {
-        if (state.isCurrentMonth && date.day == state.current.day) {
-          Button::ButtonPalette today = Button::defaultPalette(ButtonVariant::Ghost);
-          today.normal.label = colorSpecFromRole(ColorRole::Primary);
-          button->setCustomPalette(today);
+        if (button->label() != nullptr) {
+          button->label()->setFontWeight(FontWeight::Medium);
         }
+      } else if (isToday) {
+        Button::ButtonPalette todayPalette = Button::defaultPalette(ButtonVariant::Primary);
+        todayPalette.borderWidth = 0.0F;
+        todayPalette.normal.bg = colorSpecFromRole(ColorRole::Primary);
+        todayPalette.normal.border = ColorSpec{};
+        todayPalette.normal.label = colorSpecFromRole(ColorRole::OnPrimary);
+        todayPalette.hover.bg = colorSpecFromRole(ColorRole::Primary, 0.90F);
+        todayPalette.hover.border = ColorSpec{};
+        todayPalette.hover.label = colorSpecFromRole(ColorRole::OnPrimary);
+        todayPalette.pressed.bg = colorSpecFromRole(ColorRole::Primary, 0.80F);
+        todayPalette.pressed.border = ColorSpec{};
+        todayPalette.pressed.label = colorSpecFromRole(ColorRole::OnPrimary);
+        button->setCustomPalette(todayPalette);
         if (button->label() != nullptr) {
           button->label()->setFontWeight(FontWeight::Bold);
+        }
+      } else if (isSelected) {
+        Button::ButtonPalette selectedPalette = Button::defaultPalette(ButtonVariant::Ghost);
+        selectedPalette.borderWidth = 0.0F;
+        selectedPalette.normal.bg = colorSpecFromRole(ColorRole::Primary, 0.22F);
+        selectedPalette.normal.border = ColorSpec{};
+        selectedPalette.normal.label = colorSpecFromRole(ColorRole::OnSurface);
+        selectedPalette.hover.bg = colorSpecFromRole(ColorRole::Primary, 0.28F);
+        selectedPalette.hover.border = ColorSpec{};
+        selectedPalette.hover.label = colorSpecFromRole(ColorRole::OnSurface);
+        selectedPalette.pressed.bg = colorSpecFromRole(ColorRole::Primary, 0.34F);
+        selectedPalette.pressed.border = ColorSpec{};
+        selectedPalette.pressed.label = colorSpecFromRole(ColorRole::OnSurface);
+        button->setCustomPalette(selectedPalette);
+        if (button->label() != nullptr) {
+          button->label()->setFontWeight(FontWeight::Bold);
+        }
+      } else {
+        Button::ButtonPalette dayPalette = Button::defaultPalette(ButtonVariant::Ghost);
+        const ColorSpec textSpec = colorSpecFromRole(isWeekend ? ColorRole::Tertiary : ColorRole::OnSurface);
+        dayPalette.normal.label = textSpec;
+        dayPalette.hover.bg = shell::panel_surface::specularRimColor(0.10F);
+        dayPalette.hover.label = textSpec;
+        dayPalette.pressed.bg = shell::panel_surface::specularRimColor(0.16F);
+        dayPalette.pressed.label = textSpec;
+        button->setCustomPalette(dayPalette);
+        if (button->label() != nullptr) {
+          button->label()->setFontWeight(FontWeight::Medium);
         }
       }
 
@@ -344,6 +463,7 @@ namespace calendar_view {
           .align = FlexAlign::Center,
           .justify = FlexJustify::Center,
           .gap = layout.dotGap,
+          .configure = [](Flex& row) { row.setSkipGlass(true); },
       });
       dots->setSize(layout.dayButtonSize, layout.dotDiameter);
       if (inMonth) {
@@ -354,6 +474,7 @@ namespace calendar_view {
                   .radius = layout.dotDiameter * 0.5F,
                   .width = layout.dotDiameter,
                   .height = layout.dotDiameter,
+                  .configure = [](Box& dot) { dot.setSkipGlass(true); },
               })
           );
         }
@@ -366,15 +487,36 @@ namespace calendar_view {
       dayGrid->addChild(std::move(tile));
     }
 
-    const float gridHeight = layout.weekdayHeight + layout.gap + 6.0F * layout.dayCellHeight + 5.0F * layout.gap;
-    auto days = ui::column({.gap = layout.gap});
+    const float hairlineThickness = layout.showWeekdayHairline ? std::max(1.0F, 1.0F * options.scale) : 0.0F;
+    const float hairlineOverhead = layout.showWeekdayHairline ? hairlineThickness + layout.gap : 0.0F;
+    const float gridHeight =
+        layout.weekdayHeight + layout.gap + hairlineOverhead + 6.0F * layout.dayCellHeight + 5.0F * layout.gap;
+    auto days = ui::column({
+        .gap = layout.gap,
+        .configure = [](Flex& col) { col.setSkipGlass(true); },
+    });
     days->setSize(dayGridWidth, gridHeight);
     days->addChild(std::move(weekdayRow));
+    if (layout.showWeekdayHairline) {
+      days->addChild(
+          ui::separator({
+              .color = shell::panel_surface::specularRimColor(0.08F),
+              .thickness = hairlineThickness,
+              .orientation = SeparatorOrientation::HorizontalRule,
+              .width = dayGridWidth,
+              .height = hairlineThickness,
+          })
+      );
+    }
     days->addChild(std::move(dayGrid));
 
     if (options.showWeekNumbers) {
       auto weekColumn = ui::column({.align = FlexAlign::Center, .gap = layout.gap});
+      weekColumn->setSkipGlass(true);
       weekColumn->addChild(spacer(layout.weekColumnWidth, layout.weekdayHeight));
+      if (layout.showWeekdayHairline) {
+        weekColumn->addChild(spacer(layout.weekColumnWidth, hairlineThickness));
+      }
 
       const int thursdayColumn = (4 - firstDayOfWeek + 7) % 7;
       const auto firstThursday =
@@ -389,6 +531,7 @@ namespace calendar_view {
                 .text = std::format("{:%V}", firstThursday + std::chrono::days{row * 7}),
                 .fontSize = Style::fontSizeCaption * options.scale,
                 .fontFamily = options.fontFamily,
+                .fontFeatures = "tnum",
                 .color = colorSpecFromRole(ColorRole::OnSurfaceVariant, 0.7F),
                 .maxLines = 1,
             })

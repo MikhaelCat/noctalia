@@ -46,8 +46,8 @@ namespace settings {
     constexpr float kSettingsRowMinHeight = 44.0F;
     constexpr float kSettingsRowPaddingV = 8.0F;
     constexpr float kSliderTrackHeight = 6.0F;
-    constexpr float kGlassControlOpacity = 0.56F;
-    constexpr float kGlassInputOpacity = 0.48F;
+    constexpr float kGlassControlOpacity = 0.72F;
+    constexpr float kGlassInputOpacity = 0.68F;
 
     bool isSettingsGlassMode(const Config& cfg) noexcept {
       return cfg.shell.panel.transparencyMode == PanelTransparencyMode::Glass && cfg.shell.glass.settingsWindow;
@@ -58,6 +58,13 @@ namespace settings {
         return fixedColorSpec(Color{242.0F / 255.0F, 244.0F / 255.0F, 248.0F / 255.0F, 1.0F});
       }
       return colorSpecFromRole(ColorRole::OnSurface);
+    }
+
+    ColorSpec rowDescriptionColor(bool glassMode) {
+      if (glassMode && !shell::panel_surface::isLightGlassTheme()) {
+        return fixedColorSpec(Color{188.0F / 255.0F, 197.0F / 255.0F, 214.0F / 255.0F, 1.0F});
+      }
+      return colorSpecFromRole(ColorRole::OnSurfaceVariant);
     }
 
     void appendRowDividerIfNeeded(Flex& section, float scale, bool glassMode) {
@@ -121,7 +128,7 @@ namespace settings {
                                            : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.09F})),
                   .label = light
                       ? colorSpecFromRole(ghost ? ColorRole::OnSurfaceVariant : ColorRole::OnSurface)
-                      : (ghost ? fixedColorSpec(Color{139.0F / 255.0F, 149.0F / 255.0F, 168.0F / 255.0F, 1.0F})
+                      : (ghost ? fixedColorSpec(Color{194.0F / 255.0F, 202.0F / 255.0F, 218.0F / 255.0F, 1.0F})
                                : fixedColorSpec(Color{242.0F / 255.0F, 244.0F / 255.0F, 248.0F / 255.0F, 1.0F})),
               },
           .hover =
@@ -156,6 +163,7 @@ namespace settings {
 
     template <typename ControlT>
     void applyGlassControlChrome(ControlT& control, float scale, float radiusPx) {
+      control.setSkipGlass(true);
       control.setRadius(radiusPx);
       if (shell::panel_surface::isLightGlassTheme()) {
         const float rimWidth = shell::panel_surface::cardBorderWidth(nullptr, scale);
@@ -163,11 +171,11 @@ namespace settings {
           control.setBorder(shell::panel_surface::cardBorderColor(), rimWidth);
         }
       } else {
-        control.setBorder(Color{1.0F, 1.0F, 1.0F, 0.09F}, 1.0F * scale);
+        control.setBorder(Color{1.0F, 1.0F, 1.0F, 0.12F}, 1.0F * scale);
       }
     }
 
-    std::unique_ptr<Node> makeSuffixSlot(std::string suffix, float scale) {
+    std::unique_ptr<Node> makeSuffixSlot(std::string suffix, float scale, bool glassMode) {
       if (suffix.empty()) {
         return nullptr;
       }
@@ -176,7 +184,7 @@ namespace settings {
           ui::label({
               .text = std::move(suffix),
               .fontSize = Style::fontSizeCaption * scale,
-              .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+              .color = rowDescriptionColor(glassMode),
               .maxLines = 1,
               .ellipsize = TextEllipsize::End,
           })
@@ -376,8 +384,8 @@ namespace settings {
   std::unique_ptr<Flex> SettingsControlFactory::makeAdvancedBadge() {
     if (isSettingsGlassMode(m_ctx.config) && !shell::panel_surface::isLightGlassTheme()) {
       return makeStatusBadge(
-          i18n::tr("settings.badges.advanced"), fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.05F}),
-          fixedColorSpec(Color{139.0F / 255.0F, 149.0F / 255.0F, 168.0F / 255.0F, 1.0F}), false
+          i18n::tr("settings.badges.advanced"), fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.08F}),
+          fixedColorSpec(Color{194.0F / 255.0F, 202.0F / 255.0F, 218.0F / 255.0F, 1.0F}), false
       );
     }
     return makeStatusBadge(
@@ -609,6 +617,11 @@ namespace settings {
             }
           }
         },
+        .configure = [glassMode, scale](Select& select) {
+          if (glassMode) {
+            applyGlassControlChrome(select, scale, Style::radiusXl * scale);
+          }
+        },
     });
   }
 
@@ -770,7 +783,7 @@ namespace settings {
     }
     wrap->addChild(std::move(slider));
     wrap->addChild(std::move(valueInput));
-    if (auto suffix = makeSuffixSlot(std::move(valueSuffix), scale)) {
+    if (auto suffix = makeSuffixSlot(std::move(valueSuffix), scale, glassMode)) {
       wrap->addChild(std::move(suffix));
     }
     return wrap;
@@ -886,9 +899,9 @@ namespace settings {
 
     wrap->addChild(std::move(slider));
     wrap->addChild(std::move(lowInput));
-    wrap->addChild(makeLabel("–", Style::fontSizeCaption * scale, colorSpecFromRole(ColorRole::OnSurfaceVariant)));
+    wrap->addChild(makeLabel("–", Style::fontSizeCaption * scale, rowDescriptionColor(glassMode)));
     wrap->addChild(std::move(highInput));
-    if (auto suffix = makeSuffixSlot(setting.valueSuffix, scale)) {
+    if (auto suffix = makeSuffixSlot(setting.valueSuffix, scale, glassMode)) {
       wrap->addChild(std::move(suffix));
     }
     return wrap;

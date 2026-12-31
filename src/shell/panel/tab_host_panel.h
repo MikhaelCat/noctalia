@@ -1,5 +1,6 @@
 #pragma once
 
+#include "config/config_service.h"
 #include "shell/control_center/tab.h"
 #include "shell/panel/panel.h"
 #include "ui/controls/flex.h"
@@ -12,8 +13,13 @@
 
 class TabHostPanel : public Panel {
 public:
-  TabHostPanel(std::unique_ptr<Tab> tab, float width, float height)
-      : m_tab(std::move(tab)), m_width(width), m_height(height) {}
+  TabHostPanel(
+      std::unique_ptr<Tab> tab, float width, float height, ConfigService* config = nullptr,
+      PanelPlacement ShellConfig::PanelConfig::* placementField = nullptr,
+      std::string ShellConfig::PanelConfig::* positionField = nullptr
+  )
+      : m_tab(std::move(tab)), m_width(width), m_height(height), m_config(config),
+        m_placementField(placementField), m_positionField(positionField) {}
 
   void create() override {
     if (m_tab == nullptr) {
@@ -63,8 +69,18 @@ public:
 
   float preferredWidth() const override { return scaled(m_width); }
   float preferredHeight() const override { return scaled(m_height); }
-  PanelPlacement panelPlacement() const noexcept override { return PanelPlacement::Floating; }
-  std::string panelScreenPosition() const override { return "top_center"; }
+  PanelPlacement panelPlacement() const noexcept override {
+    if (m_config != nullptr && m_placementField != nullptr) {
+      return m_config->config().shell.panel.*m_placementField;
+    }
+    return PanelPlacement::Floating;
+  }
+  std::string panelScreenPosition() const override {
+    if (m_config != nullptr && m_positionField != nullptr) {
+      return m_config->config().shell.panel.*m_positionField;
+    }
+    return "top_center";
+  }
   LayerShellKeyboard keyboardMode() const override { return LayerShellKeyboard::Exclusive; }
   bool dismissOnOutsideClick() const override { return true; }
   bool hasDecoration() const override { return true; }
@@ -98,4 +114,7 @@ private:
   Flex* m_tabRoot = nullptr;
   float m_width = 0.0F;
   float m_height = 0.0F;
+  ConfigService* m_config = nullptr;
+  PanelPlacement ShellConfig::PanelConfig::* m_placementField = nullptr;
+  std::string ShellConfig::PanelConfig::* m_positionField = nullptr;
 };

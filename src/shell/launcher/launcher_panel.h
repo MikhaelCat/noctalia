@@ -15,6 +15,7 @@
 
 class ContextMenuPopup;
 class AccountsService;
+class Box;
 class Button;
 class Flex;
 class Glyph;
@@ -52,6 +53,7 @@ public:
   void onOpen(std::string_view context) override;
   void onClose() override;
   bool isContextActive(std::string_view context) const override { return m_openContext == context; }
+  float bottomContentPadding(float /*defaultPadding*/) const override { return 4.0F; }
   void onIconThemeChanged() override;
 
   void clearUsage();
@@ -69,6 +71,7 @@ public:
   InputArea* initialFocusArea() const override;
   bool handleGlobalKey(std::uint32_t sym, std::uint32_t modifiers, bool pressed, bool preedit, bool repeat) override;
   PanelPlacement panelPlacement() const noexcept override;
+  std::string panelScreenPosition() const override;
   bool ignorePointerEvent() const override;
 
 private:
@@ -128,6 +131,12 @@ private:
   void syncLauncherViewLayout(Renderer* renderer = nullptr);
   void queueResultsTransition(ResultsTransition transition);
   void animateResultsTransition();
+  void styleSelectionLens();
+  std::optional<LayoutRect> selectionLensTargetRect() const;
+  void applySelectionLensRect(float x, float y, float width, float height);
+  void animateSelectionLensTo(std::size_t index);
+  void syncSelectionLens();
+  void resetSelectionLens();
   bool shouldUseAppGrid() const;
   bool supportsResultGrid() const;
   bool shouldUseLauncherSections() const;
@@ -139,6 +148,7 @@ private:
   void applyPinnedApplicationOrder();
   void reorderPinnedApplication(std::string_view sourcePath, std::string_view targetPath);
   void syncLauncherAvatar(Renderer& renderer);
+  void applySearchContainerStyle();
   void showProviderOverview();
   void showSessionActions();
   bool usesBrowserLayout() const;
@@ -150,10 +160,14 @@ private:
   IconResolver m_iconResolver;
 
   Flex* m_container = nullptr;
+  Flex* m_searchContainer = nullptr;
+  Glyph* m_searchGlyph = nullptr;
   Input* m_input = nullptr;
+  Box* m_searchDivider = nullptr;
   Segmented* m_categoryFilter = nullptr;
   Flex* m_body = nullptr;
   Flex* m_resultsViewport = nullptr;
+  Box* m_selectionLens = nullptr;
   Flex* m_launcherToolbar = nullptr;
   Segmented* m_launcherNavigation = nullptr;
   Image* m_launcherAvatar = nullptr;
@@ -169,6 +183,7 @@ private:
   Label* m_detailBody = nullptr;
   Label* m_emptyLabel = nullptr;
   bool m_anyProviderLoading = false;
+  bool m_inputFocused = false;
   std::unique_ptr<LauncherResultAdapter> m_listAdapter;
   std::unique_ptr<LauncherAppGridAdapter> m_gridAdapter;
   std::unique_ptr<LauncherSectionsAdapter> m_launcherSectionsAdapter;
@@ -206,6 +221,19 @@ private:
   ResultsTransition m_pendingResultsTransition = ResultsTransition::None;
   bool m_resultsTransitionActive = false;
   float m_resultsTransitionBaseX = 0.0F;
+  bool m_lensHasPosition = false;
+  bool m_lensAnimActive = false;
+  float m_lensAnimProgress = 1.0F;
+  float m_lensStartX = 0.0F;
+  float m_lensStartY = 0.0F;
+  float m_lensStartW = 0.0F;
+  float m_lensStartH = 0.0F;
+  float m_lensTargetX = 0.0F;
+  float m_lensTargetY = 0.0F;
+  float m_lensTargetW = 0.0F;
+  float m_lensTargetH = 0.0F;
+  float m_lensLastScrollOffset = 0.0F;
+  std::optional<std::size_t> m_lensSelectedIndex;
   float m_launcherRowHeight = 0.0F;
   std::uint64_t m_desktopEntriesVersion = 0;
   ConfigService* m_config = nullptr;

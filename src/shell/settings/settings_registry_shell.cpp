@@ -313,6 +313,21 @@ namespace settings::registry {
       e.visibleWhen = [](const Config& c) { return c.shell.screenshot.pipeToCommand; };
       entries.push_back(std::move(e));
     }
+    {
+      auto e = makeEntry(
+          SettingsSection::Screenshot, "screen-recorder", tr("settings.schema.shell.screen-recorder-directory.label"),
+          tr("settings.schema.shell.screen-recorder-directory.description"),
+          {"shell", "screen_recorder", "directory"},
+          TextSetting{
+              .value = cfg.shell.screenRecorder.directory,
+              .placeholder = tr("settings.schema.shell.screen-recorder-directory.placeholder"),
+              .browseMode = TextSettingBrowseMode::SelectFolder,
+              .browseFileExtensions = {}
+          },
+          "screen recorder video capture directory folder save location"
+      );
+      entries.push_back(std::move(e));
+    }
   }
 
   void addWindowSwitcherSettings(std::vector<SettingEntry>& entries, const Config& cfg) {

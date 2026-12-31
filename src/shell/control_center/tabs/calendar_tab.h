@@ -38,6 +38,7 @@ private:
   void rebuild();
   void rebuildEventList(float scale);
   void toggleEventsCard();
+  void updateDateHeroState();
 
   ConfigService* m_config = nullptr;
   CalendarService* m_calendar = nullptr;
@@ -49,11 +50,12 @@ private:
   InputArea* m_calendarArea = nullptr;
   Flex* m_card = nullptr;
   Flex* m_header = nullptr;
-  Flex* m_previousSlot = nullptr;
-  Flex* m_nextSlot = nullptr;
-  Flex* m_monthWrap = nullptr;
-  Label* m_todayLabel = nullptr;
+  Flex* m_dateHero = nullptr;
+  InputArea* m_dateHeroInput = nullptr;
   Label* m_monthLabel = nullptr;
+  Label* m_yearLabel = nullptr;
+  Label* m_weekdayLabel = nullptr;
+  Flex* m_navRow = nullptr;
   Button* m_previousButton = nullptr;
   Button* m_nextButton = nullptr;
   Flex* m_gridViewport = nullptr;

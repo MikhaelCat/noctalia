@@ -95,6 +95,11 @@ namespace settings::registry {
         },
         "floating detached panel gap offset distance bar"
     ));
+    entries.push_back(makeEntry(
+        SettingsSection::Panels, "effects", tr("settings.schema.panels.island-bloom.label"),
+        tr("settings.schema.panels.island-bloom.description"), {"shell", "panel", "island_bloom"},
+        ToggleSetting{cfg.shell.panel.islandBloom}, "floating panel island bloom spring scale animation reveal"
+    ));
   }
 
   void addClipboardAndWallpaperPanelSettings(std::vector<SettingEntry>& entries, const Config& cfg) {
@@ -113,6 +118,26 @@ namespace settings::registry {
         SettingsSection::Panels, "clipboard", "clipboard", "settings.schema.panels.open-near-click-clipboard.label",
         "settings.schema.panels.open-near-click-clipboard.description", cfg.shell.panel.openNearClickClipboard,
         &ShellConfig::PanelConfig::clipboardPlacement, &ShellConfig::PanelConfig::clipboardPosition
+    ));
+    entries.push_back(makeEntry(
+        SettingsSection::Panels, "calendar", tr("settings.schema.panels.placement-calendar.label"),
+        tr("settings.schema.panels.placement-calendar.description"), {"shell", "panel", "calendar_placement"},
+        asSegmented(enumSelect(kPanelPlacements, cfg.shell.panel.calendarPlacement)),
+        "attached floating bar panel calendar position"
+    ));
+    entries.push_back(panelPositionEntry(
+        SettingsSection::Panels, "calendar", "calendar", "settings.schema.panels.position-calendar.label",
+        "settings.schema.panels.position-calendar.description", cfg.shell.panel.calendarPosition
+    ));
+    entries.push_back(makeEntry(
+        SettingsSection::Panels, "weather", tr("settings.schema.panels.placement-weather.label"),
+        tr("settings.schema.panels.placement-weather.description"), {"shell", "panel", "weather_placement"},
+        asSegmented(enumSelect(kPanelPlacements, cfg.shell.panel.weatherPlacement)),
+        "attached floating bar panel weather position"
+    ));
+    entries.push_back(panelPositionEntry(
+        SettingsSection::Panels, "weather", "weather", "settings.schema.panels.position-weather.label",
+        "settings.schema.panels.position-weather.description", cfg.shell.panel.weatherPosition
     ));
     entries.push_back(makeEntry(
         SettingsSection::Panels, "polkit", tr("settings.schema.panels.placement-polkit.label"),
@@ -222,18 +247,6 @@ namespace settings::registry {
           "size dimension wide narrow"
       ));
     }
-    entries.push_back(makeEntry(
-        SettingsSection::ControlCenter, "navigation", tr("settings.schema.panels.control-center-sidebar.label"),
-        tr("settings.schema.panels.control-center-sidebar.description"), {"control_center", "sidebar"},
-        asSegmented(enumSelect(kControlCenterSidebarModes, cfg.controlCenter.sidebarMode)),
-        "full compact none sidebar icons narrow hidden"
-    ));
-    entries.push_back(makeEntry(
-        SettingsSection::ControlCenter, "navigation", tr("settings.schema.panels.control-center-sidebar-section.label"),
-        tr("settings.schema.panels.control-center-sidebar-section.description"), {"control_center", "sidebar_section"},
-        asSegmented(enumSelect(kControlCenterSidebarModes, cfg.controlCenter.sidebarSectionMode)),
-        "full compact none sidebar icons narrow hidden tab direct widget shortcut"
-    ));
     {
       MultiSelectSetting tabs;
       const auto catalog = ControlCenterPanel::hideableTabCatalog();

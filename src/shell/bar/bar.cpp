@@ -7,6 +7,7 @@
 #include "core/scoped_timer.h"
 #include "core/timer_manager.h"
 #include "core/ui_phase.h"
+#include "cursor-shape-v1-client-protocol.h"
 #include "idle/idle_inhibitor.h"
 #include "ipc/ipc_arg_parse.h"
 #include "ipc/ipc_service.h"
@@ -18,6 +19,7 @@
 #include "shell/bar/bar_reserved_zone.h"
 #include "shell/bar/widget.h"
 #include "shell/bar/widget_gesture_defaults.h"
+#include "shell/bar/widgets/control_center_widget.h"
 #include "shell/bar/widgets/plugin_widget.h"
 #include "shell/bar/widgets/taskbar_widget.h"
 #include "shell/bar/widgets/tray_widget.h"
@@ -52,28 +54,40 @@ namespace {
   constexpr std::int32_t kAutoHideTriggerPx = 3;
   constexpr float kAutoHideSlideExtraPx = 4.0F;
 
-  void styleGlassIsland(Box& box) {
+  void styleGlassIsland(Box& box, float hoverProgress = 0.0F) {
     const auto& gs = glassSettings();
-    const float islandAlpha = std::clamp(gs.islandOpacity, 0.0F, 1.0F);
-    const float smokedAlpha = islandAlpha <= 0.001F
+    const float clampedHover = std::clamp(hoverProgress, 0.0F, 1.0F);
+    const float baseAlpha = shell::panel_surface::glassOuterOpacity(gs.tint);
+    const float smokedAlpha =
+        clampedHover > 0.0F ? std::clamp(baseAlpha + 0.055F * clampedHover, 0.0F, 0.94F) : baseAlpha;
+    const float baseRimAlpha =
+        gs.panelBorderOpacity > 0.0F ? std::clamp(gs.panelBorderOpacity * 1.25F, 0.0F, 1.0F) : 0.0F;
+    const float rimAlpha = baseRimAlpha <= 0.0F
         ? 0.0F
-        : std::clamp(islandAlpha + (shell::panel_surface::glassOuterOpacity(gs.tint) - 0.18F), 0.0F, 0.92F);
-    const float islandBorderAlpha = std::clamp(gs.islandBorderOpacity, 0.0F, 1.0F);
-    const float rimAlpha = islandBorderAlpha <= 0.001F
-        ? 0.0F
-        : std::max(islandBorderAlpha, std::clamp(gs.panelBorderOpacity, 0.0F, 1.0F));
-    const float islandBorderW = std::clamp(gs.islandBorderWidth, 0.0F, 6.0F);
-    const float rimWidth = islandBorderW <= 0.001F
-        ? 0.0F
-        : std::max(islandBorderW, std::clamp(gs.panelBorderWidth, 0.0F, 4.0F));
-    const float radius = std::clamp(gs.islandRadius, 0.0F, 36.0F);
+        : (clampedHover > 0.0F ? std::clamp(baseRimAlpha + 0.16F * clampedHover, 0.0F, 1.0F) : baseRimAlpha);
+    const float rimWidth = shell::panel_surface::borderWidth(nullptr);
+    const float pillRadius = (box.width() > 0.0F && box.height() > 0.0F)
+        ? std::min(box.width(), box.height()) * 0.5F
+        : std::clamp(gs.islandRadius, 0.0F, 36.0F);
     box.setFill(shell::panel_surface::glassOuterFillWithAlpha(smokedAlpha));
     if (rimWidth > 0.0F && rimAlpha > 0.0F) {
       box.setBorder(shell::panel_surface::specularRimColor(rimAlpha), rimWidth);
     } else {
       box.clearBorder();
     }
-    box.setRadius(radius);
+    box.setRadius(pillRadius);
+  }
+
+  void applySkipGlassToSubtree(Node* node) {
+    if (node == nullptr) {
+      return;
+    }
+    if (auto* box = dynamic_cast<Box*>(node)) {
+      box->setSkipGlass(true);
+    }
+    for (const auto& child : node->children()) {
+      applySkipGlassToSubtree(child.get());
+    }
   }
 
   std::string activeWorkspaceId(const std::vector<Workspace>& workspaces) {
@@ -1217,6 +1231,13 @@ namespace {
       instance.endSection->setPadding(0.0F);
     }
 
+    const bool showIslands = instance.barConfig.backgroundOpacity <= 0.01F;
+    if (showIslands && !isVertical && instance.centerWidgets.size() > 1) {
+      instance.centerSection->setGap(std::max(static_cast<float>(instance.barConfig.widgetSpacing), 12.0F));
+    } else {
+      instance.centerSection->setGap(static_cast<float>(instance.barConfig.widgetSpacing));
+    }
+
     configureSection(instance.startSection, FlexJustify::Start);
     configureSection(instance.centerSection, FlexJustify::Center);
     configureSection(instance.endSection, FlexJustify::End);
@@ -1313,11 +1334,10 @@ namespace {
       );
     }
 
-    const bool showIslands = instance.barConfig.backgroundOpacity <= 0.01F;
     const float barMainExtent = isVertical ? barAreaH : barAreaW;
     auto updateIsland = [showIslands, isVertical, slotCross, barMainExtent](
                             Box* island, const Node* slot, const Flex* section,
-                            const std::vector<std::unique_ptr<Widget>>& widgets
+                            const std::vector<std::unique_ptr<Widget>>& widgets, float extraEndPad, float hoverProgress
                         ) {
       if (island == nullptr || slot == nullptr || section == nullptr) {
         return;
@@ -1347,10 +1367,10 @@ namespace {
         island->setVisible(false);
         return;
       }
-      constexpr float kIslandPad = 10.0F;
+      constexpr float kIslandPad = 16.0F;
       const float slotMainPos = isVertical ? slot->y() : slot->x();
       const float absStart = std::max(0.0F, slotMainPos + minMain - kIslandPad);
-      const float absEnd = std::min(barMainExtent, slotMainPos + maxMain + kIslandPad);
+      const float absEnd = std::min(barMainExtent, slotMainPos + maxMain + kIslandPad + extraEndPad);
       const float mainSpan = std::max(0.0F, absEnd - absStart);
       if (mainSpan <= 1.0F) {
         island->setVisible(false);
@@ -1363,11 +1383,68 @@ namespace {
         island->setPosition(absStart, slot->y());
         island->setSize(mainSpan, slotCross);
       }
+      styleGlassIsland(*island, hoverProgress);
+      island->setRadius(std::min(island->width(), island->height()) * 0.5F);
       island->setVisible(true);
     };
-    updateIsland(instance.startIslandBg, instance.startSlot, instance.startSection, instance.startWidgets);
-    updateIsland(instance.centerIslandBg, instance.centerSlot, instance.centerSection, instance.centerWidgets);
-    updateIsland(instance.endIslandBg, instance.endSlot, instance.endSection, instance.endWidgets);
+    updateIsland(
+        instance.startIslandBg, instance.startSlot, instance.startSection, instance.startWidgets, 0.0F,
+        instance.startIslandHover
+    );
+    updateIsland(
+        instance.centerIslandBg, instance.centerSlot, instance.centerSection, instance.centerWidgets,
+        0.0F, instance.centerIslandHover
+    );
+    updateIsland(
+        instance.endIslandBg, instance.endSlot, instance.endSection, instance.endWidgets, 0.0F,
+        instance.endIslandHover
+    );
+
+    // Subtle vertical hairline dividers between logical clusters inside the central floating island.
+    std::vector<const Node*> visibleCenterChildren;
+    if (showIslands && !isVertical && instance.centerSection != nullptr) {
+      for (const auto& child : instance.centerSection->children()) {
+        if (child && child->visible() && child->width() > 0.5F && child->height() > 0.5F) {
+          visibleCenterChildren.push_back(child.get());
+        }
+      }
+    }
+    const std::size_t dividerCount = visibleCenterChildren.size() > 1 ? visibleCenterChildren.size() - 1 : 0;
+    while (instance.centerIslandDividers.size() < dividerCount && instance.centerSlot != nullptr) {
+      auto divider = ui::box({
+          .fill = scaleAlpha(colorSpecFromRole(ColorRole::OnSurface), 0.18F),
+          .radius = 0.5F,
+          .width = 1.0F,
+          .height = 14.0F,
+          .visible = false,
+          .participatesInLayout = false,
+          .configure = [](Box& box) {
+            box.setHitTestVisible(false);
+            box.setSkipGlass(true);
+            box.setZIndex(1);
+          },
+      });
+      instance.centerIslandDividers.push_back(static_cast<Box*>(instance.centerSlot->addChild(std::move(divider))));
+    }
+    const float dividerHeight = std::min(14.0F, std::max(8.0F, slotCross - 18.0F));
+    const float dividerY = std::round((slotCross - dividerHeight) * 0.5F);
+    for (std::size_t i = 0; i < instance.centerIslandDividers.size(); ++i) {
+      Box* div = instance.centerIslandDividers[i];
+      if (div == nullptr) {
+        continue;
+      }
+      if (i < dividerCount) {
+        const Node* prev = visibleCenterChildren[i];
+        const Node* next = visibleCenterChildren[i + 1];
+        const float midX = instance.centerSection->x() + (prev->x() + prev->width() + next->x()) * 0.5F;
+        div->setPosition(std::round(midX - 0.5F), dividerY);
+        div->setSize(1.0F, dividerHeight);
+        div->setFill(scaleAlpha(colorSpecFromRole(ColorRole::OnSurface), 0.18F));
+        div->setVisible(true);
+      } else {
+        div->setVisible(false);
+      }
+    }
 
     applyBarWidgetHitTargets(instance.startSection, instance.startSlot, isVertical);
     applyBarWidgetHitTargets(instance.centerSection, instance.centerSlot, isVertical);
@@ -1616,13 +1693,13 @@ bool Bar::initialize(const BarServices& services) {
                 continue;
               }
               if (instUp->startIslandBg != nullptr) {
-                styleGlassIsland(*instUp->startIslandBg);
+                styleGlassIsland(*instUp->startIslandBg, instUp->startIslandHover);
               }
               if (instUp->centerIslandBg != nullptr) {
-                styleGlassIsland(*instUp->centerIslandBg);
+                styleGlassIsland(*instUp->centerIslandBg, instUp->centerIslandHover);
               }
               if (instUp->endIslandBg != nullptr) {
-                styleGlassIsland(*instUp->endIslandBg);
+                styleGlassIsland(*instUp->endIslandBg, instUp->endIslandHover);
               }
               applyBarCompositorBlur(*instUp);
               if (instUp->surface != nullptr) {
@@ -2934,6 +3011,7 @@ void Bar::attachWidgetsToSections(BarInstance& instance) {
 
       widget->create();
       if (widget->outerNode() != nullptr) {
+        applySkipGlassToSubtree(widget->outerNode());
         instance.widgetByRoot[widget->outerNode()] = widget.get();
       }
     }
@@ -2970,6 +3048,7 @@ void Bar::attachWidgetsToSections(BarInstance& instance) {
           .out = &bgPtr,
           .fill = scaleAlpha(cap.fill, cap.opacity),
           .configure = [&cap, scale](Box& bg) {
+            bg.setSkipGlass(true);
             if (cap.border.has_value()) {
               bg.setBorder(*cap.border, cap.borderWidth * scale);
             } else {
@@ -3065,6 +3144,7 @@ void Bar::attachWidgetsToSections(BarInstance& instance) {
           .out = &bgPtr,
           .fill = scaleAlpha(cap.fill, cap.opacity),
           .configure = [&cap, scale](Box& bg) {
+            bg.setSkipGlass(true);
             if (cap.border.has_value()) {
               bg.setBorder(*cap.border, cap.borderWidth * scale);
             } else {
@@ -3162,6 +3242,42 @@ void Bar::attachWidgetsToSections(BarInstance& instance) {
   attach(instance.startWidgets, instance.startCapsuleRuns, instance.startSection);
   attach(instance.centerWidgets, instance.centerCapsuleRuns, instance.centerSection);
   attach(instance.endWidgets, instance.endCapsuleRuns, instance.endSection);
+}
+
+void Bar::updateIslandHoverGlow(BarInstance& instance, float sx, float sy) {
+  auto updateOne = [&instance, sx, sy](Box* island, bool& wasHovered, float& progress) {
+    if (island == nullptr) {
+      return;
+    }
+    if (!island->visible()) {
+      if (wasHovered || progress > 0.0F) {
+        wasHovered = false;
+        progress = 0.0F;
+        instance.animations.cancelForOwner(&progress);
+      }
+      return;
+    }
+    const bool nowHovered = pointInsideNode(island, sx, sy);
+    if (nowHovered == wasHovered) {
+      return;
+    }
+    wasHovered = nowHovered;
+    instance.animations.cancelForOwner(&progress);
+    instance.animations.animate(
+        progress, nowHovered ? 1.0F : 0.0F, 180, Easing::EaseOutCubic,
+        [island, &progress, surface = instance.surface.get()](float p) {
+          progress = p;
+          styleGlassIsland(*island, p);
+          if (surface != nullptr) {
+            surface->requestRedraw();
+          }
+        },
+        {}, &progress
+    );
+  };
+  updateOne(instance.startIslandBg, instance.startIslandHovered, instance.startIslandHover);
+  updateOne(instance.centerIslandBg, instance.centerIslandHovered, instance.centerIslandHover);
+  updateOne(instance.endIslandBg, instance.endIslandHovered, instance.endIslandHover);
 }
 
 void Bar::updateWidgetHoverHighlight(BarInstance& instance, InputArea* hoveredArea) {
@@ -3440,13 +3556,18 @@ bool Bar::wantsSecondTicks() const {
 
 void Bar::applyBackgroundPalette(BarInstance& instance) {
   if (instance.startIslandBg != nullptr) {
-    styleGlassIsland(*instance.startIslandBg);
+    styleGlassIsland(*instance.startIslandBg, instance.startIslandHover);
   }
   if (instance.centerIslandBg != nullptr) {
-    styleGlassIsland(*instance.centerIslandBg);
+    styleGlassIsland(*instance.centerIslandBg, instance.centerIslandHover);
   }
   if (instance.endIslandBg != nullptr) {
-    styleGlassIsland(*instance.endIslandBg);
+    styleGlassIsland(*instance.endIslandBg, instance.endIslandHover);
+  }
+  for (Box* div : instance.centerIslandDividers) {
+    if (div != nullptr) {
+      div->setFill(scaleAlpha(colorSpecFromRole(ColorRole::OnSurface), 0.18F));
+    }
   }
   if (instance.bg == nullptr) {
     return;
@@ -3454,13 +3575,10 @@ void Bar::applyBackgroundPalette(BarInstance& instance) {
   auto style = instance.bg->style();
   if (shell::panel_surface::isGlassMode() && instance.barConfig.backgroundOpacity > 0.01F) {
     const auto& gs = glassSettings();
-    style.fill = resolveColorSpec(
-        shell::panel_surface::glassOuterFillWithAlpha(
-            std::min(instance.barConfig.backgroundOpacity, shell::panel_surface::glassOuterOpacity(gs.tint))
-        )
-    );
-    style.border = resolveColorSpec(shell::panel_surface::specularRimColor(gs.panelBorderOpacity));
-    style.borderWidth = gs.panelBorderOpacity > 0.0F ? std::clamp(gs.panelBorderWidth, 0.0F, 4.0F) : 0.0F;
+    const float glassAlpha = shell::panel_surface::glassOuterOpacity(gs.tint);
+    style.fill = resolveColorSpec(shell::panel_surface::glassOuterFill());
+    style.border = resolveColorSpec(shell::panel_surface::borderColor(nullptr, glassAlpha));
+    style.borderWidth = gs.panelBorderOpacity > 0.0F ? shell::panel_surface::borderWidth(nullptr) : 0.0F;
   } else {
     style.fill = colorForRole(ColorRole::Surface, instance.barConfig.backgroundOpacity);
     style.border = resolveColorSpec(instance.barConfig.border);
@@ -3889,16 +4007,13 @@ void Bar::buildScene(BarInstance& instance, std::uint32_t width, std::uint32_t h
   if (instance.bg != nullptr) {
     const bool useGlassBarBg = shell::panel_surface::isGlassMode() && instance.barConfig.backgroundOpacity > 0.01F;
     const auto& gs = glassSettings();
+    const float glassAlpha = shell::panel_surface::glassOuterOpacity(gs.tint);
     const RoundedRectStyle bgStyle{
         .fill = useGlassBarBg
-            ? resolveColorSpec(
-                  shell::panel_surface::glassOuterFillWithAlpha(
-                      std::min(instance.barConfig.backgroundOpacity, shell::panel_surface::glassOuterOpacity(gs.tint))
-                  )
-              )
+            ? resolveColorSpec(shell::panel_surface::glassOuterFill())
             : colorForRole(ColorRole::Surface, instance.barConfig.backgroundOpacity),
         .border = useGlassBarBg
-            ? resolveColorSpec(shell::panel_surface::specularRimColor(gs.panelBorderOpacity))
+            ? resolveColorSpec(shell::panel_surface::borderColor(m_config, glassAlpha))
             : resolveColorSpec(instance.barConfig.border),
         .fillMode = FillMode::Solid,
         .corners = concave.corners,
@@ -3906,7 +4021,7 @@ void Bar::buildScene(BarInstance& instance, std::uint32_t width, std::uint32_t h
         .radius = concave.radii,
         .softness = 0.0F,
         .borderWidth = useGlassBarBg
-            ? (gs.panelBorderOpacity > 0.0F ? std::clamp(gs.panelBorderWidth, 0.0F, 4.0F) : 0.0F)
+            ? (gs.panelBorderOpacity > 0.0F ? shell::panel_surface::borderWidth(m_config) : 0.0F)
             : instance.barConfig.borderWidth,
     };
     instance.bg->setStyle(bgStyle);
@@ -4140,6 +4255,7 @@ bool Bar::onPointerEvent(const PointerEvent& event) {
     if (m_hoveredInstance != entered) {
       break;
     }
+    updateIslandHoverGlow(*entered, static_cast<float>(event.sx), static_cast<float>(event.sy));
     if (barSupportsSlideBehavior(m_hoveredInstance->barConfig) && m_hoveredInstance->sceneRoot != nullptr) {
       revealAutoHideBar(*m_hoveredInstance);
     }
@@ -4149,6 +4265,7 @@ bool Bar::onPointerEvent(const PointerEvent& event) {
     if (m_hoveredInstance != nullptr) {
       m_hoveredInstance->pointerInside = false;
       m_hoveredInstance->inputDispatcher.pointerLeave();
+      updateIslandHoverGlow(*m_hoveredInstance, -1.0F, -1.0F);
       updateAccordionExpansion(*m_hoveredInstance, nullptr);
       updateWidgetPeek(*m_hoveredInstance, nullptr);
       const bool suppressAutoHide =
@@ -4173,6 +4290,7 @@ bool Bar::onPointerEvent(const PointerEvent& event) {
     if (m_hoveredInstance != hovered) {
       break;
     }
+    updateIslandHoverGlow(*hovered, static_cast<float>(event.sx), static_cast<float>(event.sy));
     updateAccordionExpansion(*hovered, hovered->inputDispatcher.hoveredArea());
     break;
   }

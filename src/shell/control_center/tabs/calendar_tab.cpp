@@ -3,6 +3,7 @@
 #include "calendar/calendar_service.h"
 #include "config/config_service.h"
 #include "core/ui_phase.h"
+#include "cursor-shape-v1-client-protocol.h"
 #include "i18n/i18n.h"
 #include "render/animation/animation.h"
 #include "render/animation/animation_manager.h"
@@ -18,32 +19,110 @@
 #include "ui/builders.h"
 #include "ui/controls/button.h"
 #include "ui/controls/flex.h"
+#include "ui/controls/label.h"
 #include "ui/controls/scroll_view.h"
 
 #include <algorithm>
 #include <chrono>
+#include <climits>
 #include <cmath>
+#include <cstddef>
+#include <cwchar>
+#include <cwctype>
 #include <memory>
 #include <wayland-client-protocol.h>
 
 namespace {
 
+  constexpr float kCalendarCardPadding = 18.0F;
   constexpr float kCalendarGridGap = Style::spaceXs;
-  constexpr float kCalendarNavButtonSize = Style::controlHeightSm;
-  constexpr float kCalendarWeekdayRowHeight = Style::fontSizeCaption + Style::spaceXs;
-  constexpr float kCalendarHeaderHeight = Style::controlHeightSm;
+  constexpr float kCalendarNavButtonSize = 30.0F;
+  constexpr float kCalendarNavGap = 4.0F;
+  constexpr float kCalendarWeekdayRowHeight = 20.0F;
+  constexpr float kCalendarHeaderHeight = 44.0F;
   constexpr float kCalendarCellSizeMin = 24.0F;
-  constexpr float kCalendarCellSizeMax = Style::controlHeightLg + Style::spaceXs;
-  constexpr float kCalendarDayButtonSizeMax = Style::controlHeight;
+  constexpr float kCalendarCellSizeMax = 50.0F;
+  constexpr float kCalendarDayButtonSizeMax = 42.0F;
+  constexpr float kCalendarMonthTitleFontSize = 20.0F;
+  constexpr float kCalendarYearTitleFontSize = 20.0F;
+  constexpr float kCalendarSubtitleFontSize = 11.5F;
+  constexpr float kCalendarWeekdayFontSize = 11.0F;
+  constexpr float kCalendarDayFontSize = 14.0F;
   constexpr float kCalendarLayoutEpsilon = 0.5F;
   // Week-number column: a fraction of a day column so it stays visually subordinate, floored at the
   // width of the two digits it holds (as a multiple of the caption font size) so it can never clip.
   constexpr float kCalendarWeekColumnRatio = 0.55F;
   constexpr float kCalendarWeekColumnMinFontScale = 1.45F;
 
-  std::string formatShellDate(const ConfigService* config) {
-    const char* format = config != nullptr ? config->config().shell.dateFormat.c_str() : "%A, %x";
-    return formatLocalTime(format);
+  Button::ButtonPalette appleNavButtonPalette() {
+    const ColorSpec labelColor = colorSpecFromRole(ColorRole::OnSurfaceVariant);
+    const ColorSpec activeLabelColor = colorSpecFromRole(ColorRole::OnSurface);
+    return Button::ButtonPalette{
+        .borderWidth = 0.0F,
+        .normal =
+            {
+                .bg = ColorSpec{},
+                .border = ColorSpec{},
+                .label = labelColor,
+            },
+        .hover =
+            {
+                .bg = shell::panel_surface::specularRimColor(0.10F),
+                .border = ColorSpec{},
+                .label = activeLabelColor,
+            },
+        .pressed =
+            {
+                .bg = shell::panel_surface::specularRimColor(0.18F),
+                .border = ColorSpec{},
+                .label = activeLabelColor,
+            },
+        .disabled =
+            {
+                .bg = ColorSpec{},
+                .border = ColorSpec{},
+                .label = scaleAlpha(labelColor, Style::disabledAlpha),
+            },
+    };
+  }
+
+  std::string toUpperUtf8(std::string text) {
+    std::string out;
+    out.reserve(text.size());
+    std::mbstate_t in{};
+    std::mbstate_t outState{};
+    std::size_t offset = 0;
+    while (offset < text.size()) {
+      wchar_t wc = 0;
+      const std::size_t len = std::mbrtowc(&wc, text.data() + offset, text.size() - offset, &in);
+      if (len == 0) {
+        break;
+      }
+      if (len == static_cast<std::size_t>(-1) || len == static_cast<std::size_t>(-2)) {
+        out.push_back(text[offset]);
+        ++offset;
+        in = {};
+        continue;
+      }
+      char encoded[MB_LEN_MAX];
+      const std::size_t encodedLen =
+          std::wcrtomb(encoded, static_cast<wchar_t>(std::towupper(static_cast<std::wint_t>(wc))), &outState);
+      if (encodedLen == static_cast<std::size_t>(-1)) {
+        out.append(text, offset, len);
+      } else {
+        out.append(encoded, encodedLen);
+      }
+      offset += len;
+    }
+    return out;
+  }
+
+  std::string todaySubtitleText() {
+#ifdef __GLIBC__
+    return toUpperUtf8(formatLocalTime("%A, %-d %B"));
+#else
+    return toUpperUtf8(formatLocalTime("%A, %d %B"));
+#endif
   }
 } // namespace
 
@@ -91,38 +170,15 @@ std::unique_ptr<Flex> CalendarTab::create() {
 
   auto calendarCard = ui::column({
       .out = &m_card,
+      .align = FlexAlign::Stretch,
       .gap = Style::spaceSm * scale,
-      .configure = [scale, opacity = panelCardOpacity()](Flex& card) {
-        control_center::applySectionCardStyle(card, scale, opacity);
+      .configure = [scale](Flex& card) {
+        card.setSkipGlass(true);
+        card.clearFill();
+        card.clearBorder();
+        card.setPadding(kCalendarCardPadding * scale);
       },
   });
-
-  calendarCard->addChild(
-      ui::label({
-          .out = &m_todayLabel,
-          .text = formatShellDate(m_config),
-          .fontSize = Style::fontSizeBody * scale,
-          .fontWeight = FontWeight::Medium,
-          .color = colorSpecFromRole(ColorRole::Secondary),
-          .maxLines = 1,
-          .ellipsize = TextEllipsize::End,
-          .configure = [this](Label& label) {
-            label.setHitTestVisible(true);
-            label.setOnClick([this](const InputArea::PointerData&) {
-              const calendar_view::State state = calendar_view::stateForOffset(m_monthOffset);
-              const bool focusedOnToday = m_monthOffset == 0
-                  && m_selectedYear == state.current.year
-                  && m_selectedMonth == state.current.month
-                  && m_selectedDay == state.current.day;
-              if (focusedOnToday) {
-                return;
-              }
-              focusToday();
-              PanelManager::instance().refresh();
-            });
-          },
-      })
-  );
 
   auto header = ui::row({
       .out = &m_header,
@@ -132,48 +188,115 @@ std::unique_ptr<Flex> CalendarTab::create() {
       .minHeight = kCalendarHeaderHeight * scale,
   });
 
-  const bool glassMode = shell::panel_surface::isGlassMode(m_config);
-  auto previousSlot = ui::row(
-      {.out = &m_previousSlot, .align = FlexAlign::Center, .justify = FlexJustify::Center},
+  auto dateHero = ui::column(
+      {
+          .out = &m_dateHero,
+          .align = FlexAlign::Start,
+          .justify = FlexJustify::Center,
+          .gap = 2.0F * scale,
+          .flexGrow = 1.0F,
+      },
+      ui::row(
+          {
+              .align = FlexAlign::Center,
+              .gap = 6.0F * scale,
+          },
+          ui::label({
+              .out = &m_monthLabel,
+              .fontSize = kCalendarMonthTitleFontSize * scale,
+              .fontWeight = FontWeight::Bold,
+              .color = colorSpecFromRole(ColorRole::OnSurface),
+              .maxLines = 1,
+              .ellipsize = TextEllipsize::End,
+          }),
+          ui::label({
+              .out = &m_yearLabel,
+              .fontSize = kCalendarYearTitleFontSize * scale,
+              .fontWeight = FontWeight::Medium,
+              .fontFeatures = "tnum",
+              .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+              .maxLines = 1,
+          })
+      ),
+      ui::label({
+          .out = &m_weekdayLabel,
+          .text = todaySubtitleText(),
+          .fontSize = kCalendarSubtitleFontSize * scale,
+          .fontWeight = FontWeight::Bold,
+          .color = colorSpecFromRole(ColorRole::Primary),
+          .maxLines = 1,
+          .ellipsize = TextEllipsize::End,
+      })
+  );
+  dateHero->addChild(
+      ui::inputArea({
+          .out = &m_dateHeroInput,
+          .zIndex = 1,
+          .participatesInLayout = false,
+          .onClick =
+              [this](const InputArea::PointerData&) {
+                const calendar_view::State state = calendar_view::stateForOffset(m_monthOffset);
+                const bool focusedOnToday = m_monthOffset == 0
+                    && m_selectedYear == state.current.year
+                    && m_selectedMonth == state.current.month
+                    && m_selectedDay == state.current.day;
+                if (focusedOnToday) {
+                  return;
+                }
+                focusToday();
+                PanelManager::instance().refresh();
+              },
+      })
+  );
+  header->addChild(std::move(dateHero));
+
+  const auto configureNavButton = [scale](Button& button) {
+    button.setSkipGlass(true);
+    button.setGlyphSize(14.0F * scale);
+    button.setCustomPalette(appleNavButtonPalette());
+  };
+
+  auto navRow = ui::row({
+      .out = &m_navRow,
+      .align = FlexAlign::Center,
+      .justify = FlexJustify::Center,
+      .gap = kCalendarNavGap * scale,
+      .configure = [](Flex& row) { row.setSkipGlass(true); },
+  });
+
+  navRow->addChild(
       ui::button({
           .out = &m_previousButton,
           .glyph = Style::rtl() ? "chevron-right" : "chevron-left",
           .variant = ButtonVariant::Ghost,
           .minWidth = kCalendarNavButtonSize * scale,
           .minHeight = kCalendarNavButtonSize * scale,
-          .radius = glassMode ? kCalendarNavButtonSize * 0.5F * scale : Style::scaledRadiusMd(scale),
+          .padding = 0.0F,
+          .radius = kCalendarNavButtonSize * 0.5F * scale,
+          .width = kCalendarNavButtonSize * scale,
+          .height = kCalendarNavButtonSize * scale,
           .onClick = [this] { changeMonthBy(-1); },
+          .configure = configureNavButton,
       })
   );
-  header->addChild(std::move(previousSlot));
 
-  auto monthWrap = ui::column(
-      {.out = &m_monthWrap, .align = FlexAlign::Center, .justify = FlexJustify::Center, .flexGrow = 1.0F},
-      ui::label({
-          .out = &m_monthLabel,
-          .fontSize = Style::fontSizeTitle * scale,
-          .fontWeight = FontWeight::Bold,
-          .color = colorSpecFromRole(ColorRole::OnSurface),
-          .maxLines = 1,
-          .ellipsize = TextEllipsize::End,
-      })
-  );
-  header->addChild(std::move(monthWrap));
-
-  auto nextSlot = ui::row(
-      {.out = &m_nextSlot, .align = FlexAlign::Center, .justify = FlexJustify::Center},
+  navRow->addChild(
       ui::button({
           .out = &m_nextButton,
           .glyph = Style::rtl() ? "chevron-left" : "chevron-right",
           .variant = ButtonVariant::Ghost,
           .minWidth = kCalendarNavButtonSize * scale,
           .minHeight = kCalendarNavButtonSize * scale,
-          .radius = glassMode ? kCalendarNavButtonSize * 0.5F * scale : Style::scaledRadiusMd(scale),
+          .padding = 0.0F,
+          .radius = kCalendarNavButtonSize * 0.5F * scale,
+          .width = kCalendarNavButtonSize * scale,
+          .height = kCalendarNavButtonSize * scale,
           .onClick = [this] { changeMonthBy(1); },
+          .configure = configureNavButton,
       })
   );
-  header->addChild(std::move(nextSlot));
 
+  header->addChild(std::move(navRow));
   calendarCard->addChild(std::move(header));
 
   auto gridViewport = ui::column({
@@ -277,6 +400,10 @@ void CalendarTab::doLayout(Renderer& renderer, float contentWidth, float bodyHei
 
   if (m_monthSlideAnimId != 0 && !m_startMonthSlideIn) {
     m_rootLayout->layout(renderer);
+    if (m_dateHero != nullptr && m_dateHeroInput != nullptr) {
+      m_dateHeroInput->setPosition(0.0F, 0.0F);
+      m_dateHeroInput->setFrameSize(m_dateHero->width(), m_dateHero->height());
+    }
     calendar_view::layoutEventLinkOverlays(m_eventListState);
     return;
   }
@@ -307,14 +434,16 @@ void CalendarTab::doLayout(Renderer& renderer, float contentWidth, float bodyHei
     beginSlideIn();
   }
   m_rootLayout->layout(renderer);
+  if (m_dateHero != nullptr && m_dateHeroInput != nullptr) {
+    m_dateHeroInput->setPosition(0.0F, 0.0F);
+    m_dateHeroInput->setFrameSize(m_dateHero->width(), m_dateHero->height());
+  }
   calendar_view::layoutEventLinkOverlays(m_eventListState);
 }
 
 void CalendarTab::doUpdate(Renderer& renderer) {
   (void)renderer;
-  if (m_todayLabel != nullptr) {
-    m_todayLabel->setText(formatShellDate(m_config));
-  }
+  updateDateHeroState();
 }
 
 void CalendarTab::setActive(bool active) {
@@ -350,11 +479,12 @@ void CalendarTab::onClose() {
   m_calendarArea = nullptr;
   m_card = nullptr;
   m_header = nullptr;
-  m_previousSlot = nullptr;
-  m_nextSlot = nullptr;
-  m_monthWrap = nullptr;
-  m_todayLabel = nullptr;
+  m_dateHero = nullptr;
+  m_dateHeroInput = nullptr;
   m_monthLabel = nullptr;
+  m_yearLabel = nullptr;
+  m_weekdayLabel = nullptr;
+  m_navRow = nullptr;
   m_previousButton = nullptr;
   m_nextButton = nullptr;
   m_toggleEventsCardButton = nullptr;
@@ -488,6 +618,28 @@ void CalendarTab::beginSlideIn() {
   );
 }
 
+void CalendarTab::updateDateHeroState() {
+  const calendar_view::State state = calendar_view::stateForOffset(m_monthOffset);
+  const bool onCurrentMonth = m_monthOffset == 0;
+  const bool focusedOnToday = onCurrentMonth
+      && m_selectedYear == state.current.year
+      && m_selectedMonth == state.current.month
+      && m_selectedDay == state.current.day;
+
+  if (m_weekdayLabel != nullptr) {
+    m_weekdayLabel->setText(todaySubtitleText());
+  }
+  if (m_dateHeroInput != nullptr) {
+    if (focusedOnToday) {
+      m_dateHeroInput->clearTooltip();
+      m_dateHeroInput->setCursorShape(WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT);
+    } else {
+      m_dateHeroInput->setTooltip(i18n::tr("control-center.calendar.today"));
+      m_dateHeroInput->setCursorShape(WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER);
+    }
+  }
+}
+
 void CalendarTab::rebuild() {
   uiAssertNotRendering("CalendarTab::rebuild");
   if (m_grid == nullptr || m_monthLabel == nullptr || m_card == nullptr) {
@@ -497,18 +649,19 @@ void CalendarTab::rebuild() {
   const float scale = contentScale();
   const float innerWidth = std::max(0.0F, m_card->width() - (m_card->paddingLeft() + m_card->paddingRight()));
   const float innerHeight = std::max(0.0F, m_card->height() - (m_card->paddingTop() + m_card->paddingBottom()));
-  const float navWidth = kCalendarNavButtonSize * scale * 2.0F + Style::spaceSm * scale * 2.0F;
-  const float monthWidth = std::max(0.0F, innerWidth - navWidth);
-  const float todayHeight = m_todayLabel != nullptr && m_todayLabel->height() > 0.0F
-      ? m_todayLabel->height()
-      : Style::fontSizeBody * 1.35F * scale;
+  const float navRowWidth = (kCalendarNavButtonSize * 2.0F + kCalendarNavGap) * scale;
+  const float dateHeroWidth = std::max(0.0F, innerWidth - navRowWidth - Style::spaceSm * scale);
+  const float headerHeight = m_header != nullptr && m_header->height() > 0.0F
+      ? std::max(m_header->height(), kCalendarHeaderHeight * scale)
+      : kCalendarHeaderHeight * scale;
   const float cardGap = m_card->gap();
-  const float gridHeightAvailable =
-      std::max(0.0F, innerHeight - todayHeight - kCalendarHeaderHeight * scale - cardGap * 2.0F);
+  const float hairlineThickness = std::max(1.0F, 1.0F * scale);
+  const float hairlineOverhead = hairlineThickness + kCalendarGridGap * scale;
+  const float gridHeightAvailable = std::max(0.0F, innerHeight - headerHeight - cardGap);
   const float weekdayHeight = kCalendarWeekdayRowHeight * scale;
   const float dayCellHeight = std::clamp(
-      (gridHeightAvailable - weekdayHeight - kCalendarGridGap * scale * 6.0F) / 6.0F, kCalendarCellSizeMin * scale,
-      kCalendarCellSizeMax * scale
+      (gridHeightAvailable - weekdayHeight - hairlineOverhead - kCalendarGridGap * scale * 6.0F) / 6.0F,
+      kCalendarCellSizeMin * scale, kCalendarCellSizeMax * scale
   );
 
   // The week-number column takes its share of the row before the day columns split the rest. It is
@@ -540,32 +693,21 @@ void CalendarTab::rebuild() {
   const float dayButtonSize = std::floor(std::min({buttonBudget, dayColumnWidth, kCalendarDayButtonSizeMax * scale}));
 
   if (m_header != nullptr) {
-    m_header->setSize(innerWidth, kCalendarHeaderHeight * scale);
+    m_header->setSize(innerWidth, headerHeight);
   }
-  if (m_previousSlot != nullptr) {
-    m_previousSlot->setSize(kCalendarNavButtonSize * scale, kCalendarHeaderHeight * scale);
+  if (m_dateHero != nullptr) {
+    m_dateHero->setSize(dateHeroWidth, headerHeight);
   }
-  if (m_nextSlot != nullptr) {
-    m_nextSlot->setSize(kCalendarNavButtonSize * scale, kCalendarHeaderHeight * scale);
+  if (m_weekdayLabel != nullptr) {
+    m_weekdayLabel->setMaxWidth(dateHeroWidth);
   }
-  if (m_previousButton != nullptr) {
-    m_previousButton->setSize(kCalendarNavButtonSize * scale, kCalendarNavButtonSize * scale);
-  }
-  if (m_nextButton != nullptr) {
-    m_nextButton->setSize(kCalendarNavButtonSize * scale, kCalendarNavButtonSize * scale);
-  }
-  if (m_monthWrap != nullptr) {
-    m_monthWrap->setSize(monthWidth, kCalendarHeaderHeight * scale);
-  }
-  m_monthLabel->setMaxWidth(monthWidth);
-  if (m_todayLabel != nullptr) {
-    m_todayLabel->setText(formatShellDate(m_config));
-    m_todayLabel->setMaxWidth(innerWidth);
-  }
+  m_monthLabel->setMaxWidth(std::max(60.0F, dateHeroWidth - 60.0F * scale));
+  updateDateHeroState();
 
   calendar_view::rebuildMonth({
       .grid = *m_grid,
       .monthLabel = *m_monthLabel,
+      .yearLabel = m_yearLabel,
       .snapshot = m_calendar != nullptr ? &m_calendar->snapshot() : nullptr,
       .selected = {.year = m_selectedYear, .month = m_selectedMonth, .day = m_selectedDay},
       .monthOffset = m_monthOffset,
@@ -584,6 +726,9 @@ void CalendarTab::rebuild() {
               .weekLaneInset = weekLaneInset,
               .weekDividerWidth = weekDividerWidth,
               .weekDaysGap = m_showWeekNumbers ? kCalendarGridGap * scale : 0.0F,
+              .weekdayFontSize = kCalendarWeekdayFontSize * scale,
+              .dayFontSize = kCalendarDayFontSize * scale,
+              .showWeekdayHairline = true,
           },
       .onDateSelected =
           [this](calendar_view::Date date, int monthShift) {

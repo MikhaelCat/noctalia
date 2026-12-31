@@ -1,8 +1,10 @@
 #include "shell/desktop/widgets/desktop_login_box_widget.h"
 
+#include "render/core/glass_settings.h"
 #include "render/core/renderer.h"
 #include "render/scene/node.h"
 #include "shell/lockscreen/lockscreen_login_box.h"
+#include "shell/panel/panel_surface_style.h"
 #include "ui/builders.h"
 #include "ui/palette.h"
 #include "ui/style.h"
@@ -41,15 +43,15 @@ void DesktopLoginBoxWidget::create() {
   m_panel = panel.get();
   rootNode->addChild(std::move(panel));
 
-  auto infoGhost = ui::box({});
+  auto infoGhost = ui::box({.configure = [](Box& box) { box.setSkipGlass(true); }});
   m_infoGhost = infoGhost.get();
   rootNode->addChild(std::move(infoGhost));
 
-  auto mediaGhost = ui::box({});
+  auto mediaGhost = ui::box({.configure = [](Box& box) { box.setSkipGlass(true); }});
   m_mediaGhost = mediaGhost.get();
   rootNode->addChild(std::move(mediaGhost));
 
-  auto weatherGhost = ui::box({});
+  auto weatherGhost = ui::box({.configure = [](Box& box) { box.setSkipGlass(true); }});
   m_weatherGhost = weatherGhost.get();
   rootNode->addChild(std::move(weatherGhost));
 
@@ -57,12 +59,13 @@ void DesktopLoginBoxWidget::create() {
   m_statusGhost = statusGhost.get();
   rootNode->addChild(std::move(statusGhost));
 
-  auto passwordGhost = ui::box({});
+  auto passwordGhost = ui::box({.configure = [](Box& box) { box.setSkipGlass(true); }});
   m_passwordGhost = passwordGhost.get();
   rootNode->addChild(std::move(passwordGhost));
 
   auto loginButtonGhost = ui::box({
       .fill = colorSpecFromRole(ColorRole::Primary, 0.9F),
+      .configure = [](Box& box) { box.setSkipGlass(true); },
   });
   m_loginButtonGhost = loginButtonGhost.get();
   rootNode->addChild(std::move(loginButtonGhost));
@@ -76,7 +79,7 @@ void DesktopLoginBoxWidget::create() {
   rootNode->addChild(std::move(loginGlyph));
 
   for (Box*& sessionSlot : m_sessionGhosts) {
-    auto sessionGhost = ui::box({});
+    auto sessionGhost = ui::box({.configure = [](Box& box) { box.setSkipGlass(true); }});
     sessionSlot = sessionGhost.get();
     rootNode->addChild(std::move(sessionGhost));
   }
@@ -123,19 +126,33 @@ void DesktopLoginBoxWidget::doLayout(Renderer& renderer) {
   const float panelHeight = lockscreen_login_box::defaultPanelHeight(style.layout, style.showSessionButtons, showInfo);
   const bool regular = style.layout == lockscreen_login_box::LayoutMode::Regular;
 
+  const bool glassMode = shell::panel_surface::isGlassMode();
+  const auto& gs = glassSettings();
+
   if (m_panel != nullptr) {
     m_panel->setPosition(0.0F, 0.0F);
     m_panel->setSize(panelWidth, panelHeight);
-    m_panel->setStyle(
-        RoundedRectStyle{
-            .fill = resolveColorSpec(style.panelFill),
-            .border = colorForRole(ColorRole::OutlineVariant, style.panelOpacity),
-            .fillMode = FillMode::Solid,
-            .softness = 1.0F,
-            .borderWidth = Style::borderWidth,
-        }
-    );
-    m_panel->setStyleRadius(style.panelRadius);
+    if (glassMode) {
+      m_panel->setFill(shell::panel_surface::glassOuterFill());
+      const float rimWidth = std::clamp(gs.panelBorderWidth, 0.0F, 4.0F);
+      if (rimWidth > 0.0F && gs.panelBorderOpacity > 0.0F) {
+        m_panel->setBorder(shell::panel_surface::specularRimColor(gs.panelBorderOpacity), rimWidth);
+      } else {
+        m_panel->clearBorder();
+      }
+      m_panel->setRadius(shell::panel_surface::cornerRadius(nullptr, 1.0F));
+    } else {
+      m_panel->setStyle(
+          RoundedRectStyle{
+              .fill = resolveColorSpec(style.panelFill),
+              .border = colorForRole(ColorRole::OutlineVariant, style.panelOpacity),
+              .fillMode = FillMode::Solid,
+              .softness = 1.0F,
+              .borderWidth = Style::borderWidth,
+          }
+      );
+      m_panel->setStyleRadius(style.panelRadius);
+    }
   }
 
   const float padV = Style::spaceLg;
@@ -239,16 +256,27 @@ void DesktopLoginBoxWidget::doLayout(Renderer& renderer) {
       m_statusGhost->setPosition(0.0F, authY);
       m_statusGhost->setSize(panelWidth, authH);
       m_statusGhost->setZIndex(2);
-      m_statusGhost->setStyle(
-          RoundedRectStyle{
-              .fill = resolveColorSpec(style.panelFill),
-              .border = colorForRole(ColorRole::OutlineVariant, style.panelOpacity),
-              .fillMode = FillMode::Solid,
-              .softness = 1.0F,
-              .borderWidth = Style::borderWidth,
-          }
-      );
-      m_statusGhost->setStyleRadius(style.panelRadius);
+      if (glassMode) {
+        m_statusGhost->setFill(shell::panel_surface::glassOuterFill());
+        const float rimWidth = std::clamp(gs.panelBorderWidth, 0.0F, 4.0F);
+        if (rimWidth > 0.0F && gs.panelBorderOpacity > 0.0F) {
+          m_statusGhost->setBorder(shell::panel_surface::specularRimColor(gs.panelBorderOpacity), rimWidth);
+        } else {
+          m_statusGhost->clearBorder();
+        }
+        m_statusGhost->setRadius(shell::panel_surface::cornerRadius(nullptr, 1.0F));
+      } else {
+        m_statusGhost->setStyle(
+            RoundedRectStyle{
+                .fill = resolveColorSpec(style.panelFill),
+                .border = colorForRole(ColorRole::OutlineVariant, style.panelOpacity),
+                .fillMode = FillMode::Solid,
+                .softness = 1.0F,
+                .borderWidth = Style::borderWidth,
+            }
+        );
+        m_statusGhost->setStyleRadius(style.panelRadius);
+      }
     }
   }
 

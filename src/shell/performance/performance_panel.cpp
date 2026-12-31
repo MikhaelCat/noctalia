@@ -1,5 +1,6 @@
 #include "shell/performance/performance_panel.h"
 
+#include "i18n/i18n.h"
 #include "shell/panel/panel_manager.h"
 #include "shell/panel/panel_surface_style.h"
 #include "shell/visuals/graph.h"
@@ -297,6 +298,7 @@ namespace {
         .radius = (kInnerDiscSize * 0.5F) * scale,
         .width = kInnerDiscSize * scale,
         .height = kInnerDiscSize * scale,
+        .configure = [](Box& box) { box.setSkipGlass(true); },
     });
     disc->setPosition(discInset, discInset);
     dial->addChild(std::move(disc));
@@ -345,6 +347,7 @@ namespace {
             .clipChildren = true,
             .width = kTileWidth * scale,
             .height = kTopRowHeight * scale,
+            .configure = [](Flex& card) { card.setSkipGlass(true); },
         },
         std::move(dial),
         ui::label({
@@ -414,10 +417,10 @@ void PerformancePanel::create() {
         .height = kTopRowHeight * sc,
     });
 
-    topRow->addChild(buildRingTile(m_cpuTile, "cpu-usage", "CPU", kCyanAccent, sc));
+    topRow->addChild(buildRingTile(m_cpuTile, "cpu-usage", i18n::tr("bar.widgets.sysmon.cpu"), kCyanAccent, sc));
     topRow->addChild(buildRingTile(m_tempTile, "cpu-temperature", "TEMP", kCyanAccent, sc));
-    topRow->addChild(buildRingTile(m_ramTile, "memory", "RAM", kLavenderAccent, sc));
-    topRow->addChild(buildRingTile(m_fourthTile, "storage", "DISK", kEmeraldAccent, sc));
+    topRow->addChild(buildRingTile(m_ramTile, "memory", i18n::tr("bar.widgets.sysmon.ram"), kLavenderAccent, sc));
+    topRow->addChild(buildRingTile(m_fourthTile, "storage", i18n::tr("bar.widgets.sysmon.disk"), kEmeraldAccent, sc));
 
     // Network oscilloscope card
     auto netCard = ui::column({
@@ -433,6 +436,7 @@ void PerformancePanel::create() {
         .clipChildren = true,
         .height = kTopRowHeight * sc,
         .flexGrow = 1.0F,
+        .configure = [](Flex& card) { card.setSkipGlass(true); },
     });
 
     // Header: NETWORK + live activity dot
@@ -440,7 +444,7 @@ void PerformancePanel::create() {
         ui::row(
             {.align = FlexAlign::Center, .gap = 4.0F * sc},
             ui::label({
-                .text = "NETWORK",
+                .text = i18n::tr("control-center.system.titles.network"),
                 .fontSize = 8.5F * sc,
                 .fontWeight = FontWeight::Bold,
                 .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
@@ -453,6 +457,7 @@ void PerformancePanel::create() {
                 .radius = 3.0F * sc,
                 .width = 6.0F * sc,
                 .height = 6.0F * sc,
+                .configure = [](Box& box) { box.setSkipGlass(true); },
             })
         )
     );
@@ -539,10 +544,11 @@ void PerformancePanel::create() {
             .radius = 10.0F * sc,
             .border = subtleGlassBorder(0.14F),
             .borderWidth = 0.75F * sc,
+            .configure = [](Flex& pill) { pill.setSkipGlass(true); },
         },
         ui::button({
             .out = &m_sortCpuButton,
-            .text = "CPU",
+            .text = i18n::tr("bar.widgets.sysmon.cpu"),
             .fontSize = 9.0F * sc,
             .selected = true,
             .customPalette = sortPalette,
@@ -563,7 +569,7 @@ void PerformancePanel::create() {
         }),
         ui::button({
             .out = &m_sortRamButton,
-            .text = "RAM",
+            .text = i18n::tr("bar.widgets.sysmon.ram"),
             .fontSize = 9.0F * sc,
             .selected = false,
             .customPalette = sortPalette,
@@ -593,6 +599,7 @@ void PerformancePanel::create() {
             .radius = 9.0F * sc,
             .border = subtleGlassBorder(0.13F),
             .borderWidth = 0.75F * sc,
+            .configure = [](Flex& pill) { pill.setSkipGlass(true); },
         },
         ui::label({
             .out = &m_procMetaLabel,
@@ -675,6 +682,7 @@ void PerformancePanel::create() {
               .clipChildren = true,
               .height = kProcCardHeight * sc,
               .flexGrow = 1.0F,
+              .configure = [](Flex& c) { c.setSkipGlass(true); },
           },
           // Top line: status dot + process name + right-aligned bold % / RAM value
           ui::row(
@@ -685,6 +693,7 @@ void PerformancePanel::create() {
                   .radius = 2.75F * sc,
                   .width = 5.5F * sc,
                   .height = 5.5F * sc,
+                  .configure = [](Box& box) { box.setSkipGlass(true); },
               }),
               ui::label({
                   .out = &pc.nameLabel,

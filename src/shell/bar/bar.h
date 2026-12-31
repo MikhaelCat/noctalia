@@ -140,6 +140,7 @@ private:
   void attachWidgetsToSections(BarInstance& instance);
   void updateWidgetHoverHighlight(BarInstance& instance, InputArea* hoveredArea);
   void animateWidgetHoverHighlight(BarInstance& instance, Widget& widget, bool hovered);
+  void updateIslandHoverGlow(BarInstance& instance, float sx, float sy);
   void updateAccordionExpansion(BarInstance& instance, InputArea* hoveredArea);
   void beginAccordionAnimation(BarInstance& instance, BarCapsuleRun& run, bool expanded);
   void updateWidgetPeek(BarInstance& instance, InputArea* hoveredArea);

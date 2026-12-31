@@ -7,6 +7,7 @@
 #include "system/directory_scanner.h"
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 #include <utility>
 #include <vector>
@@ -65,6 +66,24 @@ namespace settings::registry {
       e.visibleWhen = lockscreenOn;
       entries.push_back(std::move(e));
     }
+    entries.push_back(makeEntry(
+        SettingsSection::LockScreen, "idle", tr("settings.schema.idle.pre-action-fade.label"),
+        tr("settings.schema.idle.pre-action-fade.description"), {"idle", "pre_action_fade_seconds"},
+        StepperSetting{
+            .value = static_cast<int>(std::lround(std::clamp(cfg.idle.preActionFadeSeconds, 0.0F, 30.0F))),
+            .minValue = 0,
+            .maxValue = 30,
+            .step = 1,
+            .valueSuffix = "s"
+        },
+        "idle fade dim seconds overlay"
+    ));
+    entries.push_back(makeEntry(
+        SettingsSection::LockScreen, "idle", tr("settings.schema.idle.behaviors.label"),
+        tr("settings.schema.idle.behaviors.description"), {"idle", "behavior"},
+        IdleBehaviorsSetting{.items = cfg.idle.behaviors},
+        "idle behavior timeout command resume screen lock dpms suspend lock_and_suspend hibernate caffeine"
+    ));
     {
       auto e = makeEntry(
           SettingsSection::LockScreen, "authentication", tr("settings.schema.lockscreen.fingerprint.label"),

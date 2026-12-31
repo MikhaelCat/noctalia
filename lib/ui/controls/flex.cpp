@@ -315,6 +315,7 @@ void Flex::setSkipGlass(bool skip) {
 }
 
 void Flex::setCardStyle(float scale, float fillOpacity, bool showBorder) {
+  setSkipGlass(true);
   setFill(colorSpecFromRole(ColorRole::SurfaceContainer, fillOpacity));
   if (showBorder) {
     setBorder(colorSpecFromRole(ColorRole::OutlineVariant), Style::borderWidth);

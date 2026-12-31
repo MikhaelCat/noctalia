@@ -61,10 +61,9 @@ namespace {
     return value;
   }
 
-  constexpr float kCurrentGlyphSize = Style::controlHeightLg * 2.2F;
-
-  // How much to dim the weather effect's background scrim for text contrast.
-  constexpr float kWeatherScrimAlpha = 0.45F;
+  constexpr float kHeroGlyphSize = 76.0F;
+  constexpr float kHeroTempFontSize = 56.0F;
+  constexpr float kCityFontSize = 24.0F;
 
   std::string windDirectionLabel(int degrees) {
     static constexpr std::array<const char*, 8> kDirs = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
@@ -73,19 +72,171 @@ namespace {
     return kDirs[static_cast<std::size_t>(index)];
   }
 
+  // Apple Weather-inspired luminous icy-to-warm thermal spectrum.
+  Color thermalColorForCelsius(double tempC) {
+    struct Stop {
+      double temp;
+      Color color;
+    };
+    static constexpr std::array<Stop, 7> kStops = {{
+        {-20.0, rgbHex(0x4A8CFF)}, // Deep sapphire
+        {-10.0, rgbHex(0x38BDF8)}, // Electric cyan
+        {-2.0, rgbHex(0x67E8F9)},  // Glacial aqua
+        {2.0, rgbHex(0xA5F3FC)},   // Frost-mint
+        {12.0, rgbHex(0x5EEAD4)},  // Cool mint-teal
+        {20.0, rgbHex(0xFCD34D)},  // Warm amber
+        {30.0, rgbHex(0xFB923C)},  // Warm coral
+    }};
+    if (tempC <= kStops.front().temp) {
+      return kStops.front().color;
+    }
+    if (tempC >= kStops.back().temp) {
+      return kStops.back().color;
+    }
+    for (std::size_t i = 0; i + 1 < kStops.size(); ++i) {
+      if (tempC >= kStops[i].temp && tempC <= kStops[i + 1].temp) {
+        const float t =
+            static_cast<float>((tempC - kStops[i].temp) / (kStops[i + 1].temp - kStops[i].temp));
+        return ::lerpColor(kStops[i].color, kStops[i + 1].color, t);
+      }
+    }
+    return kStops.back().color;
+  }
+
+  Color relativeThermalColor(float frac, double weekMinC, double weekMaxC) {
+    struct Stop {
+      float pos;
+      Color color;
+    };
+    static constexpr std::array<Stop, 4> kWinterStops = {{
+        {0.00F, rgbHex(0x4A8CFF)}, // Deep sapphire
+        {0.35F, rgbHex(0x38BDF8)}, // Electric cyan
+        {0.70F, rgbHex(0x67E8F9)}, // Glacial aqua
+        {1.00F, rgbHex(0xA5F3FC)}, // Frost-mint
+    }};
+    static constexpr std::array<Stop, 4> kWinterThawStops = {{
+        {0.00F, rgbHex(0x4A8CFF)}, // Deep sapphire
+        {0.35F, rgbHex(0x38BDF8)}, // Electric cyan
+        {0.72F, rgbHex(0x67E8F9)}, // Glacial aqua
+        {1.00F, rgbHex(0xFCD34D)}, // Amber near 0C+
+    }};
+    static constexpr std::array<Stop, 4> kWarmStops = {{
+        {0.00F, rgbHex(0x5EEAD4)}, // Mint-teal
+        {0.38F, rgbHex(0xA7F3D0)}, // Soft warm mint
+        {0.72F, rgbHex(0xFCD34D)}, // Warm amber
+        {1.00F, rgbHex(0xFB923C)}, // Coral-orange
+    }};
+
+    const float clamped = std::clamp(frac, 0.0F, 1.0F);
+    const auto sampleStops = [clamped](const std::array<Stop, 4>& stops) -> Color {
+      for (std::size_t i = 0; i + 1 < stops.size(); ++i) {
+        if (clamped >= stops[i].pos && clamped <= stops[i + 1].pos) {
+          const float t = (clamped - stops[i].pos) / (stops[i + 1].pos - stops[i].pos);
+          return ::lerpColor(stops[i].color, stops[i + 1].color, t);
+        }
+      }
+      return stops.back().color;
+    };
+
+    if (weekMaxC <= 0.0) {
+      return sampleStops(kWinterStops);
+    }
+    if (weekMaxC <= 5.0 && weekMinC < 0.0) {
+      return sampleStops(kWinterThawStops);
+    }
+    if (weekMinC >= 12.0) {
+      return sampleStops(kWarmStops);
+    }
+    const double mappedTemp = weekMinC + static_cast<double>(clamped) * (weekMaxC - weekMinC);
+    return thermalColorForCelsius(mappedTemp);
+  }
+
+  Color blendedThermalColor(double tempC, float weekFrac, double weekMinC, double weekMaxC) {
+    const Color absColor = thermalColorForCelsius(tempC);
+    const Color relColor = relativeThermalColor(weekFrac, weekMinC, weekMaxC);
+    return ::lerpColor(absColor, relColor, 0.55F);
+  }
+
+  std::string localizedWeekdayAbbrev(int wday) {
+    if (wday < 0 || wday > 6) {
+      return {};
+    }
+    struct LangWeekdays {
+      std::string_view lang;
+      std::array<const char*, 7> names;
+    };
+    static constexpr std::array<LangWeekdays, 17> kTable = {{
+        {"ru", {"Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"}},
+        {"en", {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"}},
+        {"uk", {"Нд", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"}},
+        {"be", {"Нд", "Пн", "Аў", "Ср", "Чц", "Пт", "Сб"}},
+        {"de", {"So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"}},
+        {"fr", {"Dim", "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"}},
+        {"es", {"Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"}},
+        {"it", {"Dom", "Lun", "Mar", "Mer", "Gio", "Ven", "Sab"}},
+        {"pt", {"Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"}},
+        {"pl", {"Nd", "Pn", "Wt", "Śr", "Cz", "Pt", "Sb"}},
+        {"cs", {"Ne", "Po", "Út", "St", "Čt", "Pá", "So"}},
+        {"nl", {"Zo", "Ma", "Di", "Wo", "Do", "Vr", "Za"}},
+        {"sv", {"Sön", "Mån", "Tis", "Ons", "Tor", "Fre", "Lör"}},
+        {"tr", {"Paz", "Pzt", "Sal", "Çar", "Per", "Cum", "Cmt"}},
+        {"ja", {"日", "月", "火", "水", "木", "金", "土"}},
+        {"ko", {"일", "월", "화", "수", "목", "금", "토"}},
+        {"zh", {"周日", "周一", "周二", "周三", "周四", "周五", "周六"}},
+    }};
+
+    const std::string_view lang = i18n::Service::instance().language();
+    if (lang == "be-Latn") {
+      return {};
+    }
+    const auto idx = static_cast<std::size_t>(wday);
+    for (const auto& entry : kTable) {
+      if (lang == entry.lang
+          || (lang.size() > entry.lang.size() && lang.starts_with(entry.lang)
+              && (lang[entry.lang.size()] == '-' || lang[entry.lang.size()] == '_'))) {
+        return entry.names[idx];
+      }
+    }
+    return {};
+  }
+
+  void applyAppleGlassCard(Flex& card, const ConfigService* config, float scale, float opacity) {
+    applySectionCardStyle(card, scale, opacity);
+    shell::panel_surface::applyGlassCardChrome(card, config, scale, opacity);
+  }
+
+  ColorSpec subtleTrackFill(const ConfigService* config) {
+    if (shell::panel_surface::isLightGlassTheme()) {
+      return fixedColorSpec(Color{0.0F, 0.0F, 0.0F, 0.08F});
+    }
+    if (shell::panel_surface::isGlassMode(config)) {
+      return fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.10F});
+    }
+    return colorSpecFromRole(ColorRole::SurfaceContainerHigh, 0.65F);
+  }
+
 } // namespace
 
 WeatherTab::WeatherTab(WeatherService* weather, ConfigService* config) : m_weather(weather), m_config(config) {
-  m_forecastRows.fill(nullptr);
-  m_forecastSeparators.fill(nullptr);
-  m_forecastIconSlots.fill(nullptr);
-  m_forecastGlyphs.fill(nullptr);
-  m_forecastMetas.fill(nullptr);
-  m_forecastDescs.fill(nullptr);
-  m_forecastMinTemps.fill(nullptr);
-  m_forecastSep.fill(nullptr);
-  m_forecastMaxTemps.fill(nullptr);
-  m_forecastHitAreas.fill(nullptr);
+  m_dailyRows.fill(nullptr);
+  m_dailyDividers.fill(nullptr);
+  m_dailyDayLabels.fill(nullptr);
+  m_dailyGlyphs.fill(nullptr);
+  m_dailyMinLabels.fill(nullptr);
+  m_dailyBarTracks.fill(nullptr);
+  m_dailyBarFills.fill(nullptr);
+  m_dailyMaxLabels.fill(nullptr);
+  m_dailyHitAreas.fill(nullptr);
+  m_hourlyCards.fill(nullptr);
+  m_hourlyTimeLabels.fill(nullptr);
+  m_hourlyGlyphs.fill(nullptr);
+  m_hourlyTempLabels.fill(nullptr);
+  m_hourlyDescLabels.fill(nullptr);
+  m_hourlyHitAreas.fill(nullptr);
+  m_dailyRangeStarts.fill(0.0F);
+  m_dailyRangeEnds.fill(1.0F);
+  m_dailyRangeMinColors.fill(rgbHex(0x38C6F4));
+  m_dailyRangeMaxColors.fill(rgbHex(0xFBBF24));
 }
 
 std::unique_ptr<Flex> WeatherTab::create() {
@@ -93,31 +244,27 @@ std::unique_ptr<Flex> WeatherTab::create() {
   const bool glassMode = shell::panel_surface::isGlassMode(m_config);
   const float cardRadius =
       glassMode ? shell::panel_surface::cardCornerRadius(m_config, scale) : Style::scaledRadiusXl(scale);
-  auto tab = ui::row({
+  const float opacity = panelCardOpacity();
+
+  auto tab = ui::column({
       .out = &m_rootLayout,
       .align = FlexAlign::Stretch,
-      .gap = Style::spaceSm * scale,
+      .gap = Style::spaceMd * scale,
   });
 
-  auto leftColumn = ui::column({
-      .out = &m_leftColumn,
-      .align = FlexAlign::Stretch,
-      .gap = Style::spaceSm * scale,
-      .flexGrow = 2.8F,
-  });
-
+  // 1. Atmospheric Hero Header Card (WeatherEffectNode + subtle gradient scrim + editorial layout)
   auto currentCard = ui::row({
       .out = &m_currentCard,
-      .align = FlexAlign::Stretch,
-      .gap = Style::spaceSm * scale,
-      .padding = Style::spaceSm * scale,
+      .align = FlexAlign::Center,
+      .justify = FlexJustify::SpaceBetween,
       .clipChildren = true,
-      .flexGrow = 1.0F,
-      .configure = [scale, opacity = panelCardOpacity()](Flex& card) {
-        applySectionCardStyle(card, scale, opacity);
+      .flexGrow = 0.0F,
+      .configure = [this, scale, opacity](Flex& card) {
+        applyAppleGlassCard(card, m_config, scale, opacity);
         card.setDirection(FlexDirection::Horizontal);
-        card.setPadding(Style::spaceSm * scale, Style::spaceSm * scale);
-        card.setGap(Style::spaceSm * scale);
+        card.setAlign(FlexAlign::Center);
+        card.setJustify(FlexJustify::SpaceBetween);
+        card.setPadding(Style::spaceMd * scale, Style::spaceLg * scale);
       },
   });
 
@@ -128,95 +275,156 @@ std::unique_ptr<Flex> WeatherTab::create() {
   effectNode->setRadius(cardRadius);
   m_effectNode = static_cast<WeatherEffectNode*>(currentCard->addChild(std::move(effectNode)));
 
-  // Same zIndex as the effect (-1, behind the layout content at 0) but added after it, so
-  // stable insertion order keeps it painted on top of the effect and below the text.
   auto scrimNode = std::make_unique<Box>();
   scrimNode->setParticipatesInLayout(false);
   scrimNode->setZIndex(-1);
   scrimNode->setVisible(false);
-  scrimNode->setFill(colorSpecFromRole(ColorRole::Surface, kWeatherScrimAlpha));
-  scrimNode->setRadius(cardRadius);
+  scrimNode->setSkipGlass(true);
+  RoundedRectStyle scrimStyle;
+  scrimStyle.fillMode = FillMode::LinearGradient;
+  scrimStyle.gradientDirection = GradientDirection::Vertical;
+  const Color scrimBase = colorForRole(ColorRole::Surface);
+  scrimStyle.gradientStops = {{
+      {0.0F, Color{scrimBase.r, scrimBase.g, scrimBase.b, 0.34F}},
+      {0.55F, Color{scrimBase.r, scrimBase.g, scrimBase.b, 0.44F}},
+      {1.0F, Color{scrimBase.r, scrimBase.g, scrimBase.b, 0.56F}},
+      {1.0F, Color{scrimBase.r, scrimBase.g, scrimBase.b, 0.56F}},
+  }};
+  scrimStyle.radius = cardRadius;
+  scrimStyle.skipGlass = true;
+  scrimNode->setStyle(scrimStyle);
   m_scrimNode = static_cast<Box*>(currentCard->addChild(std::move(scrimNode)));
 
-  auto glyphColumn = ui::row(
-      {.out = &m_glyphColumn,
-       .align = FlexAlign::Center,
-       .justify = FlexJustify::Center,
-       .fillHeight = true,
-       .flexGrow = 0.0F},
+  auto heroContent = ui::row({
+      .out = &m_heroContent,
+      .align = FlexAlign::Center,
+      .justify = FlexJustify::SpaceBetween,
+      .gap = Style::spaceLg * scale,
+      .fillWidth = true,
+      .flexGrow = 1.0F,
+  });
+
+  auto heroLeft = ui::column({
+      .out = &m_heroLeft,
+      .align = FlexAlign::Start,
+      .justify = FlexJustify::Center,
+      .gap = 3.0F * scale,
+      .flexGrow = 1.0F,
+  });
+
+  heroLeft->addChild(
+      ui::label({
+          .out = &m_cityLabel,
+          .text = i18n::tr("control-center.weather.waiting"),
+          .fontSize = kCityFontSize * scale,
+          .fontWeight = FontWeight::Bold,
+          .color = colorSpecFromRole(ColorRole::OnSurface),
+          .maxLines = 1,
+          .ellipsize = TextEllipsize::End,
+      })
+  );
+
+  heroLeft->addChild(
+      ui::label({
+          .out = &m_subtitleLabel,
+          .text = " ",
+          .fontSize = 12.5F * scale,
+          .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+          .maxLines = 1,
+          .ellipsize = TextEllipsize::End,
+      })
+  );
+
+  heroLeft->addChild(
+      ui::label({
+          .out = &m_statusLabel,
+          .text = " ",
+          .fontSize = Style::fontSizeMini * scale,
+          .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+          .maxLines = 1,
+          .ellipsize = TextEllipsize::End,
+          .visible = false,
+      })
+  );
+
+  auto descAndRangeRow = ui::row({
+      .align = FlexAlign::Center,
+      .gap = Style::spaceSm * scale,
+      .configure = [scale](Flex& row) { row.setPadding(2.0F * scale, 0.0F, 0.0F, 0.0F); },
+  });
+
+  descAndRangeRow->addChild(
+      ui::label({
+          .out = &m_currentDescLabel,
+          .text = i18n::tr("control-center.weather.waiting"),
+          .fontSize = 14.5F * scale,
+          .fontWeight = FontWeight::Medium,
+          .color = colorSpecFromRole(ColorRole::OnSurface),
+          .maxLines = 1,
+          .ellipsize = TextEllipsize::End,
+      })
+  );
+
+  auto hiLoPill = ui::row({
+      .out = &m_hiLoPill,
+      .align = FlexAlign::Center,
+      .justify = FlexJustify::Center,
+      .configure = [this, scale, opacity](Flex& pill) {
+        pill.setSkipGlass(true);
+        pill.setPadding(2.5F * scale, 9.0F * scale);
+        pill.setRadius(999.0F * scale);
+        if (shell::panel_surface::isGlassMode(m_config)) {
+          pill.setFill(shell::panel_surface::glassSubtleFill(opacity));
+          pill.setBorder(shell::panel_surface::specularRimColor(0.16F), 1.0F);
+        } else {
+          pill.setFill(colorSpecFromRole(ColorRole::SurfaceContainerHigh, 0.72F));
+          pill.setBorder(colorSpecFromRole(ColorRole::OutlineVariant, 0.45F), 1.0F);
+        }
+      },
+  });
+  hiLoPill->addChild(
+      ui::label({
+          .out = &m_currentHiLoLabel,
+          .text = "-- / --",
+          .fontSize = 12.5F * scale,
+          .fontWeight = FontWeight::Bold,
+          .color = colorSpecFromRole(ColorRole::OnSurface),
+          .maxLines = 1,
+      })
+  );
+  descAndRangeRow->addChild(std::move(hiLoPill));
+  heroLeft->addChild(std::move(descAndRangeRow));
+  heroContent->addChild(std::move(heroLeft));
+
+  auto heroRight = ui::row({
+      .out = &m_heroRight,
+      .align = FlexAlign::Center,
+      .justify = FlexJustify::End,
+      .gap = Style::spaceMd * scale,
+      .flexGrow = 0.0F,
+  });
+
+  heroRight->addChild(
       ui::glyph({
           .out = &m_currentGlyph,
           .glyph = "weather-cloud",
-          .glyphSize = kCurrentGlyphSize * scale,
+          .glyphSize = kHeroGlyphSize * scale,
           .color = colorSpecFromRole(ColorRole::Primary),
       })
   );
-  currentCard->addChild(std::move(glyphColumn));
-
-  auto currentText = ui::column(
-      {.out = &m_currentText,
-       .align = FlexAlign::Stretch,
-       .justify = FlexJustify::Center,
-       .gap = Style::spaceXs * scale,
-       .fillWidth = true,
-       .flexGrow = 1.0F}
+  heroRight->addChild(
+      ui::label({
+          .out = &m_currentTempLabel,
+          .text = "--°",
+          .fontSize = kHeroTempFontSize * scale,
+          .fontWeight = FontWeight::Bold,
+          .color = colorSpecFromRole(ColorRole::OnSurface),
+          .maxLines = 1,
+      })
   );
 
-  currentText->addChild(
-      ui::column(
-          {.align = FlexAlign::Stretch, .gap = Style::spaceXs * 0.5F * scale},
-          ui::label({
-              .out = &m_currentTempLabel,
-              .text = "--°C",
-              .fontSize = Style::fontSizeTitle * 2.15F * scale,
-              .fontWeight = FontWeight::Bold,
-              .color = colorSpecFromRole(ColorRole::OnSurface),
-              .maxLines = 1,
-              .ellipsize = TextEllipsize::End,
-          }),
-          ui::label({
-              .out = &m_currentHiLoLabel,
-              .text = "--↑ --↓",
-              .fontSize = Style::fontSizeBody * scale,
-              .color = colorSpecFromRole(ColorRole::Primary),
-              .maxLines = 1,
-              .ellipsize = TextEllipsize::End,
-          })
-      )
-  );
-
-  currentText->addChild(
-      ui::column(
-          {.align = FlexAlign::Stretch, .gap = Style::spaceXs * 0.5F * scale},
-          ui::label({
-              .out = &m_currentDescLabel,
-              .text = i18n::tr("control-center.weather.waiting"),
-              .fontSize = Style::fontSizeBody * scale,
-              .color = colorSpecFromRole(ColorRole::OnSurface),
-              .maxLines = 1,
-              .ellipsize = TextEllipsize::End,
-          }),
-          ui::label({
-              .out = &m_updatedLabel,
-              .text = " ",
-              .fontSize = Style::fontSizeCaption * scale,
-              .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
-              .maxLines = 1,
-              .ellipsize = TextEllipsize::End,
-          }),
-          ui::label({
-              .out = &m_statusLabel,
-              .text = " ",
-              .fontSize = Style::fontSizeCaption * scale,
-              .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
-              .maxLines = 1,
-              .ellipsize = TextEllipsize::End,
-              .visible = false,
-          })
-      )
-  );
-
-  currentCard->addChild(std::move(currentText));
+  heroContent->addChild(std::move(heroRight));
+  currentCard->addChild(std::move(heroContent));
 
   auto locationPrompt = ui::row(
       {.out = &m_locationPrompt,
@@ -252,95 +460,53 @@ std::unique_ptr<Flex> WeatherTab::create() {
       )
   );
   currentCard->addChild(std::move(locationPrompt));
+  tab->addChild(std::move(currentCard));
 
-  leftColumn->addChild(std::move(currentCard));
-
-  auto detailsCard = ui::column({
-      .out = &m_detailsCard,
+  // 2. Main Body: Left Forecast Panel + Right 2x2 Metric Tiles
+  auto mainBody = ui::row({
+      .out = &m_mainBody,
       .align = FlexAlign::Stretch,
-      .gap = 0.0F,
-      .configure = [scale, opacity = panelCardOpacity()](Flex& card) {
-        applySectionCardStyle(card, scale, opacity);
-        card.setPadding(Style::spaceSm * scale, Style::spaceMd * scale);
-        card.setGap(0.0F);
-      },
+      .gap = Style::spaceMd * scale,
+      .fillWidth = true,
+      .flexGrow = 1.0F,
   });
-  const float detailKeyWidth = Style::controlHeightLg * 1.65F * scale;
-  // Detail rows are label/value pairs, not touch targets: they size to the text plus a small
-  // margin around the row glyph, not to a control height.
-  const float detailRowHeight = (Style::fontSizeBody + Style::spaceSm) * scale;
 
-  auto addDetailRow = [&](std::string_view iconName, std::string_view key, Label*& valueOut) -> Flex* {
-    auto row = ui::row({
-        .align = FlexAlign::Center,
-        .gap = Style::spaceSm * scale,
-        .minHeight = detailRowHeight,
-        .flexGrow = 0.0F,
-    });
-    Flex* rowPtr = row.get();
-    row->addChild(
-        ui::glyph({
-            .glyph = std::string(iconName),
-            .glyphSize = Style::fontSizeBody * scale,
-            .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
-        })
-    );
-    row->addChild(
-        ui::label({
-            .text = std::string(key),
-            .fontSize = Style::fontSizeCaption * scale,
-            .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
-            .minWidth = detailKeyWidth - Style::fontSizeBody * scale - Style::spaceSm * scale,
-            .maxWidth = detailKeyWidth,
-            .maxLines = 1,
-            .ellipsize = TextEllipsize::End,
-        })
-    );
-    row->addChild(
-        ui::label({
-            .out = &valueOut,
-            .text = "--",
-            .fontSize = Style::fontSizeCaption * scale,
-            .fontWeight = FontWeight::Bold,
-            .color = colorSpecFromRole(ColorRole::OnSurface),
-            .maxLines = 1,
-            .textAlign = TextAlign::End,
-            .ellipsize = TextEllipsize::End,
-            .flexGrow = 1.0F,
-        })
-    );
-    detailsCard->addChild(std::move(row));
-    return rowPtr;
-  };
-
-  addDetailRow("thermometer", i18n::tr("control-center.weather.details.feels-like"), m_feelsLikeLabel);
-  addDetailRow("temperature", i18n::tr("control-center.weather.details.temp-min"), m_tempMinLabel);
-  addDetailRow("temperature-sun", i18n::tr("control-center.weather.details.temp-max"), m_tempMaxLabel);
-  addDetailRow("wind", i18n::tr("control-center.weather.details.wind"), m_windLabel);
-  addDetailRow("weather-sunrise", i18n::tr("control-center.weather.details.sunrise"), m_sunriseLabel);
-  addDetailRow("weather-sunset", i18n::tr("control-center.weather.details.sunset"), m_sunsetLabel);
-  addDetailRow("mountain", i18n::tr("control-center.weather.details.elevation"), m_elevationLabel);
-  addDetailRow("sun", i18n::tr("control-center.weather.details.uv-index"), m_uvIndexLabel);
-  m_timeZoneRow = addDetailRow("clock", i18n::tr("control-center.weather.details.timezone"), m_timeZoneLabel);
-
-  leftColumn->addChild(std::move(detailsCard));
-
-  tab->addChild(std::move(leftColumn));
-
-  auto forecastColumn = ui::column({
-      .out = &m_forecastColumn,
-      .gap = Style::spaceXs * scale,
-      .fillHeight = true,
-      .flexGrow = 2.2F,
-      .configure = [scale, opacity = panelCardOpacity()](Flex& column) {
-        applySectionCardStyle(column, scale, opacity);
-        column.setGap(Style::spaceXs * scale);
-        column.setPadding(Style::spaceSm * scale, Style::spaceSm * scale);
-        column.setClipChildren(true);
+  // 2A. Signature Apple Weather Forecast Card
+  auto forecastSection = ui::column({
+      .out = &m_forecastSection,
+      .align = FlexAlign::Stretch,
+      .gap = Style::spaceSm * scale,
+      .clipChildren = true,
+      .flexGrow = 1.55F,
+      .configure = [this, scale, opacity](Flex& card) {
+        applyAppleGlassCard(card, m_config, scale, opacity);
+        card.setDirection(FlexDirection::Vertical);
+        card.setAlign(FlexAlign::Stretch);
+        card.setPadding(Style::spaceMd * scale, Style::spaceMd * scale);
+        card.setGap(Style::spaceSm * scale);
       },
   });
 
-  forecastColumn->addChild(
+  auto forecastHeaderRow = ui::row({
+      .out = &m_forecastHeaderRow,
+      .align = FlexAlign::Center,
+      .justify = FlexJustify::SpaceBetween,
+      .gap = Style::spaceSm * scale,
+      .flexGrow = 0.0F,
+  });
+
+  forecastHeaderRow->addChild(
+      ui::label({
+          .out = &m_forecastTitleLabel,
+          .text = i18n::tr("control-center.tabs.weather"),
+          .fontSize = Style::fontSizeTitle * scale,
+          .fontWeight = FontWeight::Bold,
+          .color = colorSpecFromRole(ColorRole::OnSurface),
+          .maxLines = 1,
+      })
+  );
+
+  forecastHeaderRow->addChild(
       ui::segmented({
           .out = &m_forecastViewPicker,
           .options =
@@ -352,9 +518,9 @@ std::unique_ptr<Flex> WeatherTab::create() {
           .fontSize = Style::fontSizeCaption,
           .scale = scale,
           .compact = true,
-          .surfaceOpacity = panelCardOpacity(),
+          .surfaceOpacity = opacity,
           .surfaceRole = ColorRole::Surface,
-          .equalSegmentWidths = true,
+          .equalSegmentWidths = false,
           .onChange = [this](std::size_t idx) {
             const ForecastView nextView = idx == 1 ? ForecastView::Hourly : ForecastView::Daily;
             if (m_forecastView == nextView) {
@@ -364,92 +530,258 @@ std::unique_ptr<Flex> WeatherTab::create() {
           },
       })
   );
+  if (m_forecastViewPicker != nullptr) {
+    m_forecastViewPicker->setSkipGlass(true);
+  }
+  forecastSection->addChild(std::move(forecastHeaderRow));
 
-  auto forecastRowsContainer = ui::column({
-      .out = &m_forecastRowsContainer,
+  // Subtle hairline divider
+  auto divider = ui::box({
+      .fill = shell::panel_surface::isGlassMode(m_config)
+          ? shell::panel_surface::specularRimColor(0.10F)
+          : colorSpecFromRole(ColorRole::OutlineVariant, 0.35F),
+      .height = 1.0F,
+  });
+  divider->setSkipGlass(true);
+  forecastSection->addChild(std::move(divider));
+
+  auto forecastBodyStack = ui::column({
+      .out = &m_forecastBodyStack,
       .align = FlexAlign::Stretch,
-      .gap = 2.0F * scale,
       .fillWidth = true,
       .flexGrow = 1.0F,
   });
 
-  for (std::size_t i = 0; i < kForecastRowCount; ++i) {
-    auto row = ui::column(
-        {.out = &m_forecastRows[i],
-         .align = FlexAlign::Stretch,
-         .justify = FlexJustify::Center,
-         .gap = 1.0F * scale,
-         .flexGrow = 1.0F,
-         .configure = [scale](Flex& dayRow) { dayRow.setPadding(Style::spaceXs * scale, 0.0F); }}
-    );
+  // Daily Container: 6 Apple-style horizontal thermal range rows
+  auto dailyContainer = ui::column({
+      .out = &m_dailyContainer,
+      .align = FlexAlign::Stretch,
+      .justify = FlexJustify::SpaceBetween,
+      .gap = 2.0F * scale,
+      .fillWidth = true,
+      .flexGrow = 1.0F,
+      .visible = m_forecastView == ForecastView::Daily,
+  });
 
-    auto daySlot = ui::row(
-        {.out = &m_forecastIconSlots[i], .align = FlexAlign::Center, .gap = Style::spaceXs * scale, .flexGrow = 1.0F},
-        ui::glyph({
-            .out = &m_forecastGlyphs[i],
-            .glyph = "weather-cloud",
-            .glyphSize = Style::fontSizeBody * 1.15F * scale,
-            .color = colorSpecFromRole(ColorRole::OnSurface),
-        }),
+  for (std::size_t i = 0; i < kForecastRowCount; ++i) {
+    auto row = ui::row({
+        .out = &m_dailyRows[i],
+        .align = FlexAlign::Center,
+        .gap = Style::spaceSm * scale,
+        .flexGrow = 1.0F,
+        .configure = [scale](Flex& r) {
+          r.setPadding(3.0F * scale, 4.0F * scale);
+          r.setRadius(Style::radiusMd * scale);
+          r.setSkipGlass(true);
+        },
+    });
+
+    row->addChild(
         ui::label({
-            .out = &m_forecastMetas[i],
+            .out = &m_dailyDayLabels[i],
             .text = i18n::tr("control-center.weather.forecast-placeholder.day"),
-            .fontSize = Style::fontSizeCaption * scale,
-            .fontWeight = FontWeight::Bold,
+            .fontSize = 13.5F * scale,
+            .fontWeight = i == 0 ? FontWeight::Bold : FontWeight::Medium,
             .color = colorSpecFromRole(ColorRole::OnSurface),
             .maxLines = 1,
             .ellipsize = TextEllipsize::End,
+            .configure = [scale](Label& lbl) {
+              const float dayWidth = 72.0F * scale;
+              lbl.setMinWidth(dayWidth);
+              lbl.setMaxWidth(dayWidth);
+            },
         })
     );
-    auto topRow = ui::row({
+
+    auto iconCell = ui::row({
+        .align = FlexAlign::Center,
+        .justify = FlexJustify::Center,
+        .flexGrow = 0.0F,
+        .configure = [scale](Flex& cell) {
+          cell.setSkipGlass(true);
+          const float iconCellWidth = 28.0F * scale;
+          cell.setMinWidth(iconCellWidth);
+          cell.setMaxWidth(iconCellWidth);
+        },
+    });
+    iconCell->addChild(
+        ui::glyph({
+            .out = &m_dailyGlyphs[i],
+            .glyph = "weather-cloud",
+            .glyphSize = 20.0F * scale,
+            .color = colorSpecFromRole(ColorRole::Primary),
+        })
+    );
+    row->addChild(std::move(iconCell));
+
+    row->addChild(
+        ui::label({
+            .out = &m_dailyMinLabels[i],
+            .text = "--°",
+            .fontSize = 13.5F * scale,
+            .fontWeight = FontWeight::Medium,
+            .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+            .maxLines = 1,
+            .textAlign = TextAlign::End,
+            .configure = [scale](Label& lbl) {
+              const float tempWidth = 44.0F * scale;
+              lbl.setMinWidth(tempWidth);
+              lbl.setMaxWidth(tempWidth);
+            },
+        })
+    );
+
+    auto barTrack = ui::box({
+        .out = &m_dailyBarTracks[i],
+        .fill = subtleTrackFill(m_config),
+        .radius = 2.5F * scale,
+        .height = 5.0F * scale,
+        .flexGrow = 1.0F,
+    });
+    barTrack->clearBorder();
+    barTrack->setSkipGlass(true);
+
+    auto barFill = ui::box({
+        .out = &m_dailyBarFills[i],
+        .radius = 2.5F * scale,
+        .participatesInLayout = false,
+    });
+    barFill->setSkipGlass(true);
+    barTrack->addChild(std::move(barFill));
+
+    if (i == 0) {
+      auto todayDot = ui::box({
+          .out = &m_dailyTodayDot,
+          .fill = fixedColorSpec(rgbHex(0xFFFFFF)),
+          .border = fixedColorSpec(Color{0.08F, 0.10F, 0.16F, 0.80F}),
+          .borderWidth = 1.5F * scale,
+          .radius = 4.0F * scale,
+          .visible = false,
+          .participatesInLayout = false,
+      });
+      todayDot->setZIndex(2);
+      todayDot->setSkipGlass(true);
+      barTrack->addChild(std::move(todayDot));
+    }
+
+    row->addChild(std::move(barTrack));
+
+    row->addChild(
+        ui::label({
+            .out = &m_dailyMaxLabels[i],
+            .text = "--°",
+            .fontSize = 13.5F * scale,
+            .fontWeight = FontWeight::Bold,
+            .color = colorSpecFromRole(ColorRole::OnSurface),
+            .maxLines = 1,
+            .textAlign = TextAlign::End,
+            .configure = [scale](Label& lbl) {
+              const float tempWidth = 44.0F * scale;
+              lbl.setMinWidth(tempWidth);
+              lbl.setMaxWidth(tempWidth);
+            },
+        })
+    );
+
+    auto hitArea = ui::inputArea({});
+    hitArea->setAcceptedButtons(0);
+    hitArea->setParticipatesInLayout(false);
+    hitArea->setZIndex(3);
+    m_dailyHitAreas[i] = static_cast<InputArea*>(row->addChild(std::move(hitArea)));
+
+    dailyContainer->addChild(std::move(row));
+
+    if (i + 1 < kForecastRowCount) {
+      auto rowDivider = ui::box({
+          .out = &m_dailyDividers[i],
+          .fill = shell::panel_surface::isGlassMode(m_config)
+              ? shell::panel_surface::specularRimColor(0.08F)
+              : colorSpecFromRole(ColorRole::OutlineVariant, 0.25F),
+          .height = 1.0F,
+      });
+      rowDivider->setSkipGlass(true);
+      dailyContainer->addChild(std::move(rowDivider));
+    }
+  }
+  forecastBodyStack->addChild(std::move(dailyContainer));
+
+  // Hourly Container: 6 clean glass cards
+  auto hourlyContainer = ui::row({
+      .out = &m_hourlyContainer,
+      .align = FlexAlign::Stretch,
+      .gap = Style::spaceSm * scale,
+      .fillWidth = true,
+      .flexGrow = 1.0F,
+      .visible = m_forecastView == ForecastView::Hourly,
+  });
+
+  for (std::size_t i = 0; i < kForecastRowCount; ++i) {
+    auto card = ui::column({
+        .out = &m_hourlyCards[i],
         .align = FlexAlign::Center,
         .justify = FlexJustify::SpaceBetween,
         .gap = Style::spaceXs * scale,
+        .flexGrow = 1.0F,
+        .configure = [this, scale, opacity](Flex& dayCard) {
+          dayCard.setSkipGlass(true);
+          dayCard.setDirection(FlexDirection::Vertical);
+          dayCard.setAlign(FlexAlign::Center);
+          dayCard.setJustify(FlexJustify::SpaceBetween);
+          dayCard.setPadding(Style::spaceSm * scale, Style::spaceXs * scale);
+          dayCard.setGap(Style::spaceXs * scale);
+          if (shell::panel_surface::isGlassMode(m_config)) {
+            dayCard.setFill(shell::panel_surface::glassSubtleFill(opacity));
+            dayCard.setRadius(shell::panel_surface::itemCornerRadius(m_config, scale));
+            dayCard.setBorder(shell::panel_surface::specularRimColor(0.14F), 1.0F);
+          } else {
+            dayCard.setFill(colorSpecFromRole(ColorRole::SurfaceContainerHigh, opacity));
+            dayCard.setStyleRadius(Style::radiusLg, scale);
+          }
+        },
     });
-    topRow->addChild(std::move(daySlot));
 
-    auto tempsGroup = ui::row({
-        .align = FlexAlign::Center,
-        .gap = 2.0F * scale,
-    });
-    tempsGroup->addChild(
+    card->addChild(
         ui::label({
-            .out = &m_forecastMinTemps[i],
-            .fontSize = Style::fontSizeCaption * scale,
+            .out = &m_hourlyTimeLabels[i],
+            .text = "--:--",
+            .fontSize = 12.5F * scale,
+            .fontWeight = FontWeight::Bold,
+            .color = colorSpecFromRole(ColorRole::Primary),
+            .maxLines = 1,
+            .textAlign = TextAlign::Center,
+            .ellipsize = TextEllipsize::End,
+        })
+    );
+
+    card->addChild(
+        ui::glyph({
+            .out = &m_hourlyGlyphs[i],
+            .glyph = "weather-cloud",
+            .glyphSize = 30.0F * scale,
+            .color = colorSpecFromRole(ColorRole::Primary),
+        })
+    );
+
+    card->addChild(
+        ui::label({
+            .out = &m_hourlyTempLabels[i],
+            .text = "--°",
+            .fontSize = 16.0F * scale,
+            .fontWeight = FontWeight::Bold,
             .color = colorSpecFromRole(ColorRole::OnSurface),
             .maxLines = 1,
-            .textAlign = TextAlign::End,
+            .textAlign = TextAlign::Center,
         })
     );
-    tempsGroup->addChild(
-        ui::label({
-            .out = &m_forecastSep[i],
-            .text = std::string("/"),
-            .fontSize = Style::fontSizeCaption * scale,
-            .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
-            .maxLines = 1,
-        })
-    );
-    tempsGroup->addChild(
-        ui::label({
-            .out = &m_forecastMaxTemps[i],
-            .text = i18n::tr("control-center.weather.forecast-placeholder.temperature"),
-            .fontSize = Style::fontSizeCaption * scale,
-            .color = colorSpecFromRole(ColorRole::OnSurface),
-            .maxLines = 1,
-            .textAlign = TextAlign::End,
-        })
-    );
-    topRow->addChild(std::move(tempsGroup));
 
-    row->addChild(std::move(topRow));
-    row->addChild(
+    card->addChild(
         ui::label({
-            .out = &m_forecastDescs[i],
+            .out = &m_hourlyDescLabels[i],
             .text = i18n::tr("control-center.weather.forecast-placeholder.description"),
             .fontSize = Style::fontSizeMini * scale,
             .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
-            .maxLines = 1,
+            .maxLines = 2,
+            .textAlign = TextAlign::Center,
             .ellipsize = TextEllipsize::End,
         })
     );
@@ -458,78 +790,274 @@ std::unique_ptr<Flex> WeatherTab::create() {
     hitArea->setAcceptedButtons(0);
     hitArea->setParticipatesInLayout(false);
     hitArea->setZIndex(2);
-    m_forecastHitAreas[i] = static_cast<InputArea*>(row->addChild(std::move(hitArea)));
+    m_hourlyHitAreas[i] = static_cast<InputArea*>(card->addChild(std::move(hitArea)));
 
-    forecastRowsContainer->addChild(std::move(row));
-
-    if (i + 1 < kForecastRowCount) {
-      forecastRowsContainer->addChild(
-          ui::separator({
-              .out = &m_forecastSeparators[i],
-              .color = glassMode ? shell::panel_surface::specularRimColor(0.12F)
-                                 : colorSpecFromRole(ColorRole::OutlineVariant),
-              .thickness = std::max(1.0F, scale),
-              .spacing = 0.0F,
-          })
-      );
-    }
+    hourlyContainer->addChild(std::move(card));
   }
+  forecastBodyStack->addChild(std::move(hourlyContainer));
 
-  forecastColumn->addChild(std::move(forecastRowsContainer));
-  tab->addChild(std::move(forecastColumn));
+  forecastSection->addChild(std::move(forecastBodyStack));
+  mainBody->addChild(std::move(forecastSection));
+
+  // 2B. Apple Weather 2x2 Metric Tiles Grid
+  auto metricsGrid = ui::column({
+      .out = &m_metricsGrid,
+      .align = FlexAlign::Stretch,
+      .gap = Style::spaceSm * scale,
+      .flexGrow = 1.0F,
+  });
+
+  auto makeTileHeader = [&](std::string_view iconName, std::string_view labelText, ColorRole iconColor) {
+    return ui::row(
+        {.align = FlexAlign::Center, .gap = 5.0F * scale, .flexGrow = 0.0F},
+        ui::glyph({
+            .glyph = std::string(iconName),
+            .glyphSize = 14.0F * scale,
+            .color = colorSpecFromRole(iconColor),
+        }),
+        ui::label({
+            .text = std::string(labelText),
+            .fontSize = 11.5F * scale,
+            .fontWeight = FontWeight::Medium,
+            .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+            .maxLines = 1,
+            .ellipsize = TextEllipsize::End,
+        })
+    );
+  };
+
+  auto makeMetricTile = [&](std::unique_ptr<Flex> content) {
+    auto tile = ui::column({
+        .align = FlexAlign::Stretch,
+        .justify = FlexJustify::SpaceBetween,
+        .gap = 4.0F * scale,
+        .flexGrow = 1.0F,
+        .configure = [this, scale, opacity](Flex& card) {
+          applyAppleGlassCard(card, m_config, scale, opacity);
+          card.setDirection(FlexDirection::Vertical);
+          card.setAlign(FlexAlign::Stretch);
+          card.setJustify(FlexJustify::SpaceBetween);
+          card.setPadding(Style::spaceSm * scale, Style::spaceMd * scale);
+        },
+    });
+    tile->addChild(std::move(content));
+    return tile;
+  };
+
+  // Top 2x2 Row: Feels Like + Wind
+  auto topMetricsRow = ui::row({
+      .align = FlexAlign::Stretch,
+      .gap = Style::spaceSm * scale,
+      .flexGrow = 1.0F,
+  });
+
+  // Tile 1: Feels Like
+  auto feelsContent = ui::column(
+      {.align = FlexAlign::Stretch, .justify = FlexJustify::SpaceBetween, .gap = 4.0F * scale, .flexGrow = 1.0F},
+      makeTileHeader("thermometer", i18n::tr("control-center.weather.details.feels-like"), ColorRole::Primary),
+      ui::label({
+          .out = &m_feelsLikeLabel,
+          .text = "--",
+          .fontSize = 24.0F * scale,
+          .fontWeight = FontWeight::Bold,
+          .color = colorSpecFromRole(ColorRole::OnSurface),
+          .maxLines = 1,
+      }),
+      ui::label({
+          .out = &m_feelsLikeSubLabel,
+          .text = " ",
+          .fontSize = 11.5F * scale,
+          .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+          .maxLines = 1,
+          .ellipsize = TextEllipsize::End,
+      })
+  );
+  topMetricsRow->addChild(makeMetricTile(std::move(feelsContent)));
+
+  // Tile 2: Wind
+  auto windContent = ui::column(
+      {.align = FlexAlign::Stretch, .justify = FlexJustify::SpaceBetween, .gap = 4.0F * scale, .flexGrow = 1.0F},
+      makeTileHeader("wind", i18n::tr("control-center.weather.details.wind"), ColorRole::Tertiary),
+      ui::label({
+          .out = &m_windLabel,
+          .text = "--",
+          .fontSize = 20.0F * scale,
+          .fontWeight = FontWeight::Bold,
+          .color = colorSpecFromRole(ColorRole::OnSurface),
+          .maxLines = 1,
+      }),
+      ui::label({
+          .out = &m_windDirLabel,
+          .text = "--",
+          .fontSize = 12.0F * scale,
+          .fontWeight = FontWeight::Medium,
+          .color = colorSpecFromRole(ColorRole::Primary),
+          .maxLines = 1,
+      })
+  );
+  topMetricsRow->addChild(makeMetricTile(std::move(windContent)));
+  metricsGrid->addChild(std::move(topMetricsRow));
+
+  // Bottom 2x2 Row: UV Index (with severity bar) + Sunrise/Sunset
+  auto bottomMetricsRow = ui::row({
+      .align = FlexAlign::Stretch,
+      .gap = Style::spaceSm * scale,
+      .flexGrow = 1.0F,
+  });
+
+  // Tile 3: UV Index + mini color-coded severity bar
+  auto uvTrack = ui::box({
+      .out = &m_uvBarTrack,
+      .fill = subtleTrackFill(m_config),
+      .radius = 2.5F * scale,
+      .height = 5.0F * scale,
+  });
+  uvTrack->clearBorder();
+  uvTrack->setSkipGlass(true);
+
+  auto uvFill = ui::box({
+      .out = &m_uvBarFill,
+      .participatesInLayout = false,
+  });
+  RoundedRectStyle uvStyle;
+  uvStyle.fillMode = FillMode::LinearGradient;
+  uvStyle.gradientDirection = GradientDirection::Horizontal;
+  uvStyle.gradientStops = {{
+      {0.0F, rgbHex(0x4ADE80)},
+      {0.33F, rgbHex(0xFACC15)},
+      {0.66F, rgbHex(0xFB923C)},
+      {1.0F, rgbHex(0xEF4444)},
+  }};
+  uvStyle.radius = 2.5F * scale;
+  uvStyle.skipGlass = true;
+  uvFill->setStyle(uvStyle);
+  uvFill->setSkipGlass(true);
+  uvTrack->addChild(std::move(uvFill));
+
+  auto uvDot = ui::box({
+      .out = &m_uvDot,
+      .fill = fixedColorSpec(rgbHex(0xFFFFFF)),
+      .border = fixedColorSpec(Color{0.08F, 0.10F, 0.16F, 0.80F}),
+      .borderWidth = 1.5F * scale,
+      .radius = 4.0F * scale,
+      .participatesInLayout = false,
+  });
+  uvDot->setZIndex(2);
+  uvDot->setSkipGlass(true);
+  uvTrack->addChild(std::move(uvDot));
+
+  auto uvContent = ui::column(
+      {.align = FlexAlign::Stretch, .justify = FlexJustify::SpaceBetween, .gap = 4.0F * scale, .flexGrow = 1.0F},
+      makeTileHeader("sun", i18n::tr("control-center.weather.details.uv-index"), ColorRole::Secondary),
+      ui::label({
+          .out = &m_uvIndexLabel,
+          .text = "--",
+          .fontSize = 24.0F * scale,
+          .fontWeight = FontWeight::Bold,
+          .color = colorSpecFromRole(ColorRole::OnSurface),
+          .maxLines = 1,
+      }),
+      std::move(uvTrack)
+  );
+  bottomMetricsRow->addChild(makeMetricTile(std::move(uvContent)));
+
+  // Tile 4: Sunrise / Sunset paired cleanly
+  auto sunContent = ui::column(
+      {.align = FlexAlign::Stretch, .justify = FlexJustify::SpaceBetween, .gap = 4.0F * scale, .flexGrow = 1.0F},
+      makeTileHeader("weather-sunrise", i18n::tr("control-center.weather.details.sunrise"), ColorRole::Tertiary),
+      ui::label({
+          .out = &m_sunriseLabel,
+          .text = "--",
+          .fontSize = 20.0F * scale,
+          .fontWeight = FontWeight::Bold,
+          .color = colorSpecFromRole(ColorRole::OnSurface),
+          .maxLines = 1,
+      }),
+      ui::row(
+          {.align = FlexAlign::Center, .justify = FlexJustify::SpaceBetween, .gap = 4.0F * scale},
+          ui::row(
+              {.align = FlexAlign::Center, .gap = 4.0F * scale},
+              ui::glyph({
+                  .glyph = "weather-sunset",
+                  .glyphSize = 13.0F * scale,
+                  .color = colorSpecFromRole(ColorRole::Tertiary),
+              }),
+              ui::label({
+                  .text = i18n::tr("control-center.weather.details.sunset"),
+                  .fontSize = 11.5F * scale,
+                  .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+                  .maxLines = 1,
+              })
+          ),
+          ui::label({
+              .out = &m_sunsetLabel,
+              .text = "--",
+              .fontSize = 12.5F * scale,
+              .fontWeight = FontWeight::Bold,
+              .color = colorSpecFromRole(ColorRole::OnSurface),
+              .maxLines = 1,
+          })
+      )
+  );
+  bottomMetricsRow->addChild(makeMetricTile(std::move(sunContent)));
+  metricsGrid->addChild(std::move(bottomMetricsRow));
+
+  mainBody->addChild(std::move(metricsGrid));
+  tab->addChild(std::move(mainBody));
+
   return tab;
 }
 
 void WeatherTab::cancelForecastSlide() {
   const bool wasAnimating = m_forecastSlideAnimId != 0;
-  if (wasAnimating && m_forecastColumn != nullptr) {
-    AnimationManager* animations = m_forecastColumn->animationManager();
+  if (wasAnimating && m_forecastSection != nullptr) {
+    AnimationManager* animations = m_forecastSection->animationManager();
     if (animations != nullptr) {
       animations->cancel(m_forecastSlideAnimId);
     }
     m_forecastSlideAnimId = 0;
   }
   m_startForecastSlideIn = false;
-  if (wasAnimating && m_forecastRowsContainer != nullptr) {
-    m_forecastRowsContainer->setPosition(m_forecastRowsBaseX, m_forecastRowsBaseY);
-    m_forecastRowsContainer->setOpacity(1.0F);
+  if (wasAnimating && m_forecastBodyStack != nullptr) {
+    m_forecastBodyStack->setPosition(m_forecastBodyBaseX, m_forecastBodyBaseY);
+    m_forecastBodyStack->setOpacity(1.0F);
   }
 }
 
 void WeatherTab::applyForecastSlide(float progress, bool slidingIn) {
-  if (m_forecastRowsContainer == nullptr || m_forecastColumn == nullptr) {
+  if (m_forecastBodyStack == nullptr || m_forecastSection == nullptr) {
     return;
   }
 
-  const float travel = m_forecastColumn->width();
+  const float travel = m_forecastSection->width();
   if (travel <= 0.0F) {
     return;
   }
 
   const auto direction = static_cast<float>(m_forecastSlideDirection);
-  const float baseX = m_forecastRowsBaseX;
-  const float baseY = m_forecastRowsBaseY;
+  const float baseX = m_forecastBodyBaseX;
+  const float baseY = m_forecastBodyBaseY;
   if (slidingIn) {
-    m_forecastRowsContainer->setPosition(baseX + direction * travel * (1.0F - progress), baseY);
-    m_forecastRowsContainer->setOpacity(0.7F + 0.3F * progress);
+    m_forecastBodyStack->setPosition(baseX + direction * travel * (1.0F - progress), baseY);
+    m_forecastBodyStack->setOpacity(0.7F + 0.3F * progress);
   } else {
-    m_forecastRowsContainer->setPosition(baseX - direction * travel * progress, baseY);
-    m_forecastRowsContainer->setOpacity(1.0F - 0.3F * progress);
+    m_forecastBodyStack->setPosition(baseX - direction * travel * progress, baseY);
+    m_forecastBodyStack->setOpacity(1.0F - 0.3F * progress);
   }
 }
 
 void WeatherTab::beginForecastSlideOut(ForecastView nextView) {
   cancelForecastSlide();
 
-  AnimationManager* animations = m_forecastColumn != nullptr ? m_forecastColumn->animationManager() : nullptr;
-  if (animations == nullptr || m_forecastRowsContainer == nullptr) {
+  AnimationManager* animations = m_forecastSection != nullptr ? m_forecastSection->animationManager() : nullptr;
+  if (animations == nullptr || m_forecastBodyStack == nullptr) {
     m_forecastView = nextView;
     PanelManager::instance().refresh();
     return;
   }
 
-  m_forecastRowsBaseX = m_forecastRowsContainer->x();
-  m_forecastRowsBaseY = m_forecastRowsContainer->y();
+  m_forecastBodyBaseX = m_forecastBodyStack->x();
+  m_forecastBodyBaseY = m_forecastBodyStack->y();
   m_forecastSlideDirection = nextView == ForecastView::Hourly ? 1 : -1;
   m_pendingForecastView = nextView;
 
@@ -546,13 +1074,13 @@ void WeatherTab::beginForecastSlideOut(ForecastView nextView) {
         m_startForecastSlideIn = true;
         PanelManager::instance().refresh();
       },
-      m_forecastColumn
+      m_forecastSection
   );
 }
 
 void WeatherTab::beginForecastSlideIn() {
-  AnimationManager* animations = m_forecastColumn != nullptr ? m_forecastColumn->animationManager() : nullptr;
-  if (animations == nullptr || m_forecastRowsContainer == nullptr) {
+  AnimationManager* animations = m_forecastSection != nullptr ? m_forecastSection->animationManager() : nullptr;
+  if (animations == nullptr || m_forecastBodyStack == nullptr) {
     return;
   }
 
@@ -566,17 +1094,17 @@ void WeatherTab::beginForecastSlideIn() {
       },
       [this] {
         m_forecastSlideAnimId = 0;
-        if (m_forecastRowsContainer != nullptr) {
-          m_forecastRowsContainer->setPosition(m_forecastRowsBaseX, m_forecastRowsBaseY);
-          m_forecastRowsContainer->setOpacity(1.0F);
+        if (m_forecastBodyStack != nullptr) {
+          m_forecastBodyStack->setPosition(m_forecastBodyBaseX, m_forecastBodyBaseY);
+          m_forecastBodyStack->setOpacity(1.0F);
         }
       },
-      m_forecastColumn
+      m_forecastSection
   );
 }
 
 void WeatherTab::doLayout(Renderer& renderer, float contentWidth, float bodyHeight) {
-  if (m_rootLayout == nullptr || m_currentText == nullptr || m_forecastColumn == nullptr) {
+  if (m_rootLayout == nullptr || m_forecastSection == nullptr || m_mainBody == nullptr) {
     return;
   }
 
@@ -588,188 +1116,67 @@ void WeatherTab::doLayout(Renderer& renderer, float contentWidth, float bodyHeig
     return;
   }
 
-  for (auto* label : m_forecastMinTemps) {
-    if (label != nullptr) {
-      label->setMaxWidth(0.0F);
-      label->setMinWidth(0.0F);
-    }
-  }
-  for (auto* label : m_forecastMaxTemps) {
-    if (label != nullptr) {
-      label->setMinWidth(0.0F);
-      label->setMaxWidth(0.0F);
-    }
+  m_rootLayout->setSize(contentWidth, bodyHeight);
+
+  const bool compactWidth = contentWidth < 620.0F * scale;
+
+  m_mainBody->setDirection(compactWidth ? FlexDirection::Vertical : FlexDirection::Horizontal);
+  m_forecastSection->setFlexGrow(compactWidth ? 1.2F : 1.55F);
+  if (m_metricsGrid != nullptr) {
+    m_metricsGrid->setFlexGrow(compactWidth ? 0.85F : 1.0F);
   }
 
-  m_rootLayout->setSize(contentWidth, bodyHeight);
+  if (m_currentCard != nullptr) {
+    const float heroHeight = std::clamp(bodyHeight * 0.28F, 126.0F * scale, 148.0F * scale);
+    m_currentCard->setMinHeight(heroHeight);
+  }
+  if (m_currentGlyph != nullptr) {
+    m_currentGlyph->setGlyphSize(compactWidth ? 56.0F * scale : kHeroGlyphSize * scale);
+  }
+  if (m_currentTempLabel != nullptr) {
+    m_currentTempLabel->setFontSize(compactWidth ? 40.0F * scale : kHeroTempFontSize * scale);
+  }
+
   m_rootLayout->layout(renderer);
 
-  const float leftColumnWidth = m_leftColumn != nullptr
-      ? std::max(0.0F, m_leftColumn->width() - (m_leftColumn->paddingLeft() + m_leftColumn->paddingRight()))
-      : contentWidth;
-  if (m_currentCard != nullptr) {
-    m_currentCard->setMinWidth(leftColumnWidth);
-  }
-  if (m_detailsCard != nullptr) {
-    m_detailsCard->setMinWidth(leftColumnWidth);
-  }
-  const float detailsInnerWidth = m_detailsCard != nullptr
-      ? std::max(0.0F, leftColumnWidth - (m_detailsCard->paddingLeft() + m_detailsCard->paddingRight()))
-      : leftColumnWidth;
-  const float detailValueMaxWidth =
-      std::max(1.0F, detailsInnerWidth - Style::controlHeightLg * 1.65F * scale - Style::spaceSm * scale);
-  for (auto* label :
-       {m_feelsLikeLabel, m_tempMinLabel, m_tempMaxLabel, m_windLabel, m_sunriseLabel, m_sunsetLabel, m_elevationLabel,
-        m_uvIndexLabel, m_timeZoneLabel}) {
-    if (label != nullptr) {
-      label->setMaxWidth(detailValueMaxWidth);
-    }
+  if (m_locationPrompt != nullptr && m_locationPrompt->visible() && m_locationPromptBody != nullptr
+      && m_currentCard != nullptr) {
+    const float cardPadding = m_currentCard->paddingLeft() + m_currentCard->paddingRight();
+    const float glyphWidth = m_locationPromptGlyph != nullptr ? m_locationPromptGlyph->width() : 0.0F;
+    const float promptGap = Style::spaceMd * scale;
+    const float textWidth = std::max(1.0F, m_currentCard->width() - cardPadding - glyphWidth - promptGap);
+    m_locationPromptBody->setMaxWidth(textWidth);
   }
 
-  if (m_currentCard != nullptr) {
-    const float desiredCurrentMinH = std::min(Style::controlHeightLg * 3.1F * scale, std::max(96.0F * scale, bodyHeight * 0.28F));
-    m_currentCard->setMinHeight(desiredCurrentMinH);
-  }
-  if (m_detailsCard != nullptr) {
-    m_detailsCard->setMinHeight(0.0F);
-    m_detailsCard->setFlexGrow(0.0F);
-  }
-
-  float desiredGlyph = Style::controlHeightLg * 1.4F * scale;
-  if (m_currentGlyph != nullptr && m_currentCard != nullptr) {
-    const float cardInnerHeight =
-        std::max(0.0F, m_currentCard->height() - (m_currentCard->paddingTop() + m_currentCard->paddingBottom()));
-    desiredGlyph = std::clamp(
-        std::min(cardInnerHeight * 0.62F, leftColumnWidth * 0.28F), Style::controlHeight * scale,
-        kCurrentGlyphSize * scale
-    );
-    m_currentGlyph->setGlyphSize(desiredGlyph);
-  }
-  if (m_currentCard != nullptr) {
-    const float currentCardPadH = m_currentCard->paddingLeft() + m_currentCard->paddingRight();
-    const float currentTextMaxW =
-        std::max(1.0F, leftColumnWidth - currentCardPadH - desiredGlyph - m_currentCard->gap());
-    if (m_currentTempLabel != nullptr) {
-      const float tempFont = leftColumnWidth < 260.0F * scale ? Style::fontSizeHeader * 1.45F * scale
-                                                              : Style::fontSizeTitle * 2.15F * scale;
-      m_currentTempLabel->setFontSize(tempFont);
-      m_currentTempLabel->setMaxWidth(currentTextMaxW);
-    }
-    for (auto* label : {m_currentHiLoLabel, m_currentDescLabel, m_updatedLabel, m_statusLabel}) {
-      if (label != nullptr) {
-        label->setMaxWidth(currentTextMaxW);
+  if (m_forecastView == ForecastView::Hourly && m_hourlyContainer != nullptr) {
+    std::size_t visibleHourlyCards = 0;
+    for (std::size_t i = 0; i < kForecastRowCount; ++i) {
+      if (m_hourlyCards[i] != nullptr && m_hourlyCards[i]->visible()) {
+        ++visibleHourlyCards;
       }
     }
-  }
-
-  std::size_t visibleForecastDays = 0;
-  for (std::size_t i = 0; i < kForecastRowCount; ++i) {
-    if (m_forecastRows[i] != nullptr && m_forecastRows[i]->visible()) {
-      ++visibleForecastDays;
-    }
-  }
-
-  if (m_forecastColumn != nullptr && visibleForecastDays > 0) {
-    const float separatorThickness = std::max(1.0F, scale);
-    std::size_t visibleSeparators = 0;
-    for (auto* separator : m_forecastSeparators) {
-      if (separator != nullptr) {
-        separator->setThickness(separatorThickness);
-        if (separator->visible()) {
-          ++visibleSeparators;
+    if (visibleHourlyCards > 0) {
+      const float containerWidth = m_hourlyContainer->width();
+      const float gap = m_hourlyContainer->gap();
+      const float totalGaps = gap * static_cast<float>(visibleHourlyCards - 1);
+      const float cardWidth = std::max(1.0F, (containerWidth - totalGaps) / static_cast<float>(visibleHourlyCards));
+      for (std::size_t i = 0; i < kForecastRowCount; ++i) {
+        if (m_hourlyCards[i] == nullptr || !m_hourlyCards[i]->visible()) {
+          continue;
+        }
+        const float cardInnerWidth =
+            std::max(1.0F, cardWidth - m_hourlyCards[i]->paddingLeft() - m_hourlyCards[i]->paddingRight());
+        if (m_hourlyTimeLabels[i] != nullptr) {
+          m_hourlyTimeLabels[i]->setMaxWidth(cardInnerWidth);
+        }
+        if (m_hourlyDescLabels[i] != nullptr) {
+          m_hourlyDescLabels[i]->setMaxWidth(cardInnerWidth);
         }
       }
     }
-    const float forecastInnerHeight = std::max(
-        0.0F, m_forecastColumn->height() - (m_forecastColumn->paddingTop() + m_forecastColumn->paddingBottom())
-    );
-    const float pickerHeight =
-        m_forecastViewPicker != nullptr && m_forecastViewPicker->visible() ? m_forecastViewPicker->height() : 0.0F;
-    const float pickerGap = pickerHeight > 0.0F ? m_forecastColumn->gap() : 0.0F;
-    const float rowContainerGap = m_forecastRowsContainer != nullptr ? m_forecastRowsContainer->gap() : 2.0F * scale;
-    const float separatorsTotal = separatorThickness * static_cast<float>(visibleSeparators);
-    const float rowGapsTotal =
-        rowContainerGap * static_cast<float>(visibleForecastDays + visibleSeparators > 0 ? visibleForecastDays + visibleSeparators - 1 : 0);
-    const float rowHeight = std::max(
-        28.0F * scale,
-        (forecastInnerHeight - pickerHeight - pickerGap - separatorsTotal - rowGapsTotal)
-            / static_cast<float>(visibleForecastDays)
-    );
-
-    for (std::size_t i = 0; i < kForecastRowCount; ++i) {
-      if (m_forecastRows[i] == nullptr) {
-        continue;
-      }
-      m_forecastRows[i]->setMinHeight(m_forecastRows[i]->visible() ? rowHeight : 0.0F);
-    }
   }
 
-  float minTempColumnWidth = 0.0F;
-  float sepWidth = 0.0F;
-  float maxTempColumnWidth = 0.0F;
-  for (std::size_t i = 0; i < kForecastRowCount; ++i) {
-    if (m_forecastRows[i] == nullptr || !m_forecastRows[i]->visible()) {
-      continue;
-    }
-    if (m_forecastMinTemps[i] != nullptr && m_forecastMinTemps[i]->visible()) {
-      m_forecastMinTemps[i]->measure(renderer);
-      minTempColumnWidth = std::max(minTempColumnWidth, m_forecastMinTemps[i]->width());
-    }
-    if (m_forecastSep[i] != nullptr && m_forecastSep[i]->visible()) {
-      m_forecastSep[i]->measure(renderer);
-      sepWidth = std::max(sepWidth, m_forecastSep[i]->width());
-    }
-    if (m_forecastMaxTemps[i] != nullptr && m_forecastMaxTemps[i]->visible()) {
-      m_forecastMaxTemps[i]->measure(renderer);
-      maxTempColumnWidth = std::max(maxTempColumnWidth, m_forecastMaxTemps[i]->width());
-    }
-  }
-
-  // The range part (min and separator) only participates in the daily view; in the hourly view
-  // the group collapses to the single high temperature label.
-  const float tempGroupGap = 2.0F * scale;
-  const float tempGroupWidth = maxTempColumnWidth
-      + (minTempColumnWidth > 0.0F || sepWidth > 0.0F ? minTempColumnWidth + sepWidth + 2 * tempGroupGap : 0.0F);
-
-  const float forecastInnerWidth = m_forecastColumn != nullptr
-      ? std::max(0.0F, m_forecastColumn->width() - m_forecastColumn->paddingLeft() - m_forecastColumn->paddingRight())
-      : 0.0F;
-  for (std::size_t i = 0; i < kForecastRowCount; ++i) {
-    if (m_forecastRows[i] == nullptr || !m_forecastRows[i]->visible()) {
-      continue;
-    }
-    // Stretch the row to the column's inner width so the topRow's SpaceBetween
-    // pins every temperature to a common right edge instead of letting each row
-    // size to its own content (which lets a wide row run past the panel edge).
-    m_forecastRows[i]->setMinWidth(forecastInnerWidth);
-    const float rowInnerWidth =
-        std::max(1.0F, forecastInnerWidth - m_forecastRows[i]->paddingLeft() - m_forecastRows[i]->paddingRight());
-    if (m_forecastMinTemps[i] != nullptr) {
-      m_forecastMinTemps[i]->setMinWidth(minTempColumnWidth);
-    }
-    if (m_forecastMaxTemps[i] != nullptr) {
-      m_forecastMaxTemps[i]->setMinWidth(maxTempColumnWidth);
-    }
-    if (m_forecastMetas[i] != nullptr) {
-      const float glyphWidth = m_forecastGlyphs[i] != nullptr ? m_forecastGlyphs[i]->width() : 0.0F;
-      const float daySlotGap = m_forecastIconSlots[i] != nullptr ? m_forecastIconSlots[i]->gap() : 0.0F;
-      const float topRowGap = Style::spaceXs * scale;
-      const float metaMaxWidth = rowInnerWidth - tempGroupWidth - topRowGap - glyphWidth - daySlotGap;
-      m_forecastMetas[i]->setMaxWidth(std::max(1.0F, metaMaxWidth));
-    }
-    if (m_forecastDescs[i] != nullptr) {
-      m_forecastDescs[i]->setMaxWidth(rowInnerWidth);
-    }
-  }
-
-  if (m_locationPrompt != nullptr && m_locationPrompt->visible() && m_locationPromptBody != nullptr) {
-    const float cardPadding =
-        m_currentCard != nullptr ? m_currentCard->paddingLeft() + m_currentCard->paddingRight() : 0.0F;
-    const float glyphWidth = m_locationPromptGlyph != nullptr ? m_locationPromptGlyph->width() : 0.0F;
-    const float promptGap = Style::spaceMd * scale;
-    const float textWidth = std::max(1.0F, leftColumnWidth - cardPadding - glyphWidth - promptGap);
-    m_locationPromptBody->setMaxWidth(textWidth);
-  }
+  m_rootLayout->layout(renderer);
 
   if (m_effectNode != nullptr && m_currentCard != nullptr) {
     m_effectNode->setPosition(0.0F, 0.0F);
@@ -780,35 +1187,88 @@ void WeatherTab::doLayout(Renderer& renderer, float contentWidth, float bodyHeig
     m_scrimNode->setFrameSize(m_currentCard->width(), m_currentCard->height());
   }
 
-  // The weather tab derives several width constraints from the first measurement
-  // pass. Run layout again so the final geometry reflects those constraints
-  // instead of keeping the placeholder/pre-constraint positions.
-  m_rootLayout->layout(renderer);
-
-  if (m_effectNode != nullptr && m_currentCard != nullptr) {
-    m_effectNode->setFrameSize(m_currentCard->width(), m_currentCard->height());
-  }
-  if (m_scrimNode != nullptr && m_currentCard != nullptr) {
-    m_scrimNode->setFrameSize(m_currentCard->width(), m_currentCard->height());
-  }
-
+  // Position proportional thermal range bars & Today's current-temp dot
   for (std::size_t i = 0; i < kForecastRowCount; ++i) {
-    if (m_forecastRows[i] == nullptr || m_forecastHitAreas[i] == nullptr) {
-      continue;
+    if (m_dailyBarTracks[i] != nullptr && m_dailyBarFills[i] != nullptr && m_dailyRows[i] != nullptr
+        && m_dailyRows[i]->visible()) {
+      const float trackW = m_dailyBarTracks[i]->width();
+      const float trackH = m_dailyBarTracks[i]->height();
+      const float startFrac = m_dailyRangeStarts[i];
+      const float endFrac = m_dailyRangeEnds[i];
+      const float minPillW = std::min(trackW, 18.0F * scale);
+      const float pillW = std::max(minPillW, (endFrac - startFrac) * trackW);
+      const float pillX = std::min(startFrac * trackW, std::max(0.0F, trackW - pillW));
+
+      RoundedRectStyle fillStyle;
+      fillStyle.fillMode = FillMode::LinearGradient;
+      fillStyle.gradientDirection = GradientDirection::Horizontal;
+      const Color cMin = m_dailyRangeMinColors[i];
+      const Color cMax = m_dailyRangeMaxColors[i];
+      fillStyle.gradientStops = {{
+          {0.0F, cMin},
+          {1.0F, cMax},
+          {1.0F, cMax},
+          {1.0F, cMax},
+      }};
+      fillStyle.radius = trackH * 0.5F;
+      fillStyle.skipGlass = true;
+      m_dailyBarFills[i]->setStyle(fillStyle);
+      m_dailyBarFills[i]->setPosition(pillX, 0.0F);
+      m_dailyBarFills[i]->setFrameSize(pillW, trackH);
+
+      if (i == 0 && m_dailyTodayDot != nullptr) {
+        if (m_hasTodayTempDot) {
+          const float dotSize = trackH + 3.0F * scale;
+          const float dotX = std::clamp(m_todayTempFrac * trackW - dotSize * 0.5F, 0.0F, std::max(0.0F, trackW - dotSize));
+          const float dotY = (trackH - dotSize) * 0.5F;
+          m_dailyTodayDot->setVisible(true);
+          m_dailyTodayDot->setRadius(dotSize * 0.5F);
+          m_dailyTodayDot->setPosition(dotX, dotY);
+          m_dailyTodayDot->setFrameSize(dotSize, dotSize);
+        } else {
+          m_dailyTodayDot->setVisible(false);
+        }
+      }
     }
-    const bool visible = m_forecastRows[i]->visible();
-    m_forecastHitAreas[i]->setVisible(visible);
-    m_forecastHitAreas[i]->setPosition(0.0F, 0.0F);
-    m_forecastHitAreas[i]->setSize(
-        visible ? m_forecastRows[i]->width() : 0.0F, visible ? m_forecastRows[i]->height() : 0.0F
-    );
+
+    if (m_dailyRows[i] != nullptr && m_dailyHitAreas[i] != nullptr) {
+      const bool visible = m_dailyRows[i]->visible();
+      m_dailyHitAreas[i]->setVisible(visible);
+      m_dailyHitAreas[i]->setPosition(0.0F, 0.0F);
+      m_dailyHitAreas[i]->setSize(visible ? m_dailyRows[i]->width() : 0.0F, visible ? m_dailyRows[i]->height() : 0.0F);
+    }
+
+    if (m_hourlyCards[i] != nullptr && m_hourlyHitAreas[i] != nullptr) {
+      const bool visible = m_hourlyCards[i]->visible();
+      m_hourlyHitAreas[i]->setVisible(visible);
+      m_hourlyHitAreas[i]->setPosition(0.0F, 0.0F);
+      m_hourlyHitAreas[i]->setSize(
+          visible ? m_hourlyCards[i]->width() : 0.0F, visible ? m_hourlyCards[i]->height() : 0.0F
+      );
+    }
+  }
+
+  // Position UV severity bar & indicator dot
+  if (m_uvBarTrack != nullptr && m_uvBarFill != nullptr) {
+    const float uvTrackW = m_uvBarTrack->width();
+    const float uvTrackH = m_uvBarTrack->height();
+    m_uvBarFill->setPosition(0.0F, 0.0F);
+    m_uvBarFill->setFrameSize(uvTrackW, uvTrackH);
+    if (m_uvDot != nullptr) {
+      const float dotSize = uvTrackH + 3.0F * scale;
+      const float dotX = std::clamp(m_uvFraction * uvTrackW - dotSize * 0.5F, 0.0F, std::max(0.0F, uvTrackW - dotSize));
+      const float dotY = (uvTrackH - dotSize) * 0.5F;
+      m_uvDot->setRadius(dotSize * 0.5F);
+      m_uvDot->setPosition(dotX, dotY);
+      m_uvDot->setFrameSize(dotSize, dotSize);
+    }
   }
 
   if (m_startForecastSlideIn) {
     m_startForecastSlideIn = false;
-    if (m_forecastRowsContainer != nullptr) {
-      m_forecastRowsBaseX = m_forecastRowsContainer->x();
-      m_forecastRowsBaseY = m_forecastRowsContainer->y();
+    if (m_forecastBodyStack != nullptr) {
+      m_forecastBodyBaseX = m_forecastBodyStack->x();
+      m_forecastBodyBaseY = m_forecastBodyStack->y();
     }
     beginForecastSlideIn();
   }
@@ -816,20 +1276,35 @@ void WeatherTab::doLayout(Renderer& renderer, float contentWidth, float bodyHeig
 
 void WeatherTab::doUpdate(Renderer& renderer) { sync(renderer); }
 
-void WeatherTab::setForecastVisibleRowCount(std::size_t count) {
+void WeatherTab::setDailyVisibleRowCount(std::size_t count) {
   const std::size_t visibleCount = std::min(count, kForecastRowCount);
   for (std::size_t i = 0; i < kForecastRowCount; ++i) {
-    if (m_forecastRows[i] != nullptr) {
-      m_forecastRows[i]->setVisible(i < visibleCount);
+    if (m_dailyRows[i] != nullptr) {
+      m_dailyRows[i]->setVisible(i < visibleCount);
     }
-    if (m_forecastHitAreas[i] != nullptr) {
-      m_forecastHitAreas[i]->setVisible(i < visibleCount);
+    if (i + 1 < kForecastRowCount && m_dailyDividers[i] != nullptr) {
+      m_dailyDividers[i]->setVisible(i + 1 < visibleCount);
+    }
+    if (m_dailyHitAreas[i] != nullptr) {
+      m_dailyHitAreas[i]->setVisible(i < visibleCount);
       if (i >= visibleCount) {
-        m_forecastHitAreas[i]->clearTooltip();
+        m_dailyHitAreas[i]->clearTooltip();
       }
     }
-    if (i + 1 < kForecastRowCount && m_forecastSeparators[i] != nullptr) {
-      m_forecastSeparators[i]->setVisible(i + 1 < visibleCount);
+  }
+}
+
+void WeatherTab::setHourlyVisibleCardCount(std::size_t count) {
+  const std::size_t visibleCount = std::min(count, kForecastRowCount);
+  for (std::size_t i = 0; i < kForecastRowCount; ++i) {
+    if (m_hourlyCards[i] != nullptr) {
+      m_hourlyCards[i]->setVisible(i < visibleCount);
+    }
+    if (m_hourlyHitAreas[i] != nullptr) {
+      m_hourlyHitAreas[i]->setVisible(i < visibleCount);
+      if (i >= visibleCount) {
+        m_hourlyHitAreas[i]->clearTooltip();
+      }
     }
   }
 }
@@ -838,52 +1313,64 @@ void WeatherTab::showLocationPrompt(bool show) {
   if (m_locationPrompt != nullptr) {
     m_locationPrompt->setVisible(show);
   }
-  if (m_glyphColumn != nullptr) {
-    m_glyphColumn->setVisible(!show);
-  }
-  if (m_currentText != nullptr) {
-    m_currentText->setVisible(!show);
+  if (m_heroContent != nullptr) {
+    m_heroContent->setVisible(!show);
   }
 }
 
 void WeatherTab::onClose() {
+  cancelForecastSlide();
   m_rootLayout = nullptr;
-  m_leftColumn = nullptr;
   m_currentCard = nullptr;
-  m_glyphColumn = nullptr;
-  m_detailsCard = nullptr;
-  m_currentText = nullptr;
+  m_heroContent = nullptr;
+  m_heroLeft = nullptr;
+  m_cityLabel = nullptr;
+  m_subtitleLabel = nullptr;
+  m_statusLabel = nullptr;
+  m_currentDescLabel = nullptr;
+  m_hiLoPill = nullptr;
+  m_currentHiLoLabel = nullptr;
+  m_heroRight = nullptr;
+  m_currentGlyph = nullptr;
+  m_currentTempLabel = nullptr;
   m_locationPrompt = nullptr;
   m_locationPromptGlyph = nullptr;
   m_locationPromptBody = nullptr;
-  m_forecastColumn = nullptr;
+  m_mainBody = nullptr;
+  m_forecastSection = nullptr;
+  m_forecastHeaderRow = nullptr;
+  m_forecastTitleLabel = nullptr;
   m_forecastViewPicker = nullptr;
-  m_statusLabel = nullptr;
-  m_currentGlyph = nullptr;
-  m_currentTempLabel = nullptr;
-  m_currentHiLoLabel = nullptr;
-  m_currentDescLabel = nullptr;
-  m_updatedLabel = nullptr;
+  m_forecastBodyStack = nullptr;
+  m_dailyContainer = nullptr;
+  m_dailyRows.fill(nullptr);
+  m_dailyDividers.fill(nullptr);
+  m_dailyDayLabels.fill(nullptr);
+  m_dailyGlyphs.fill(nullptr);
+  m_dailyMinLabels.fill(nullptr);
+  m_dailyBarTracks.fill(nullptr);
+  m_dailyBarFills.fill(nullptr);
+  m_dailyMaxLabels.fill(nullptr);
+  m_dailyHitAreas.fill(nullptr);
+  m_dailyTodayDot = nullptr;
+  m_hourlyContainer = nullptr;
+  m_hourlyCards.fill(nullptr);
+  m_hourlyTimeLabels.fill(nullptr);
+  m_hourlyGlyphs.fill(nullptr);
+  m_hourlyTempLabels.fill(nullptr);
+  m_hourlyDescLabels.fill(nullptr);
+  m_hourlyHitAreas.fill(nullptr);
+  m_metricsGrid = nullptr;
+  m_feelsLikeLabel = nullptr;
+  m_feelsLikeSubLabel = nullptr;
   m_windLabel = nullptr;
+  m_windDirLabel = nullptr;
+  m_uvIndexLabel = nullptr;
+  m_uvBarTrack = nullptr;
+  m_uvBarFill = nullptr;
+  m_uvDot = nullptr;
   m_sunriseLabel = nullptr;
   m_sunsetLabel = nullptr;
-  m_tempMaxLabel = nullptr;
-  m_tempMinLabel = nullptr;
-  m_feelsLikeLabel = nullptr;
-  m_elevationLabel = nullptr;
-  m_uvIndexLabel = nullptr;
-  m_timeZoneLabel = nullptr;
-  m_timeZoneRow = nullptr;
-  m_forecastRows.fill(nullptr);
-  m_forecastSeparators.fill(nullptr);
-  m_forecastIconSlots.fill(nullptr);
-  m_forecastGlyphs.fill(nullptr);
-  m_forecastMetas.fill(nullptr);
-  m_forecastDescs.fill(nullptr);
-  m_forecastMinTemps.fill(nullptr);
-  m_forecastSep.fill(nullptr);
-  m_forecastMaxTemps.fill(nullptr);
-  m_forecastHitAreas.fill(nullptr);
   m_effectNode = nullptr;
   m_scrimNode = nullptr;
   m_activeEffect = WeatherEffectType::None;
@@ -893,103 +1380,87 @@ void WeatherTab::onClose() {
 }
 
 void WeatherTab::sync(Renderer& renderer) {
-  if (m_statusLabel == nullptr
+  if (m_cityLabel == nullptr
+      || m_subtitleLabel == nullptr
+      || m_statusLabel == nullptr
       || m_currentGlyph == nullptr
       || m_currentTempLabel == nullptr
-      || m_currentDescLabel == nullptr
-      || m_updatedLabel == nullptr) {
+      || m_currentDescLabel == nullptr) {
     return;
   }
 
   showLocationPrompt(false);
 
   const bool showLocation = m_config == nullptr || m_config->config().shell.showLocation;
-  if (m_updatedLabel != nullptr) {
-    m_updatedLabel->setVisible(showLocation);
-  }
-  if (m_timeZoneRow != nullptr) {
-    m_timeZoneRow->setVisible(showLocation);
-  }
 
-  if (m_weather == nullptr || !m_weather->enabled()) {
-    m_currentGlyph->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
-    m_currentTempLabel->setText("--°C");
-    if (m_currentHiLoLabel != nullptr) {
-      m_currentHiLoLabel->setText("-- / --");
+  auto resetMetrics = [&] {
+    if (m_feelsLikeLabel != nullptr) {
+      m_feelsLikeLabel->setText("--");
     }
-    m_currentDescLabel->setText(i18n::tr("control-center.weather.disabled"));
-    m_updatedLabel->setText(i18n::tr("control-center.weather.location-unavailable"));
-    m_updatedLabel->setVisible(false);
-    m_statusLabel->setText("");
-    m_statusLabel->setVisible(false);
+    if (m_feelsLikeSubLabel != nullptr) {
+      m_feelsLikeSubLabel->setText(" ");
+    }
     if (m_windLabel != nullptr) {
       m_windLabel->setText("--");
     }
+    if (m_windDirLabel != nullptr) {
+      m_windDirLabel->setText("--");
+    }
+    if (m_uvIndexLabel != nullptr) {
+      m_uvIndexLabel->setText("--");
+    }
+    m_uvFraction = 0.0F;
     if (m_sunriseLabel != nullptr) {
       m_sunriseLabel->setText("--");
     }
     if (m_sunsetLabel != nullptr) {
       m_sunsetLabel->setText("--");
     }
-    if (m_tempMaxLabel != nullptr) {
-      m_tempMaxLabel->setText("--");
+    m_hasTodayTempDot = false;
+    setDailyVisibleRowCount(0);
+    setHourlyVisibleCardCount(0);
+  };
+
+  if (m_weather == nullptr || !m_weather->enabled()) {
+    m_cityLabel->setText(i18n::tr("control-center.tabs.weather"));
+    m_subtitleLabel->setText(i18n::tr("control-center.weather.location-unavailable"));
+    m_subtitleLabel->setVisible(false);
+    m_statusLabel->setText("");
+    m_statusLabel->setVisible(false);
+    m_currentGlyph->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
+    m_currentTempLabel->setText("--°");
+    if (m_currentHiLoLabel != nullptr) {
+      m_currentHiLoLabel->setText("-- / --");
     }
-    if (m_tempMinLabel != nullptr) {
-      m_tempMinLabel->setText("--");
-    }
-    if (m_feelsLikeLabel != nullptr) {
-      m_feelsLikeLabel->setText("--");
-    }
-    if (m_elevationLabel != nullptr) {
-      m_elevationLabel->setText("--");
-    }
-    if (m_uvIndexLabel != nullptr) {
-      m_uvIndexLabel->setText("--");
-    }
-    if (m_timeZoneLabel != nullptr) {
-      m_timeZoneLabel->setText("--");
-    }
-    setForecastVisibleRowCount(0);
+    m_currentDescLabel->setText(i18n::tr("control-center.weather.disabled"));
+    resetMetrics();
     hideEffect();
     return;
   }
 
   if (!m_weather->locationConfigured()) {
+    m_cityLabel->setText(i18n::tr("control-center.tabs.weather"));
+    m_subtitleLabel->setText(" ");
+    m_subtitleLabel->setVisible(false);
+    m_statusLabel->setText("");
+    m_statusLabel->setVisible(false);
     showLocationPrompt(true);
-    if (m_windLabel != nullptr) {
-      m_windLabel->setText("--");
-    }
-    if (m_sunriseLabel != nullptr) {
-      m_sunriseLabel->setText("--");
-    }
-    if (m_sunsetLabel != nullptr) {
-      m_sunsetLabel->setText("--");
-    }
-    if (m_tempMaxLabel != nullptr) {
-      m_tempMaxLabel->setText("--");
-    }
-    if (m_tempMinLabel != nullptr) {
-      m_tempMinLabel->setText("--");
-    }
-    if (m_feelsLikeLabel != nullptr) {
-      m_feelsLikeLabel->setText("--");
-    }
-    if (m_elevationLabel != nullptr) {
-      m_elevationLabel->setText("--");
-    }
-    if (m_uvIndexLabel != nullptr) {
-      m_uvIndexLabel->setText("--");
-    }
-    if (m_timeZoneLabel != nullptr) {
-      m_timeZoneLabel->setText("--");
-    }
-    setForecastVisibleRowCount(0);
+    resetMetrics();
     hideEffect();
     return;
   }
 
   const auto& snapshot = m_weather->snapshot();
   if (!snapshot.valid) {
+    m_cityLabel->setText(
+        showLocation && !snapshot.locationName.empty() ? snapshot.locationName
+                                                       : i18n::tr("control-center.tabs.weather")
+    );
+    m_subtitleLabel->setText(" ");
+    m_subtitleLabel->setVisible(false);
+    m_statusLabel->setText(m_weather->error());
+    m_statusLabel->setColor(colorSpecFromRole(ColorRole::Error));
+    m_statusLabel->setVisible(!m_weather->error().empty());
     m_currentGlyph->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
     m_currentTempLabel->setText(std::format("--{}", m_weather->displayTemperatureUnit()));
     if (m_currentHiLoLabel != nullptr) {
@@ -999,64 +1470,42 @@ void WeatherTab::sync(Renderer& renderer) {
         m_weather->loading() ? i18n::tr("control-center.weather.fetching")
                              : i18n::tr("control-center.weather.data-unavailable")
     );
-    m_updatedLabel->setText(
-        snapshot.locationName.empty() ? i18n::tr("location.locations.current") : snapshot.locationName
-    );
-    m_updatedLabel->setVisible(false);
-    m_statusLabel->setText(m_weather->error());
-    m_statusLabel->setVisible(!m_weather->error().empty());
-    if (m_windLabel != nullptr) {
-      m_windLabel->setText("--");
-    }
-    if (m_sunriseLabel != nullptr) {
-      m_sunriseLabel->setText("--");
-    }
-    if (m_sunsetLabel != nullptr) {
-      m_sunsetLabel->setText("--");
-    }
-    if (m_tempMaxLabel != nullptr) {
-      m_tempMaxLabel->setText("--");
-    }
-    if (m_tempMinLabel != nullptr) {
-      m_tempMinLabel->setText("--");
-    }
-    if (m_feelsLikeLabel != nullptr) {
-      m_feelsLikeLabel->setText("--");
-    }
-    if (m_elevationLabel != nullptr) {
-      m_elevationLabel->setText("--");
-    }
-    if (m_uvIndexLabel != nullptr) {
-      m_uvIndexLabel->setText("--");
-    }
-    if (m_timeZoneLabel != nullptr) {
-      m_timeZoneLabel->setText("--");
-    }
-    setForecastVisibleRowCount(0);
+    resetMetrics();
     hideEffect();
     return;
   }
 
+  m_cityLabel->setText(
+      showLocation ? (snapshot.locationName.empty() ? i18n::tr("location.locations.current") : snapshot.locationName)
+                   : i18n::tr("control-center.tabs.weather")
+  );
+  m_subtitleLabel->setText(formattedDateSubtitle(snapshot.utcOffsetSeconds, snapshot, showLocation));
+  m_subtitleLabel->setVisible(true);
+
+  const std::string status = m_weather->loading() ? i18n::tr("control-center.weather.refreshing") : std::string{};
+  m_statusLabel->setText(status);
+  m_statusLabel->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
+  m_statusLabel->setVisible(!status.empty());
+
   m_currentGlyph->setGlyph(WeatherService::glyphForCode(snapshot.current.weatherCode, snapshot.current.isDay));
   m_currentGlyph->setColor(colorSpecFromRole(snapshot.current.isDay ? ColorRole::Primary : ColorRole::Secondary));
+  const auto* unit = m_weather->displayTemperatureUnit();
   m_currentTempLabel->setText(
-      std::format(
-          "{}{}", static_cast<int>(std::lround(m_weather->displayTemperature(snapshot.current.temperatureC))),
-          m_weather->displayTemperatureUnit()
-      )
+      std::format("{}{}", static_cast<int>(std::lround(m_weather->displayTemperature(snapshot.current.temperatureC))), unit)
   );
   if (m_currentHiLoLabel != nullptr) {
     if (!snapshot.forecastDays.empty()) {
       m_currentHiLoLabel->setText(
           std::format(
-              "{} / {}{}",
-              static_cast<int>(
-                  std::lround(m_weather->displayTemperature(snapshot.forecastDays.front().temperatureMinC))
-              ),
+              "↑ {}{}   ↓ {}{}",
               static_cast<int>(
                   std::lround(m_weather->displayTemperature(snapshot.forecastDays.front().temperatureMaxC))
               ),
-              m_weather->displayTemperatureUnit()
+              unit,
+              static_cast<int>(
+                  std::lround(m_weather->displayTemperature(snapshot.forecastDays.front().temperatureMinC))
+              ),
+              unit
           )
       );
     } else {
@@ -1064,44 +1513,8 @@ void WeatherTab::sync(Renderer& renderer) {
     }
   }
   m_currentDescLabel->setText(WeatherService::descriptionForCode(snapshot.current.weatherCode));
-  m_updatedLabel->setText(
-      snapshot.locationName.empty() ? i18n::tr("location.locations.current") : snapshot.locationName
-  );
-  m_updatedLabel->setVisible(showLocation);
-  const std::string status = m_weather->loading() ? i18n::tr("control-center.weather.refreshing")
-                                                  : (snapshot.valid ? std::string{} : m_weather->error());
-  m_statusLabel->setText(status);
-  m_statusLabel->setColor(
-      colorSpecFromRole(m_weather->error().empty() ? ColorRole::OnSurfaceVariant : ColorRole::Error)
-  );
-  m_statusLabel->setVisible(!status.empty());
-  if (m_windLabel != nullptr) {
-    const bool imperial = m_weather->useImperial();
-    const double windSpeed = imperial ? snapshot.current.windSpeedKmh * 0.621371 : snapshot.current.windSpeedKmh;
-    const char* windUnit =
-        imperial ? "mph" : (snapshot.currentUnits.windSpeed.empty() ? "km/h" : snapshot.currentUnits.windSpeed.c_str());
-    m_windLabel->setText(
-        std::format(
-            "{} {} {}", static_cast<int>(std::lround(windSpeed)), windUnit,
-            windDirectionLabel(snapshot.current.windDirectionDeg)
-        )
-    );
-  }
-  if (m_sunriseLabel != nullptr) {
-    const auto& fmt = m_config->config().shell.timeFormat;
-    m_sunriseLabel->setText(
-        !snapshot.forecastDays.empty() ? formatIsoTime(snapshot.forecastDays.front().sunriseIso, fmt.c_str())
-                                       : std::string("--")
-    );
-  }
-  if (m_sunsetLabel != nullptr) {
-    const auto& fmt = m_config->config().shell.timeFormat;
-    m_sunsetLabel->setText(
-        !snapshot.forecastDays.empty() ? formatIsoTime(snapshot.forecastDays.front().sunsetIso, fmt.c_str())
-                                       : std::string("--")
-    );
-  }
-  const auto* unit = m_weather->displayTemperatureUnit();
+
+  // Metric Tile 1: Feels Like + Humidity
   if (m_feelsLikeLabel != nullptr) {
     const auto& apparent = snapshot.current.apparentTemperatureC;
     m_feelsLikeLabel->setText(
@@ -1110,48 +1523,62 @@ void WeatherTab::sync(Renderer& renderer) {
             : std::string("--")
     );
   }
-  if (m_tempMinLabel != nullptr) {
-    if (!snapshot.forecastDays.empty()) {
-      const int temp =
-          static_cast<int>(std::lround(m_weather->displayTemperature(snapshot.forecastDays.front().temperatureMinC)));
-      m_tempMinLabel->setText(std::format("{}{}", temp, unit));
-    } else {
-      m_tempMinLabel->setText("--");
-    }
+  if (m_feelsLikeSubLabel != nullptr) {
+    m_feelsLikeSubLabel->setText(
+        std::format(
+            "{}: {}%", i18n::tr("control-center.weather.hourly.tooltip.humidity"),
+            snapshot.current.relativeHumidityPercent
+        )
+    );
   }
-  if (m_tempMaxLabel != nullptr) {
-    if (!snapshot.forecastDays.empty()) {
-      const int temp =
-          static_cast<int>(std::lround(m_weather->displayTemperature(snapshot.forecastDays.front().temperatureMaxC)));
-      m_tempMaxLabel->setText(std::format("{}{}", temp, unit));
-    } else {
-      m_tempMaxLabel->setText("--");
-    }
-  }
-  if (m_elevationLabel != nullptr) {
+
+  // Metric Tile 2: Wind + Direction
+  if (m_windLabel != nullptr) {
     const bool imperial = m_weather->useImperial();
-    const int elevation = static_cast<int>(imperial ? snapshot.elevationM * 3.28084 : snapshot.elevationM);
-    m_elevationLabel->setText(std::format("{}{}", elevation, imperial ? "ft" : "m"));
+    const double windSpeed = imperial ? snapshot.current.windSpeedKmh * 0.621371 : snapshot.current.windSpeedKmh;
+    const char* windUnit =
+        imperial ? "mph" : (snapshot.currentUnits.windSpeed.empty() ? "km/h" : snapshot.currentUnits.windSpeed.c_str());
+    m_windLabel->setText(std::format("{} {}", static_cast<int>(std::lround(windSpeed)), windUnit));
   }
+  if (m_windDirLabel != nullptr) {
+    m_windDirLabel->setText(
+        std::format("{} ({}°)", windDirectionLabel(snapshot.current.windDirectionDeg), snapshot.current.windDirectionDeg)
+    );
+  }
+
+  // Metric Tile 3: UV Index + Severity Bar
   if (m_uvIndexLabel != nullptr) {
     m_uvIndexLabel->setText(std::format("{:.1F}", snapshot.current.uvIndex));
   }
-  if (m_timeZoneLabel != nullptr) {
-    // Use the last component of the IANA path ("America/Toronto" → "Toronto") to keep
-    // the label short enough to remain right-aligned without elision in most cases.
-    std::string tzCity = snapshot.timezone;
-    if (const auto slash = tzCity.rfind('/'); slash != std::string::npos) {
-      tzCity = tzCity.substr(slash + 1);
-    }
-    m_timeZoneLabel->setText(
-        snapshot.timezoneAbbreviation.empty() ? (snapshot.timezone.empty() ? std::string("--") : snapshot.timezone)
-                                              : std::format("{} ({})", snapshot.timezoneAbbreviation, tzCity)
+  m_uvFraction = std::clamp(static_cast<float>(snapshot.current.uvIndex / 11.0), 0.0F, 1.0F);
+
+  // Metric Tile 4: Sunrise / Sunset
+  const std::string timeFormat = m_config != nullptr && !m_config->config().shell.timeFormat.empty()
+      ? m_config->config().shell.timeFormat
+      : std::string("%H:%M");
+  if (m_sunriseLabel != nullptr) {
+    m_sunriseLabel->setText(
+        !snapshot.forecastDays.empty() ? formatIsoTime(snapshot.forecastDays.front().sunriseIso, timeFormat.c_str())
+                                       : std::string("--")
+    );
+  }
+  if (m_sunsetLabel != nullptr) {
+    m_sunsetLabel->setText(
+        !snapshot.forecastDays.empty() ? formatIsoTime(snapshot.forecastDays.front().sunsetIso, timeFormat.c_str())
+                                       : std::string("--")
     );
   }
 
   if (m_forecastViewPicker != nullptr) {
     m_forecastViewPicker->setSelectedIndex(static_cast<std::size_t>(m_forecastView));
   }
+  if (m_dailyContainer != nullptr) {
+    m_dailyContainer->setVisible(m_forecastView == ForecastView::Daily);
+  }
+  if (m_hourlyContainer != nullptr) {
+    m_hourlyContainer->setVisible(m_forecastView == ForecastView::Hourly);
+  }
+
   if (m_forecastView == ForecastView::Hourly) {
     syncHourlyForecast(renderer, snapshot);
   } else {
@@ -1187,30 +1614,47 @@ void WeatherTab::sync(Renderer& renderer) {
 void WeatherTab::syncDailyForecast(Renderer& renderer, const WeatherSnapshot& snapshot) {
   const bool firstForecastIsToday =
       !snapshot.forecastDays.empty() && snapshot.forecastDays.front().dateIso == todayIso(snapshot.utcOffsetSeconds);
-  const std::size_t forecastStart = firstForecastIsToday ? 1 : 0;
-  const std::size_t visibleForecastCount = forecastStart < snapshot.forecastDays.size()
-      ? std::min(kForecastRowCount, snapshot.forecastDays.size() - forecastStart)
-      : 0;
+  const std::size_t visibleForecastCount = std::min(kForecastRowCount, snapshot.forecastDays.size());
 
-  setForecastVisibleRowCount(visibleForecastCount);
+  setDailyVisibleRowCount(visibleForecastCount);
+  if (visibleForecastCount == 0) {
+    m_hasTodayTempDot = false;
+    return;
+  }
+
+  double weekMinC = snapshot.forecastDays[0].temperatureMinC;
+  double weekMaxC = snapshot.forecastDays[0].temperatureMaxC;
+  for (std::size_t i = 1; i < visibleForecastCount; ++i) {
+    weekMinC = std::min(weekMinC, snapshot.forecastDays[i].temperatureMinC);
+    weekMaxC = std::max(weekMaxC, snapshot.forecastDays[i].temperatureMaxC);
+  }
+  if (firstForecastIsToday) {
+    weekMinC = std::min(weekMinC, snapshot.current.temperatureC);
+    weekMaxC = std::max(weekMaxC, snapshot.current.temperatureC);
+  }
+  const double spanC = std::max(1.0, weekMaxC - weekMinC);
+
+  m_hasTodayTempDot = firstForecastIsToday;
+  m_todayTempFrac = firstForecastIsToday
+      ? std::clamp(static_cast<float>((snapshot.current.temperatureC - weekMinC) / spanC), 0.0F, 1.0F)
+      : 0.0F;
+
   const std::string timeFormat = m_config != nullptr && !m_config->config().shell.timeFormat.empty()
       ? m_config->config().shell.timeFormat
       : std::string("%H:%M");
+  const auto* unit = m_weather->displayTemperatureUnit();
+
   for (std::size_t i = 0; i < kForecastRowCount; ++i) {
     if (i >= visibleForecastCount) {
       continue;
     }
 
-    const auto& day = snapshot.forecastDays[i + forecastStart];
+    const auto& day = snapshot.forecastDays[i];
     const std::string condition = WeatherService::shortDescriptionForCode(day.weatherCode);
-    const std::string tempHigh = std::format(
-        "{}{}", static_cast<int>(std::lround(m_weather->displayTemperature(day.temperatureMaxC))),
-        m_weather->displayTemperatureUnit()
-    );
-    const std::string tempLow = std::format(
-        "{}{}", static_cast<int>(std::lround(m_weather->displayTemperature(day.temperatureMinC))),
-        m_weather->displayTemperatureUnit()
-    );
+    const std::string tempHigh =
+        std::format("{}{}", static_cast<int>(std::lround(m_weather->displayTemperature(day.temperatureMaxC))), unit);
+    const std::string tempLow =
+        std::format("{}{}", static_cast<int>(std::lround(m_weather->displayTemperature(day.temperatureMinC))), unit);
     const std::string sunrise =
         day.sunriseIso.empty() ? std::string("--") : formatIsoTime(day.sunriseIso, timeFormat.c_str());
     const std::string sunset =
@@ -1222,38 +1666,36 @@ void WeatherTab::syncDailyForecast(Renderer& renderer, const WeatherSnapshot& sn
         {i18n::tr("control-center.weather.daily.tooltip.sunrise"), sunrise},
         {i18n::tr("control-center.weather.daily.tooltip.sunset"), sunset},
     };
-    if (m_forecastHitAreas[i] != nullptr) {
-      m_forecastHitAreas[i]->setTooltip(tooltipRows);
+    if (m_dailyHitAreas[i] != nullptr) {
+      m_dailyHitAreas[i]->setTooltip(tooltipRows);
     }
-    if (m_forecastGlyphs[i] != nullptr) {
-      m_forecastGlyphs[i]->setGlyph(WeatherService::glyphForCode(day.weatherCode, true));
-      m_forecastGlyphs[i]->setColor(colorSpecFromRole(ColorRole::Primary));
-      m_forecastGlyphs[i]->measure(renderer);
+
+    if (m_dailyDayLabels[i] != nullptr) {
+      const bool isTodayRow = (i == 0 && firstForecastIsToday);
+      m_dailyDayLabels[i]->setText(isTodayRow ? i18n::tr("control-center.calendar.today") : weekdayLabel(day.dateIso));
+      m_dailyDayLabels[i]->setFontWeight(isTodayRow ? FontWeight::Bold : FontWeight::Medium);
+      m_dailyDayLabels[i]->measure(renderer);
     }
-    if (m_forecastMetas[i] != nullptr) {
-      m_forecastMetas[i]->setText(weekdayLabel(day.dateIso));
-      m_forecastMetas[i]->clearTooltip();
-      m_forecastMetas[i]->measure(renderer);
+    if (m_dailyGlyphs[i] != nullptr) {
+      m_dailyGlyphs[i]->setGlyph(WeatherService::glyphForCode(day.weatherCode, true));
+      m_dailyGlyphs[i]->setColor(colorSpecFromRole(ColorRole::Primary));
+      m_dailyGlyphs[i]->measure(renderer);
     }
-    if (m_forecastMinTemps[i] != nullptr) {
-      m_forecastMinTemps[i]->setVisible(true);
-      m_forecastMinTemps[i]->setText(tempLow);
-      m_forecastMinTemps[i]->clearTooltip();
-      m_forecastMinTemps[i]->measure(renderer);
+    if (m_dailyMinLabels[i] != nullptr) {
+      m_dailyMinLabels[i]->setText(tempLow);
+      m_dailyMinLabels[i]->measure(renderer);
     }
-    if (m_forecastSep[i] != nullptr) {
-      m_forecastSep[i]->setVisible(true);
+    if (m_dailyMaxLabels[i] != nullptr) {
+      m_dailyMaxLabels[i]->setText(tempHigh);
+      m_dailyMaxLabels[i]->measure(renderer);
     }
-    if (m_forecastMaxTemps[i] != nullptr) {
-      m_forecastMaxTemps[i]->setText(tempHigh);
-      m_forecastMaxTemps[i]->clearTooltip();
-      m_forecastMaxTemps[i]->measure(renderer);
-    }
-    if (m_forecastDescs[i] != nullptr) {
-      m_forecastDescs[i]->setText(condition);
-      m_forecastDescs[i]->clearTooltip();
-      m_forecastDescs[i]->measure(renderer);
-    }
+
+    const float startFrac = std::clamp(static_cast<float>((day.temperatureMinC - weekMinC) / spanC), 0.0F, 1.0F);
+    const float endFrac = std::clamp(static_cast<float>((day.temperatureMaxC - weekMinC) / spanC), startFrac, 1.0F);
+    m_dailyRangeStarts[i] = startFrac;
+    m_dailyRangeEnds[i] = endFrac;
+    m_dailyRangeMinColors[i] = blendedThermalColor(day.temperatureMinC, startFrac, weekMinC, weekMaxC);
+    m_dailyRangeMaxColors[i] = blendedThermalColor(day.temperatureMaxC, endFrac, weekMinC, weekMaxC);
   }
 }
 
@@ -1266,7 +1708,7 @@ void WeatherTab::syncHourlyForecast(Renderer& renderer, const WeatherSnapshot& s
       ? m_config->config().shell.timeFormat
       : std::string("%H:%M");
 
-  setForecastVisibleRowCount(visibleForecastCount);
+  setHourlyVisibleCardCount(visibleForecastCount);
   for (std::size_t i = 0; i < kForecastRowCount; ++i) {
     if (i >= visibleForecastCount) {
       continue;
@@ -1284,39 +1726,30 @@ void WeatherTab::syncHourlyForecast(Renderer& renderer, const WeatherSnapshot& s
         {i18n::tr("control-center.weather.hourly.tooltip.humidity"), std::format("{}%", hour.relativeHumidityPercent)},
         {i18n::tr("control-center.weather.hourly.tooltip.wind"), displayWindText},
     };
-    if (m_forecastHitAreas[i] != nullptr) {
-      m_forecastHitAreas[i]->setTooltip(tooltipRows);
+    if (m_hourlyHitAreas[i] != nullptr) {
+      m_hourlyHitAreas[i]->setTooltip(tooltipRows);
     }
-    if (m_forecastGlyphs[i] != nullptr) {
-      m_forecastGlyphs[i]->setGlyph(WeatherService::glyphForCode(hour.weatherCode, hour.isDay));
-      m_forecastGlyphs[i]->setColor(colorSpecFromRole(hour.isDay ? ColorRole::Primary : ColorRole::Secondary));
-      m_forecastGlyphs[i]->measure(renderer);
+    if (m_hourlyGlyphs[i] != nullptr) {
+      m_hourlyGlyphs[i]->setGlyph(WeatherService::glyphForCode(hour.weatherCode, hour.isDay));
+      m_hourlyGlyphs[i]->setColor(colorSpecFromRole(hour.isDay ? ColorRole::Primary : ColorRole::Secondary));
+      m_hourlyGlyphs[i]->measure(renderer);
     }
-    if (m_forecastMetas[i] != nullptr) {
-      m_forecastMetas[i]->setText(hourLabel(hour.timeIso, timeFormat));
-      m_forecastMetas[i]->clearTooltip();
-      m_forecastMetas[i]->measure(renderer);
+    if (m_hourlyTimeLabels[i] != nullptr) {
+      m_hourlyTimeLabels[i]->setText(hourLabel(hour.timeIso, timeFormat));
+      m_hourlyTimeLabels[i]->measure(renderer);
     }
-    if (m_forecastMinTemps[i] != nullptr) {
-      m_forecastMinTemps[i]->setVisible(false);
+    if (m_hourlyTempLabels[i] != nullptr) {
+      m_hourlyTempLabels[i]->setText(std::format("{}{}", displayTemp, m_weather->displayTemperatureUnit()));
+      m_hourlyTempLabels[i]->measure(renderer);
     }
-    if (m_forecastSep[i] != nullptr) {
-      m_forecastSep[i]->setVisible(false);
-    }
-    if (m_forecastMaxTemps[i] != nullptr) {
-      m_forecastMaxTemps[i]->setText(std::format("{}{}", displayTemp, m_weather->displayTemperatureUnit()));
-      m_forecastMaxTemps[i]->clearTooltip();
-      m_forecastMaxTemps[i]->measure(renderer);
-    }
-    if (m_forecastDescs[i] != nullptr) {
-      m_forecastDescs[i]->setText(
+    if (m_hourlyDescLabels[i] != nullptr) {
+      m_hourlyDescLabels[i]->setText(
           i18n::tr(
               "control-center.weather.hourly.summary", "condition", condition, "precip",
               hour.precipitationProbabilityPercent
           )
       );
-      m_forecastDescs[i]->clearTooltip();
-      m_forecastDescs[i]->measure(renderer);
+      m_hourlyDescLabels[i]->measure(renderer);
     }
   }
 }
@@ -1328,6 +1761,35 @@ std::string WeatherTab::todayIso(std::int32_t utcOffsetSeconds) {
   gmtime_r(&time, &tm);
 
   return formatStrftime("%Y-%m-%d", tm);
+}
+
+std::string
+WeatherTab::formattedDateSubtitle(std::int32_t utcOffsetSeconds, const WeatherSnapshot& snapshot, bool showLocation) {
+  const auto now = std::chrono::system_clock::now() + std::chrono::seconds{utcOffsetSeconds};
+  const std::time_t time = std::chrono::system_clock::to_time_t(now);
+  std::tm tm{};
+  gmtime_r(&time, &tm);
+
+  std::string dateStr = formatStrftime("%A, %b %d", tm);
+  if (!showLocation) {
+    return dateStr;
+  }
+
+  std::string tzCity = snapshot.timezone;
+  if (const auto slash = tzCity.rfind('/'); slash != std::string::npos) {
+    tzCity = tzCity.substr(slash + 1);
+  }
+  std::string tzStr;
+  if (!snapshot.timezoneAbbreviation.empty() && !tzCity.empty()) {
+    tzStr = std::format("{} ({})", snapshot.timezoneAbbreviation, tzCity);
+  } else if (!snapshot.timezone.empty()) {
+    tzStr = snapshot.timezone;
+  }
+
+  if (tzStr.empty()) {
+    return dateStr;
+  }
+  return dateStr.empty() ? tzStr : std::format("{}  •  {}", dateStr, tzStr);
 }
 
 std::string WeatherTab::hourLabel(const std::string& isoTime, const std::string& timeFormat) {
@@ -1347,8 +1809,13 @@ std::string WeatherTab::weekdayLabel(const std::string& isoDate) {
   tm.tm_year = std::stoi(isoDate.substr(0, 4)) - 1900;
   tm.tm_mon = std::stoi(isoDate.substr(5, 2)) - 1;
   tm.tm_mday = std::stoi(isoDate.substr(8, 2));
+  tm.tm_isdst = -1;
   if (std::mktime(&tm) == -1) {
     return isoDate;
+  }
+
+  if (std::string localized = localizedWeekdayAbbrev(tm.tm_wday); !localized.empty()) {
+    return localized;
   }
 
   std::string weekday = formatStrftime("%a", tm);

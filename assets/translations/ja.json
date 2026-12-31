@@ -353,7 +353,36 @@
       "unknown-resolution": "不明な解像度"
     },
     "home": {
+      "actions": {
+        "settings": "設定"
+      },
+      "active-session": "アクティブセッション",
+      "appearance": {
+        "dark": "ダーク",
+        "light": "ライト",
+        "title": "外観"
+      },
+      "audio": {
+        "title": "サウンド"
+      },
       "avatar-error-title": "アバターは更新されていません",
+      "battery": {
+        "charged": "充電完了",
+        "charging": "充電中",
+        "empty": "空",
+        "on-ac": "AC電源",
+        "on-battery": "バッテリー"
+      },
+      "bluetooth": {
+        "no-adapter": "アダプターなし"
+      },
+      "display": {
+        "title": "ディスプレイ"
+      },
+      "focus": {
+        "active": "有効",
+        "title": "集中モード"
+      },
       "media": {
         "idle": "アイドル",
         "no-active-player": "再生中のプレーヤーはありません",
@@ -365,12 +394,24 @@
         "unknown-artist": "アーティスト不明",
         "unknown-track": "曲名不明"
       },
+      "mic": {
+        "title": "マイク"
+      },
+      "power-profiles": {
+        "balanced": "バランス",
+        "eco": "省電力",
+        "performance": "最大"
+      },
       "select-avatar": "アバターを選択",
       "unknown": "不明",
       "uptime": "起動時間　–　{uptime}",
       "weather": {
         "data-unavailable": "天気のデータは無効化されています",
         "fetching": "天気予報を取得中…"
+      },
+      "wifi": {
+        "connecting": "接続中…",
+        "unavailable": "利用不可"
       }
     },
     "media": {
@@ -512,6 +553,12 @@
       },
       "notification": "おやすみ",
       "power-profile": "電源",
+      "screen-record": "画面録画",
+      "screen-record-active": "録画中...",
+      "screen-record-failed": "画面録画を開始できませんでした。",
+      "screen-record-missing": "画面録画には gpu-screen-recorder または wl-screenrec をインストールしてください。",
+      "screen-record-saved": "録画を保存しました",
+      "screen-record-started": "画面録画を開始しました。もう一度クリックすると停止します。",
       "screen-time": "スクリーンタイム",
       "session": "セッション",
       "system": "システム",
@@ -1520,7 +1567,10 @@
         "weather": "天気",
         "widget-list": "ウィジェット一覧",
         "widgets": "ウィジェット",
-        "window-switcher": "ウィンドウスイッチャー"
+        "window-switcher": "ウィンドウスイッチャー",
+        "glass": "Liquid Glass",
+        "calendar": "Calendar",
+        "screen-recorder": "Screen Recorder"
       },
       "sections": {
         "accessibility": "アクセシビリティ",
@@ -3076,6 +3126,26 @@
         "wallpaper-show-names": {
           "description": "壁紙選択画面で各サムネイルにファイル名を表示",
           "label": "ファイル名を表示"
+        },
+        "island-bloom": {
+          "label": "Island-Bloom animation",
+          "description": "Spring scale and slide reveal animation for floating panels"
+        },
+        "placement-calendar": {
+          "label": "Calendar placement",
+          "description": "Choose whether the Calendar panel attaches to the bar or floats freely"
+        },
+        "position-calendar": {
+          "label": "Calendar position",
+          "description": "Screen anchor position when Calendar is floating"
+        },
+        "placement-weather": {
+          "label": "Weather placement",
+          "description": "Choose whether the Weather panel attaches to the bar or floats freely"
+        },
+        "position-weather": {
+          "label": "Weather position",
+          "description": "Screen anchor position when Weather is floating"
         }
       },
       "power": {
@@ -3824,6 +3894,91 @@
         "window-switcher-style": {
           "description": "プレビューのカルーセル表示、コンパクトなプレビュー列、またはアイコンのみのグリッド表示を選択",
           "label": "スイッチャーの表示形式"
+        },
+        "screen-recorder-directory": {
+          "label": "Screen recording folder",
+          "description": "Directory where screen recordings are saved (defaults to ~/Pictures)",
+          "placeholder": "~/Pictures"
+        },
+        "glass-tint": {
+          "label": "Liquid Glass Tint",
+          "description": "Translucent backdrop tint opacity of glass panels for text legibility"
+        },
+        "glass-panel-card-opacity": {
+          "label": "Glass Card & Input Translucency",
+          "description": "Fill opacity of inner cards, list items and inputs inside glass panels"
+        },
+        "glass-panel-border-opacity": {
+          "label": "Specular Border Highlight Opacity",
+          "description": "Opacity of the crisp specular border highlight around glass panels and cards"
+        },
+        "glass-panel-border-width": {
+          "label": "Glass Panel Border Width",
+          "description": "Stroke width of the specular border around glass panels in pixels"
+        },
+        "glass-panel-radius": {
+          "label": "Glass Panel Corner Radius",
+          "description": "Corner radius of floating glass panels in pixels"
+        },
+        "glass-strength": {
+          "label": "Liquid Glass Strength",
+          "description": "Overall optical volume, Fresnel reflection and glass depth intensity"
+        },
+        "glass-specular": {
+          "label": "Specular Rim Highlights",
+          "description": "Intensity of directional Blinn-Phong specular rim and counter-reflection"
+        },
+        "glass-refraction": {
+          "label": "Lens Refraction",
+          "description": "Edge meniscus refraction and internal caustic concentration strength"
+        },
+        "glass-bevel": {
+          "label": "Lens Bevel Thickness",
+          "description": "Width of the convex optical meniscus bevel along glass edges"
+        },
+        "glass-dispersion": {
+          "label": "Chromatic Dispersion",
+          "description": "Three-wavelength RGB spectral dispersion along grazing lens edges"
+        },
+        "glass-adaptive-contrast": {
+          "label": "Adaptive Glass Contrast",
+          "description": "Automatically adapt glass rim polarity and contrast for light and dark themes"
+        },
+        "glass-island-opacity": {
+          "label": "Bar Glass Island Opacity",
+          "description": "Fill opacity of floating glass islands when bar background is transparent"
+        },
+        "glass-island-border-opacity": {
+          "label": "Bar Island Border Opacity",
+          "description": "Border opacity of floating glass islands on the bar"
+        },
+        "glass-island-border-width": {
+          "label": "Bar Island Border Width",
+          "description": "Border stroke width of floating glass islands on the bar in pixels"
+        },
+        "glass-island-radius": {
+          "label": "Bar Island Corner Radius",
+          "description": "Corner radius of floating glass islands on the bar"
+        },
+        "glass-popups": {
+          "label": "Liquid Glass on Menus & Tooltips",
+          "description": "Apply refractive Liquid Glass to context menus, dropdowns, tray menus and tooltips"
+        },
+        "glass-settings-window": {
+          "label": "Liquid Glass Settings Window",
+          "description": "Apply refractive Liquid Glass to the Settings window"
+        },
+        "glass-dock": {
+          "label": "Liquid Glass on Dock",
+          "description": "Apply clear Liquid Glass opacity to the dock"
+        },
+        "glass-notifications": {
+          "label": "Liquid Glass on Notifications",
+          "description": "Apply clear Liquid Glass opacity to notification toasts"
+        },
+        "glass-osd": {
+          "label": "Liquid Glass on OSD",
+          "description": "Apply clear Liquid Glass opacity to OSD overlays"
         }
       },
       "system": {

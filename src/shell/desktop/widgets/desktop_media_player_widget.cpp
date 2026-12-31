@@ -188,10 +188,11 @@ void DesktopMediaPlayerWidget::create() {
 
   auto sourceBadgeBg = ui::box({
       .out = &m_sourceBadgeBg,
-      .fill = scaleAlpha(colorSpecFromRole(ColorRole::OnSurface), 0.08F),
+      .fill = shell::panel_surface::specularRimColor(0.08F),
       .border = shell::panel_surface::specularRimColor(0.16F),
       .borderWidth = 1.0F,
       .visible = false,
+      .configure = [](Box& box) { box.setSkipGlass(true); },
   });
   rootNode->addChild(std::move(sourceBadgeBg));
 
@@ -223,10 +224,11 @@ void DesktopMediaPlayerWidget::create() {
 
   auto progressTrack = ui::box({
       .out = &m_progressTrack,
-      .fill = scaleAlpha(colorSpecFromRole(ColorRole::OnSurface), 0.10F),
+      .fill = shell::panel_surface::specularRimColor(0.11F),
       .border = shell::panel_surface::specularRimColor(0.16F),
       .borderWidth = 1.0F,
       .visible = false,
+      .configure = [](Box& box) { box.setSkipGlass(true); },
   });
   rootNode->addChild(std::move(progressTrack));
 
@@ -234,6 +236,7 @@ void DesktopMediaPlayerWidget::create() {
       .out = &m_progressFill,
       .fill = scaleAlpha(m_color, 0.90F),
       .visible = false,
+      .configure = [](Box& box) { box.setSkipGlass(true); },
   });
   rootNode->addChild(std::move(progressFill));
 

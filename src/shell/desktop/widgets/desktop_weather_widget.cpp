@@ -93,10 +93,11 @@ void DesktopWeatherWidget::create() {
 
   auto metricsPill = ui::box({
       .out = &m_metricsPill,
-      .fill = scaleAlpha(colorSpecFromRole(ColorRole::OnSurface), 0.08F),
+      .fill = shell::panel_surface::specularRimColor(0.08F),
       .border = shell::panel_surface::specularRimColor(0.16F),
       .borderWidth = 1.0F,
       .visible = false,
+      .configure = [](Box& box) { box.setSkipGlass(true); },
   });
   rootNode->addChild(std::move(metricsPill));
 
@@ -468,7 +469,7 @@ void DesktopWeatherWidget::doLayout(Renderer& renderer) {
     m_metricsPill->setVisible(true);
     m_metricsPill->setPosition(pillX, pillY);
     m_metricsPill->setSize(finalPillW, pillH);
-    m_metricsPill->setFill(scaleAlpha(colorSpecFromRole(ColorRole::OnSurface), 0.08F));
+    m_metricsPill->setFill(shell::panel_surface::specularRimColor(0.08F));
     m_metricsPill->setBorder(shell::panel_surface::specularRimColor(0.16F), 1.0F);
     m_metricsPill->setRadius(showSummaryPill ? pillH * 0.5F : std::round(kForecastPillRadius * scale));
 

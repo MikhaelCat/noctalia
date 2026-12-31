@@ -59,9 +59,13 @@ namespace shell::panel_surface {
     return fixedColorSpec(isLightGlassTheme() ? Color{0.14F, 0.17F, 0.24F, alpha} : Color{1.0F, 1.0F, 1.0F, alpha});
   }
 
+  // Canonical crystalline Liquid Glass opacity curve for outer floating surfaces,
+  // driven directly by glassSettings().tint (0.28 at default 0.35).
+  inline float glassOuterOpacity(float tintValue) noexcept { return std::clamp(tintValue * 0.80F, 0.0F, 0.60F); }
+
   inline float backgroundOpacity(const ConfigService* configService) noexcept {
     if (isGlassMode(configService)) {
-      return std::clamp(glassSettings().tint, 0.0F, 1.0F);
+      return glassOuterOpacity(glassSettings().tint);
     }
     const auto mode =
         configService != nullptr ? configService->config().shell.panel.transparencyMode : PanelTransparencyMode::Solid;
@@ -70,7 +74,9 @@ namespace shell::panel_surface {
 
   inline ColorSpec borderColor(const ConfigService* configService, float panelBackgroundOpacity) noexcept {
     if (isGlassMode(configService)) {
-      return specularRimColor(glassSettings().panelBorderOpacity);
+      const float rimOpacity =
+          glassSettings().panelBorderOpacity > 0.0F ? std::clamp(glassSettings().panelBorderOpacity * 1.25F, 0.0F, 1.0F) : 0.0F;
+      return specularRimColor(rimOpacity);
     }
     const ColorSpec spec = configService != nullptr ? configService->config().shell.panel.borderColor
                                                     : colorSpecFromRole(ColorRole::OutlineVariant);
@@ -94,14 +100,10 @@ namespace shell::panel_surface {
     return Style::scaledRadiusXl(scale);
   }
 
-  // Canonical crystalline Liquid Glass opacity curve for outer floating surfaces,
-  // driven directly by glassSettings().tint (matching PerformancePanel).
-  inline float glassOuterOpacity(float tintValue) noexcept { return std::clamp(tintValue, 0.0F, 0.85F); }
-
   // Canonical crystalline Liquid Glass opacity curve for inner cards,
-  // driven live by glassSettings().panelCardOpacity (at default 0.24 -> ~0.11).
+  // driven live by glassSettings().panelCardOpacity (at default 0.18 -> ~0.06).
   inline float glassCardOpacity(float cardOpacityValue) noexcept {
-    return std::clamp(cardOpacityValue * 0.45F, 0.0F, 0.50F);
+    return std::clamp(cardOpacityValue * 0.35F, 0.0F, 0.40F);
   }
 
   // Canonical outer panel / floating surface smoked fill: rgba(10, 12, 18, alpha) in dark theme,
@@ -125,27 +127,27 @@ namespace shell::panel_surface {
   }
 
   // Crystalline Liquid Glass inner card fill driven live by panelCardOpacity.
-  // In dark glass mode, uses luminous white translucent lift (~0.08 at default 0.24)
-  // matching PerformancePanel's inner glass tiles.
+  // In dark glass mode, uses ultra-clean luminous lift (~0.038 at default 0.24)
+  // so inner tiles stay crisp without a milky white wash.
   inline ColorSpec glassCardFill(float fillOpacity) noexcept {
     const float clamped = std::clamp(fillOpacity, 0.0F, 1.0F);
     if (isLightGlassTheme()) {
-      const float alpha = std::clamp(clamped * 0.55F, 0.0F, 0.55F);
+      const float alpha = std::clamp(clamped * 0.36F, 0.0F, 0.40F);
       return fixedColorSpec(Color{1.0F, 1.0F, 1.0F, alpha});
     }
-    const float alpha = std::clamp(clamped * 0.35F, 0.0F, 0.35F);
+    const float alpha = std::clamp(clamped * 0.16F, 0.0F, 0.18F);
     return fixedColorSpec(Color{1.0F, 1.0F, 1.0F, alpha});
   }
 
   // Subtler crystalline glass wash for list rows, sidebars, nested expandable rows, and pill containers.
-  // In dark glass mode, uses ~0.06 luminous lift at default panelCardOpacity = 0.24.
+  // In dark glass mode, uses ~0.024 luminous lift at default panelCardOpacity = 0.24.
   inline ColorSpec glassSubtleFill(float fillOpacity) noexcept {
     const float clamped = std::clamp(fillOpacity, 0.0F, 1.0F);
     if (isLightGlassTheme()) {
-      const float alpha = std::clamp(clamped * 0.40F, 0.0F, 0.42F);
+      const float alpha = std::clamp(clamped * 0.25F, 0.0F, 0.28F);
       return fixedColorSpec(Color{1.0F, 1.0F, 1.0F, alpha});
     }
-    const float alpha = std::clamp(clamped * 0.25F, 0.0F, 0.25F);
+    const float alpha = std::clamp(clamped * 0.10F, 0.0F, 0.13F);
     return fixedColorSpec(Color{1.0F, 1.0F, 1.0F, alpha});
   }
 
@@ -153,15 +155,18 @@ namespace shell::panel_surface {
   inline ColorSpec glassHoverFill(float fillOpacity) noexcept {
     const float clamped = std::clamp(fillOpacity, 0.0F, 1.0F);
     if (isLightGlassTheme()) {
-      const float alpha = std::clamp(clamped * 0.40F + 0.06F, 0.08F, 0.32F);
+      const float alpha = std::clamp(clamped * 0.32F + 0.05F, 0.07F, 0.28F);
       return fixedColorSpec(Color{0.14F, 0.17F, 0.24F, alpha});
     }
-    const float alpha = std::clamp(clamped * 0.45F + 0.05F, 0.09F, 0.42F);
+    const float alpha = std::clamp(clamped * 0.28F + 0.04F, 0.06F, 0.28F);
     return fixedColorSpec(Color{1.0F, 1.0F, 1.0F, alpha});
   }
 
-  // Settings window backing: matches PerformancePanel crystalline Liquid Glass directly.
-  inline ColorSpec settingsWindowGlassFill() noexcept { return glassOuterFill(); }
+  // Settings window backing: unified with glassOuterFill() in both dark and light mode so bar,
+  // panels, OSD, popups, and settings share the exact same glass tint and opacity.
+  inline ColorSpec settingsWindowGlassFill() noexcept {
+    return glassOuterFill();
+  }
 
   inline ColorSpec cardFillColor(const ConfigService* configService, float fillOpacity) noexcept {
     if (isGlassMode(configService)) {
@@ -179,7 +184,9 @@ namespace shell::panel_surface {
 
   inline ColorSpec cardBorderColor(const ConfigService* configService = nullptr) noexcept {
     if (isGlassMode(configService)) {
-      return specularRimColor(glassSettings().panelBorderOpacity);
+      const float rimOpacity =
+          glassSettings().panelBorderOpacity > 0.0F ? std::clamp(glassSettings().panelBorderOpacity * 1.25F, 0.0F, 1.0F) : 0.0F;
+      return specularRimColor(rimOpacity);
     }
     return colorSpecFromRole(ColorRole::OutlineVariant);
   }
@@ -234,7 +241,7 @@ namespace shell::panel_surface {
     control.setRadius(cornerRadius(configService, scale));
     const float rimWidth = borderWidth(configService) * scale;
     if (rimWidth > 0.0F && glassSettings().panelBorderOpacity > 0.0F) {
-      control.setBorder(specularRimColor(glassSettings().panelBorderOpacity), rimWidth);
+      control.setBorder(borderColor(configService, backgroundOpacity(configService)), rimWidth);
     } else {
       control.clearBorder();
     }

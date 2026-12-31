@@ -537,7 +537,10 @@ void TaskbarWidget::applyDragLayout() {
             .fill = clearColorSpec(),
             .width = floatTile->width(),
             .height = floatTile->height(),
-            .configure = [](Box& box) { box.setHitTestVisible(false); },
+            .configure = [](Box& box) {
+              box.setHitTestVisible(false);
+              box.setSkipGlass(true);
+            },
         })
     );
     return;
@@ -924,7 +927,10 @@ void TaskbarWidget::buildTaskButtons(Renderer& renderer) {
         .radius = resolvedBarCapsuleRadius(width, height),
         .width = width,
         .height = height,
-        .configure = [](Box& box) { box.setZIndex(-1); },
+        .configure = [](Box& box) {
+          box.setZIndex(-1);
+          box.setSkipGlass(true);
+        },
     });
     hoverBox->setHitTestVisible(false);
     hoverBox->setVisible(false);
@@ -1189,7 +1195,12 @@ void TaskbarWidget::buildTaskButtons(Renderer& renderer) {
         }
     );
 
-    auto iconHost = ui::box({.fill = clearColorSpec(), .width = iconSize, .height = iconSize});
+    auto iconHost = ui::box({
+        .fill = clearColorSpec(),
+        .width = iconSize,
+        .height = iconSize,
+        .configure = [](Box& box) { box.setSkipGlass(true); },
+    });
     const bool hasRawPixels = task.iconPixels != nullptr
         && task.iconPixels->width > 0
         && task.iconPixels->height > 0
@@ -1268,6 +1279,7 @@ void TaskbarWidget::buildTaskButtons(Renderer& renderer) {
         .height = markerHeight,
         .visible = windowCount > 0 && minimizedCount == windowCount,
         .participatesInLayout = false,
+        .configure = [](Box& box) { box.setSkipGlass(true); },
     });
     Box* minimizeIndicatorPtr = minimizeIndicator.get();
     minimizeIndicator->setPosition(0.0F, std::round(iconSize - markerHeight));
@@ -1278,6 +1290,7 @@ void TaskbarWidget::buildTaskButtons(Renderer& renderer) {
         .width = minusWidth,
         .height = minusHeight,
         .participatesInLayout = false,
+        .configure = [](Box& box) { box.setSkipGlass(true); },
     });
     minus->setPosition(std::round((markerWidth - minusWidth) * 0.5F), std::round((markerHeight - minusHeight) * 0.5F));
     minimizeIndicator->addChild(std::move(minus));
@@ -1318,6 +1331,7 @@ void TaskbarWidget::buildTaskButtons(Renderer& renderer) {
             .radius = resolvedBarCapsuleRadius(dotSize, dotSize),
             .width = dotSize,
             .height = dotSize,
+            .configure = [](Box& box) { box.setSkipGlass(true); },
         });
         dot->setPosition(dotX, std::round(startY + static_cast<float>(i) * (dotSize + dotGap)));
         area->addChild(std::move(dot));
@@ -1337,6 +1351,7 @@ void TaskbarWidget::buildTaskButtons(Renderer& renderer) {
             .radius = lineThickness * 0.5F,
             .width = tileWidthWithTitle - tilePadding * 2,
             .height = lineThickness,
+            .configure = [](Box& box) { box.setSkipGlass(true); },
         });
         indicatorPtr = indicator.get();
         indicator->setVisible(task.active);
@@ -1348,6 +1363,7 @@ void TaskbarWidget::buildTaskButtons(Renderer& renderer) {
             .radius = resolvedBarCapsuleRadius(d, d),
             .width = d,
             .height = d,
+            .configure = [](Box& box) { box.setSkipGlass(true); },
         });
         indicatorPtr = indicator.get();
         indicator->setVisible(task.active);
@@ -1600,6 +1616,7 @@ void TaskbarWidget::buildTaskButtons(Renderer& renderer) {
             .radius = resolvedBarCapsuleRadius(dotSize, dotSize),
             .width = dotSize,
             .height = dotSize,
+            .configure = [](Box& box) { box.setSkipGlass(true); },
         });
         if (minimized) {
           dot->setBorder(fill, std::max(1.0F, m_contentScale));

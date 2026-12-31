@@ -132,21 +132,25 @@ ControlCenterPanel::ControlCenterPanel(const ControlCenterServices& services) {
 }
 
 float ControlCenterPanel::preferredWidth() const {
-  const float fullSize = m_config != nullptr ? static_cast<float>(m_config->config().controlCenter.width)
-                                             : static_cast<float>(ControlCenterConfig::kDefaultWidth);
+  const float baseWidth = m_config != nullptr ? static_cast<float>(m_config->config().controlCenter.width)
+                                              : static_cast<float>(ControlCenterConfig::kDefaultWidth);
   switch (sidebarModeForOpen(pendingOpenContext())) {
   case ControlCenterSidebarMode::Full:
-    return fullSize * m_contentScale;
-  case ControlCenterSidebarMode::None:
-    return fullSize * 0.75F * m_contentScale;
-  default:
+    return (baseWidth + 160.0F) * m_contentScale;
   case ControlCenterSidebarMode::Compact:
-    return fullSize * 0.85F * m_contentScale;
+    return (baseWidth + 56.0F) * m_contentScale;
+  case ControlCenterSidebarMode::None:
+  default:
+    return baseWidth * m_contentScale;
   }
 }
 
 PanelPlacement ControlCenterPanel::panelPlacement() const noexcept {
-  return m_config == nullptr ? PanelPlacement::Attached : m_config->config().shell.panel.controlCenterPlacement;
+  return m_config != nullptr ? m_config->config().shell.panel.controlCenterPlacement : PanelPlacement::Floating;
+}
+
+std::string ControlCenterPanel::panelScreenPosition() const {
+  return m_config != nullptr ? m_config->config().shell.panel.controlCenterPosition : "top_center";
 }
 
 bool ControlCenterPanel::dismissTransientUi() {
@@ -443,20 +447,18 @@ void ControlCenterPanel::doLayout(Renderer& renderer, float width, float height)
     m_contentDismissArea->setFrameSize(m_content->width(), m_content->height());
   }
 
-  if (m_contentHeader != nullptr) {
+  if (m_contentHeader != nullptr && m_contentHeader->visible()) {
     m_contentHeader->setSize(contentInnerWidth, 0.0F);
   }
 
-  if (m_contentTitle != nullptr) {
+  if (m_contentTitle != nullptr && m_contentHeader != nullptr && m_contentHeader->visible()) {
     const float actionsWidth = m_contentHeaderActions != nullptr ? m_contentHeaderActions->width() : 0.0F;
-    const float headerGap = m_contentHeader != nullptr ? m_contentHeader->gap() : 0.0F;
+    const float headerGap = m_contentHeader->gap();
     const float backWidth =
         (m_backButton != nullptr && m_backButton->visible()) ? (m_backButton->width() + headerGap) : 0.0F;
     const float titleWidth = std::max(0.0F, contentInnerWidth - actionsWidth - headerGap - backWidth);
     m_contentTitle->setMaxWidth(titleWidth);
-    if (m_contentHeader != nullptr) {
-      m_contentHeader->layout(renderer);
-    }
+    m_contentHeader->layout(renderer);
   }
 
   for (auto* container : m_tabContainers) {
@@ -593,8 +595,6 @@ bool ControlCenterPanel::deferPointerRelayout() const { return deferExternalRefr
 bool ControlCenterPanel::isTabFeatureAvailable(TabId tab) const {
   if (m_config == nullptr) {
     switch (tab) {
-    case TabId::ScreenTime:
-      return false;
     case TabId::Power:
       return m_hasPowerServices;
     default:
@@ -605,8 +605,6 @@ bool ControlCenterPanel::isTabFeatureAvailable(TabId tab) const {
   switch (tab) {
   case TabId::Weather:
     return cfg.weather.enabled;
-  case TabId::ScreenTime:
-    return cfg.shell.screenTimeEnabled;
   case TabId::System:
     return cfg.system.monitor.enabled;
   case TabId::Power:
@@ -714,16 +712,20 @@ void ControlCenterPanel::updateTabChrome(TabId tab) {
     }
   }
 
+  const bool showHeader = tab != TabId::Home;
+  if (m_contentHeader != nullptr) {
+    m_contentHeader->setVisible(showHeader);
+    m_contentHeader->setParticipatesInLayout(showHeader);
+  }
   if (m_backButton != nullptr) {
-    const bool showBack = tab != TabId::Home;
-    m_backButton->setVisible(showBack);
-    m_backButton->setParticipatesInLayout(showBack);
+    m_backButton->setVisible(showHeader);
+    m_backButton->setParticipatesInLayout(showHeader);
   }
   if (m_contentTitle != nullptr) {
-    m_contentTitle->setVisible(true);
+    m_contentTitle->setVisible(showHeader);
   }
   if (m_contentHeaderActions != nullptr) {
-    m_contentHeaderActions->setVisible(true);
+    m_contentHeaderActions->setVisible(showHeader);
   }
   if (m_sidebarNav != nullptr) {
     m_sidebarNav->notifyExternalSelectionChanged();
@@ -1042,6 +1044,20 @@ void ControlCenterPanel::scrollSidebarNodeIntoView(const Node* node) {
   }
   scrollNodeIntoScrollView(*m_sidebarScrollView, &m_sidebarScrollState, *node, Style::spaceXs * contentScale());
   PanelManager::instance().requestLayout();
+}
+
+float ControlCenterPanel::measureContentHeight(Renderer& renderer, float contentWidth) {
+  if (m_activeTab == TabId::Home && !m_tabTransitionActive) {
+    if (const auto* homeTab = dynamic_cast<const HomeTab*>(m_tabs[tabIndex(TabId::Home)].get());
+        homeTab != nullptr) {
+      const float homeHeight = homeTab->measureContentHeight(renderer, contentWidth);
+      if (homeHeight > 0.0F) {
+        return homeHeight + kTabViewportClipInset;
+      }
+    }
+  }
+  const float padding = hasDecoration() ? contentScale() * Style::panelPadding : 0.0F;
+  return std::max(1.0F, preferredHeight() - padding * 2.0F);
 }
 
 void ControlCenterPanel::scrollFocusedInputIntoView(InputArea* area) {

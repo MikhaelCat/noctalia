@@ -12,6 +12,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <vector>
 
 class AccountsService;
@@ -23,10 +24,12 @@ class Flex;
 class GammaService;
 class Glyph;
 class GridView;
+class HttpClient;
 class Image;
 class INetworkService;
 class IpcService;
 class Label;
+class MprisService;
 class NotificationManager;
 class PipeWireService;
 class PowerProfilesService;
@@ -53,6 +56,7 @@ public:
 
   void setOnNavigateTab(std::function<void(std::string_view)> callback);
   bool dragging() const noexcept;
+  float measureContentHeight(Renderer& renderer, float contentWidth) const;
 
   std::unique_ptr<Flex> create() override;
   std::unique_ptr<Flex> createHeaderActions() override;
@@ -69,6 +73,7 @@ private:
   void sync(Renderer& renderer);
   void syncConnectivity();
   void syncQuickStateCards();
+  void syncMediaPlayer(Renderer& renderer);
   void syncBrightness();
   void syncAudio();
   void syncShortcuts();
@@ -89,7 +94,13 @@ private:
   ConfigService* m_config = nullptr;
   AccountsService* m_accounts = nullptr;
   IpcService* m_ipc = nullptr;
+  MprisService* m_mpris = nullptr;
+  HttpClient* m_httpClient = nullptr;
   ShortcutServices m_services;
+  std::shared_ptr<int> m_aliveGuard = std::make_shared<int>(1);
+  std::unordered_set<std::string> m_pendingArtDownloads;
+  std::string m_lastArtUrl;
+  float m_playerProgressRatio = 0.0F;
 
   std::function<void(std::string_view)> m_onNavigateTab;
   bool m_active = false;
@@ -104,6 +115,7 @@ private:
   Flex* m_connectivityCard = nullptr;
   Flex* m_focusCard = nullptr;
   Flex* m_themeCard = nullptr;
+  Flex* m_playerCard = nullptr;
   Flex* m_brightnessCard = nullptr;
   Flex* m_audioCard = nullptr;
   Flex* m_shortcutsCard = nullptr;
@@ -123,6 +135,22 @@ private:
   Flex* m_themeIconCircle = nullptr;
   Glyph* m_themeIconGlyph = nullptr;
   Label* m_themeStatus = nullptr;
+
+  // Row 1.5: Studio Media Player tile (ccPlayerTile)
+  Flex* m_playerArtFrame = nullptr;
+  Glyph* m_playerArtFallback = nullptr;
+  Image* m_playerArtImage = nullptr;
+  Label* m_playerIdentityLabel = nullptr;
+  Label* m_playerTitleLabel = nullptr;
+  Label* m_playerArtistLabel = nullptr;
+  Button* m_playerPrevBtn = nullptr;
+  Button* m_playerPlayPauseBtn = nullptr;
+  Button* m_playerNextBtn = nullptr;
+  Flex* m_playerProgressRow = nullptr;
+  Label* m_playerPosLabel = nullptr;
+  Flex* m_playerProgressTrack = nullptr;
+  Flex* m_playerProgressFill = nullptr;
+  Label* m_playerLenLabel = nullptr;
 
   // Row 2: Brightness (Экран)
   Label* m_brightnessPercent = nullptr;

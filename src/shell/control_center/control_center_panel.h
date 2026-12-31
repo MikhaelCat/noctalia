@@ -97,8 +97,11 @@ public:
   bool deferExternalRefresh() const override;
   bool deferPointerRelayout() const override;
   float preferredWidth() const override;
-  float preferredHeight() const override { return scaled(780.0F); }
+  float preferredHeight() const override { return scaled(720.0F); }
+  bool fitsContentHeight() const noexcept override { return true; }
+  float measureContentHeight(Renderer& renderer, float contentWidth) override;
   PanelPlacement panelPlacement() const noexcept override;
+  std::string panelScreenPosition() const override;
   bool showsSidebar() const noexcept { return m_showSidebar; }
 
 private:

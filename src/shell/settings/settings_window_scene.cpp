@@ -113,7 +113,7 @@ namespace {
                                          : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.09F})),
                 .label = light
                     ? colorSpecFromRole(ghost ? ColorRole::OnSurfaceVariant : ColorRole::OnSurface)
-                    : (ghost ? fixedColorSpec(Color{142.0F / 255.0F, 152.0F / 255.0F, 172.0F / 255.0F, 1.0F})
+                    : (ghost ? fixedColorSpec(Color{194.0F / 255.0F, 202.0F / 255.0F, 218.0F / 255.0F, 1.0F})
                              : fixedColorSpec(Color{242.0F / 255.0F, 244.0F / 255.0F, 248.0F / 255.0F, 1.0F})),
             },
         .hover =
@@ -151,15 +151,15 @@ namespace {
         .normal =
             {
                 .bg = active
-                    ? (light ? fixedColorSpec(Color{0.14F, 0.17F, 0.24F, 0.13F})
-                             : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.14F}))
-                    : (light ? fixedColorSpec(Color{0.14F, 0.17F, 0.24F, 0.045F})
-                             : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.04F})),
+                    ? (light ? fixedColorSpec(Color{0.14F, 0.17F, 0.24F, 0.15F})
+                             : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.16F}))
+                    : (light ? fixedColorSpec(Color{0.14F, 0.17F, 0.24F, 0.06F})
+                             : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 0.06F})),
                 .border = clearColorSpec(),
                 .label = active
                     ? (light ? colorSpecFromRole(ColorRole::OnSurface) : fixedColorSpec(Color{1.0F, 1.0F, 1.0F, 1.0F}))
                     : (light ? colorSpecFromRole(ColorRole::OnSurfaceVariant)
-                             : fixedColorSpec(Color{142.0F / 255.0F, 152.0F / 255.0F, 172.0F / 255.0F, 1.0F})),
+                             : fixedColorSpec(Color{194.0F / 255.0F, 202.0F / 255.0F, 218.0F / 255.0F, 1.0F})),
             },
         .hover =
             {
@@ -1367,7 +1367,7 @@ std::unique_ptr<Flex> SettingsWindow::buildHeaderRow(float scale) {
           .fontSize = (glassMode ? 13.5F : Style::fontSizeHeader) * scale,
           .fontWeight = glassMode ? FontWeight::Medium : FontWeight::SemiBold,
           .color = glassMode
-              ? (darkGlass ? fixedColorSpec(Color{142.0F / 255.0F, 152.0F / 255.0F, 172.0F / 255.0F, 1.0F})
+              ? (darkGlass ? fixedColorSpec(Color{194.0F / 255.0F, 202.0F / 255.0F, 218.0F / 255.0F, 1.0F})
                            : colorSpecFromRole(ColorRole::OnSurfaceVariant))
               : colorSpecFromRole(ColorRole::OnSurface),
           .maxLines = 1,
@@ -1443,7 +1443,7 @@ std::unique_ptr<Flex> SettingsWindow::buildFilterRow(
           .controlHeight = searchHeight,
           .horizontalPadding = Style::spaceMd * scale,
           .clearButtonEnabled = true,
-          .surfaceOpacity = glassMode ? std::optional<float>{lightGlass ? 0.55F : 0.44F} : std::nullopt,
+          .surfaceOpacity = glassMode ? std::optional<float>{lightGlass ? 0.74F : 0.68F} : std::nullopt,
           .width = (glassMode ? 248.0F : 300.0F) * scale,
           .height = searchHeight,
           .onChange = [this](const std::string& value) {

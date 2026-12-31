@@ -360,7 +360,36 @@
       "unknown-resolution": "Risoluzione sconosciuta"
     },
     "home": {
+      "actions": {
+        "settings": "Impostazioni"
+      },
+      "active-session": "SESSIONE ATTIVA",
+      "appearance": {
+        "dark": "Scuro",
+        "light": "Chiaro",
+        "title": "Aspetto"
+      },
+      "audio": {
+        "title": "AUDIO"
+      },
       "avatar-error-title": "Avatar non aggiornato",
+      "battery": {
+        "charged": "Carica",
+        "charging": "In carica",
+        "empty": "Scarica",
+        "on-ac": "Alimentazione AC",
+        "on-battery": "A batteria"
+      },
+      "bluetooth": {
+        "no-adapter": "Nessun adattatore"
+      },
+      "display": {
+        "title": "SCHERMO"
+      },
+      "focus": {
+        "active": "Attivo",
+        "title": "Concentrazione"
+      },
       "media": {
         "idle": "Inattivo",
         "no-active-player": "Nessun lettore attivo",
@@ -372,12 +401,24 @@
         "unknown-artist": "Artista sconosciuto",
         "unknown-track": "Brano sconosciuto"
       },
+      "mic": {
+        "title": "MICROFONO"
+      },
+      "power-profiles": {
+        "balanced": "BILANCIATO",
+        "eco": "ECO",
+        "performance": "MAX"
+      },
       "select-avatar": "Seleziona avatar",
       "unknown": "sconosciuto",
       "uptime": "Tempo di attività – {uptime}",
       "weather": {
         "data-unavailable": "Dati meteo non disponibili.",
         "fetching": "Recupero previsioni meteo..."
+      },
+      "wifi": {
+        "connecting": "Connessione…",
+        "unavailable": "Non disponibile"
       }
     },
     "media": {
@@ -520,6 +561,12 @@
       },
       "notification": "DND",
       "power-profile": "Energia",
+      "screen-record": "Registra schermo",
+      "screen-record-active": "Registrazione...",
+      "screen-record-failed": "Impossibile avviare la registrazione dello schermo.",
+      "screen-record-missing": "Installa gpu-screen-recorder o wl-screenrec per registrare lo schermo.",
+      "screen-record-saved": "Registrazione salvata",
+      "screen-record-started": "Registrazione schermo avviata. Fai nuovamente clic per interrompere.",
       "screen-time": "Screen time",
       "session": "Sessione",
       "system": "Sistema",
@@ -1528,7 +1575,10 @@
         "weather": "Meteo",
         "widget-list": "Elenco widget",
         "widgets": "Widget",
-        "window-switcher": "Switcher finestra"
+        "window-switcher": "Switcher finestra",
+        "glass": "Liquid Glass",
+        "calendar": "Calendar",
+        "screen-recorder": "Screen Recorder"
       },
       "sections": {
         "accessibility": "Accessibilità",
@@ -3037,6 +3087,26 @@
         "wallpaper-show-names": {
           "description": "Aggiungi a ciascuna miniatura la didascalia con il nome del file nello strumento di selezione dello sfondo.",
           "label": "Mostra i nomi dei file"
+        },
+        "island-bloom": {
+          "label": "Island-Bloom animation",
+          "description": "Spring scale and slide reveal animation for floating panels"
+        },
+        "placement-calendar": {
+          "label": "Calendar placement",
+          "description": "Choose whether the Calendar panel attaches to the bar or floats freely"
+        },
+        "position-calendar": {
+          "label": "Calendar position",
+          "description": "Screen anchor position when Calendar is floating"
+        },
+        "placement-weather": {
+          "label": "Weather placement",
+          "description": "Choose whether the Weather panel attaches to the bar or floats freely"
+        },
+        "position-weather": {
+          "label": "Weather position",
+          "description": "Screen anchor position when Weather is floating"
         }
       },
       "power": {
@@ -3746,6 +3816,91 @@
         "window-switcher-style": {
           "description": "Scegli tra carosello di anteprime, striscia di anteprime compatta o griglia con sole icone",
           "label": "Stile switcher"
+        },
+        "screen-recorder-directory": {
+          "label": "Screen recording folder",
+          "description": "Directory where screen recordings are saved (defaults to ~/Pictures)",
+          "placeholder": "~/Pictures"
+        },
+        "glass-tint": {
+          "label": "Liquid Glass Tint",
+          "description": "Translucent backdrop tint opacity of glass panels for text legibility"
+        },
+        "glass-panel-card-opacity": {
+          "label": "Glass Card & Input Translucency",
+          "description": "Fill opacity of inner cards, list items and inputs inside glass panels"
+        },
+        "glass-panel-border-opacity": {
+          "label": "Specular Border Highlight Opacity",
+          "description": "Opacity of the crisp specular border highlight around glass panels and cards"
+        },
+        "glass-panel-border-width": {
+          "label": "Glass Panel Border Width",
+          "description": "Stroke width of the specular border around glass panels in pixels"
+        },
+        "glass-panel-radius": {
+          "label": "Glass Panel Corner Radius",
+          "description": "Corner radius of floating glass panels in pixels"
+        },
+        "glass-strength": {
+          "label": "Liquid Glass Strength",
+          "description": "Overall optical volume, Fresnel reflection and glass depth intensity"
+        },
+        "glass-specular": {
+          "label": "Specular Rim Highlights",
+          "description": "Intensity of directional Blinn-Phong specular rim and counter-reflection"
+        },
+        "glass-refraction": {
+          "label": "Lens Refraction",
+          "description": "Edge meniscus refraction and internal caustic concentration strength"
+        },
+        "glass-bevel": {
+          "label": "Lens Bevel Thickness",
+          "description": "Width of the convex optical meniscus bevel along glass edges"
+        },
+        "glass-dispersion": {
+          "label": "Chromatic Dispersion",
+          "description": "Three-wavelength RGB spectral dispersion along grazing lens edges"
+        },
+        "glass-adaptive-contrast": {
+          "label": "Adaptive Glass Contrast",
+          "description": "Automatically adapt glass rim polarity and contrast for light and dark themes"
+        },
+        "glass-island-opacity": {
+          "label": "Bar Glass Island Opacity",
+          "description": "Fill opacity of floating glass islands when bar background is transparent"
+        },
+        "glass-island-border-opacity": {
+          "label": "Bar Island Border Opacity",
+          "description": "Border opacity of floating glass islands on the bar"
+        },
+        "glass-island-border-width": {
+          "label": "Bar Island Border Width",
+          "description": "Border stroke width of floating glass islands on the bar in pixels"
+        },
+        "glass-island-radius": {
+          "label": "Bar Island Corner Radius",
+          "description": "Corner radius of floating glass islands on the bar"
+        },
+        "glass-popups": {
+          "label": "Liquid Glass on Menus & Tooltips",
+          "description": "Apply refractive Liquid Glass to context menus, dropdowns, tray menus and tooltips"
+        },
+        "glass-settings-window": {
+          "label": "Liquid Glass Settings Window",
+          "description": "Apply refractive Liquid Glass to the Settings window"
+        },
+        "glass-dock": {
+          "label": "Liquid Glass on Dock",
+          "description": "Apply clear Liquid Glass opacity to the dock"
+        },
+        "glass-notifications": {
+          "label": "Liquid Glass on Notifications",
+          "description": "Apply clear Liquid Glass opacity to notification toasts"
+        },
+        "glass-osd": {
+          "label": "Liquid Glass on OSD",
+          "description": "Apply clear Liquid Glass opacity to OSD overlays"
         }
       },
       "system": {

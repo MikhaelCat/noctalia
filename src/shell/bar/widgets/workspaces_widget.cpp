@@ -618,6 +618,7 @@ void WorkspacesWidget::rebuild(Renderer& renderer) {
               .height = m_indicatorHeight,
               .configure =
                   [activeFocused](Box& box) {
+                    box.setSkipGlass(true);
                     if (activeFocused) {
                       box.setBorder(
                           isLightPalette() ? Color{0.16F, 0.20F, 0.28F, 0.14F} : Color{1.0F, 1.0F, 1.0F, 0.18F}, 0.85F

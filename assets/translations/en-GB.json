@@ -4,6 +4,59 @@
       "stroke": "Colour and thickness"
     }
   },
+  "control-center": {
+    "home": {
+      "actions": {
+        "settings": "Settings"
+      },
+      "active-session": "ACTIVE SESSION",
+      "appearance": {
+        "dark": "Dark",
+        "light": "Light",
+        "title": "Appearance"
+      },
+      "audio": {
+        "title": "SOUND"
+      },
+      "battery": {
+        "charged": "Charged",
+        "charging": "Charging",
+        "empty": "Empty",
+        "on-ac": "On AC",
+        "on-battery": "On battery"
+      },
+      "bluetooth": {
+        "no-adapter": "No adapter"
+      },
+      "display": {
+        "title": "DISPLAY"
+      },
+      "focus": {
+        "active": "Active",
+        "title": "Focus"
+      },
+      "mic": {
+        "title": "MICROPHONE"
+      },
+      "power-profiles": {
+        "balanced": "BALANCED",
+        "eco": "ECO",
+        "performance": "MAX"
+      },
+      "wifi": {
+        "connecting": "Connecting…",
+        "unavailable": "Unavailable"
+      }
+    },
+    "shortcuts": {
+      "screen-record": "Screen Record",
+      "screen-record-active": "Recording...",
+      "screen-record-failed": "Could not start screen recording.",
+      "screen-record-missing": "Install gpu-screen-recorder or wl-screenrec to record the screen.",
+      "screen-record-saved": "Recording Saved",
+      "screen-record-started": "Screen recording started. Click again to stop."
+    }
+  },
   "desktop-widgets": {
     "editor": {
       "settings": {
@@ -66,11 +119,116 @@
       "panels": {
         "border-color": {
           "label": "Border Colour"
+        },
+        "island-bloom": {
+          "description": "Spring scale and slide reveal animation for floating panels",
+          "label": "Island-Bloom animation"
+        },
+        "placement-calendar": {
+          "description": "Choose whether the Calendar panel attaches to the bar or floats freely",
+          "label": "Calendar placement"
+        },
+        "placement-weather": {
+          "description": "Choose whether the Weather panel attaches to the bar or floats freely",
+          "label": "Weather placement"
+        },
+        "position-calendar": {
+          "description": "Screen anchor position when Calendar is floating",
+          "label": "Calendar position"
+        },
+        "position-weather": {
+          "description": "Screen anchor position when Weather is floating",
+          "label": "Weather position"
         }
       },
       "shell": {
         "osd-border-color": {
           "label": "Border Colour"
+        },
+        "glass-adaptive-contrast": {
+          "description": "Automatically adapt glass rim polarity and contrast for light and dark themes",
+          "label": "Adaptive Glass Contrast"
+        },
+        "glass-bevel": {
+          "description": "Width of the convex optical meniscus bevel along glass edges",
+          "label": "Lens Bevel Thickness"
+        },
+        "glass-dispersion": {
+          "description": "Three-wavelength RGB spectral dispersion along grazing lens edges",
+          "label": "Chromatic Dispersion"
+        },
+        "glass-dock": {
+          "description": "Apply clear Liquid Glass opacity to the dock",
+          "label": "Liquid Glass on Dock"
+        },
+        "glass-island-border-opacity": {
+          "description": "Border opacity of floating glass islands on the bar",
+          "label": "Bar Island Border Opacity"
+        },
+        "glass-island-border-width": {
+          "description": "Border stroke width of floating glass islands on the bar in pixels",
+          "label": "Bar Island Border Width"
+        },
+        "glass-island-opacity": {
+          "description": "Fill opacity of floating glass islands when bar background is transparent",
+          "label": "Bar Glass Island Opacity"
+        },
+        "glass-island-radius": {
+          "description": "Corner radius of floating glass islands on the bar",
+          "label": "Bar Island Corner Radius"
+        },
+        "glass-notifications": {
+          "description": "Apply clear Liquid Glass opacity to notification toasts",
+          "label": "Liquid Glass on Notifications"
+        },
+        "glass-osd": {
+          "description": "Apply clear Liquid Glass opacity to OSD overlays",
+          "label": "Liquid Glass on OSD"
+        },
+        "glass-panel-border-opacity": {
+          "description": "Opacity of the crisp specular border highlight around glass panels and cards",
+          "label": "Specular Border Highlight Opacity"
+        },
+        "glass-panel-border-width": {
+          "description": "Stroke width of the specular border around glass panels in pixels",
+          "label": "Glass Panel Border Width"
+        },
+        "glass-panel-card-opacity": {
+          "description": "Fill opacity of inner cards, list items and inputs inside glass panels",
+          "label": "Glass Card & Input Translucency"
+        },
+        "glass-panel-radius": {
+          "description": "Corner radius of floating glass panels in pixels",
+          "label": "Glass Panel Corner Radius"
+        },
+        "glass-popups": {
+          "description": "Apply refractive Liquid Glass to context menus, dropdowns, tray menus and tooltips",
+          "label": "Liquid Glass on Menus & Tooltips"
+        },
+        "glass-refraction": {
+          "description": "Edge meniscus refraction and internal caustic concentration strength",
+          "label": "Lens Refraction"
+        },
+        "glass-settings-window": {
+          "description": "Apply refractive Liquid Glass to the Settings window",
+          "label": "Liquid Glass Settings Window"
+        },
+        "glass-specular": {
+          "description": "Intensity of directional Blinn-Phong specular rim and counter-reflection",
+          "label": "Specular Rim Highlights"
+        },
+        "glass-strength": {
+          "description": "Overall optical volume, Fresnel reflection and glass depth intensity",
+          "label": "Liquid Glass Strength"
+        },
+        "glass-tint": {
+          "description": "Translucent backdrop tint opacity of glass panels for text legibility",
+          "label": "Liquid Glass Tint"
+        },
+        "screen-recorder-directory": {
+          "description": "Directory where screen recordings are saved (defaults to ~/Pictures)",
+          "label": "Screen recording folder",
+          "placeholder": "~/Pictures"
         }
       },
       "wallpaper": {
@@ -124,6 +282,13 @@
         "warning-color": {
           "label": "Warning Colour"
         }
+      }
+    },
+    "navigation": {
+      "groups": {
+        "calendar": "Calendar",
+        "glass": "Liquid Glass",
+        "screen-recorder": "Screen Recorder"
       }
     }
   },
