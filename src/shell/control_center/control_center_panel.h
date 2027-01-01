@@ -15,7 +15,6 @@
 #include "shell/control_center/tabs/system_tab.h"
 #include "shell/control_center/tabs/weather_tab.h"
 #include "shell/panel/panel.h"
-#include "ui/controls/scroll_view.h"
 
 #include <array>
 #include <chrono>
@@ -40,7 +39,6 @@ class InputArea;
 class Label;
 class MprisService;
 class Node;
-class RovingListNavHost;
 class NetworkSecretAgent;
 class INetworkService;
 class GammaService;
@@ -102,7 +100,6 @@ public:
   float measureContentHeight(Renderer& renderer, float contentWidth) override;
   PanelPlacement panelPlacement() const noexcept override;
   std::string panelScreenPosition() const override;
-  bool showsSidebar() const noexcept { return m_showSidebar; }
 
 private:
   void onPanelCardOpacityChanged(float opacity) override;
@@ -151,14 +148,11 @@ private:
   void selectTab(TabId tab, bool animated = false);
   void selectAdjacentVisibleTab(int direction);
   void cycleVisibleTabs(int direction);
-  void wireSidebarScroll(InputArea* area);
   void scrollFocusedInputIntoView(InputArea* area) override;
-  void scrollSidebarNodeIntoView(const Node* node);
   void scheduleMprisRefreshFor(TabId tab);
   void updateTabChrome(TabId tab);
   void applyTabContainerVisibility(TabId activeTab);
   void layoutTabContainers(float bodyWidth, float bodyHeight);
-  void layoutFullSidebarWidth(Renderer& renderer);
   void resetTabContainerTransforms();
   void startTabTransition(TabId from, TabId to);
   void finishTabTransition();
@@ -172,8 +166,6 @@ private:
   static std::string_view tabKey(TabId tab);
   TabId firstVisibleTab() const;
   TabId tabFromContext(std::string_view context) const;
-  bool isDirectSectionOpenContext(std::string_view context) const;
-  ControlCenterSidebarMode sidebarModeForOpen(std::string_view context) const;
   static std::size_t tabIndex(TabId id);
 
   // Tab instances (long-lived, survive panel open/close cycles)
@@ -181,11 +173,6 @@ private:
 
   // Panel UI structure (rebuilt each create(), nulled in onClose())
   Flex* m_rootLayout = nullptr;
-  Flex* m_sidebar = nullptr;
-  ScrollView* m_sidebarScrollView = nullptr;
-  ScrollViewState m_sidebarScrollState{};
-  RovingListNavHost* m_sidebarNav = nullptr;
-  InputArea* m_sidebarScrollArea = nullptr;
   Flex* m_content = nullptr;
   InputArea* m_contentDismissArea = nullptr;
   Flex* m_contentHeader = nullptr;
@@ -194,7 +181,6 @@ private:
   Label* m_contentTitle = nullptr;
   Button* m_closeButton = nullptr;
   Flex* m_tabBodies = nullptr;
-  std::array<Button*, kTabCount> m_tabButtons{};
   std::array<Flex*, kTabCount> m_tabContainers{};
   std::array<Flex*, kTabCount> m_tabHeaderActions{};
   TabId m_activeTab = TabId::Home;
@@ -203,8 +189,6 @@ private:
   MprisService* m_mpris = nullptr;
   NotificationManager* m_notificationManager = nullptr;
   DependencyService* m_dependencies = nullptr;
-  bool m_compact = false;
-  bool m_showSidebar = true;
   bool m_hasPowerServices = false;
   bool m_mprisRefreshScheduled = false;
   std::chrono::steady_clock::time_point m_lastMprisRefreshAt;

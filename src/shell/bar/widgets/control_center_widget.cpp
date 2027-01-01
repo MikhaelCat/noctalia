@@ -37,7 +37,6 @@ void ControlCenterWidget::syncTriggerStyle(float hoverProgress) {
   const ColorSpec baseColor = widgetIconColorOr(colorSpecFromRole(ColorRole::OnSurface));
   m_triggerRing->setBorder(scaleAlpha(baseColor, 0.22F + 0.28F * p), 1.0F);
   m_triggerDot->setFill(scaleAlpha(baseColor, 0.70F + 0.30F * p));
-  m_triggerDot->setTransformOrigin(0.5F, 0.5F);
   m_triggerDot->setScale(1.0F + 0.22F * p);
 }
 

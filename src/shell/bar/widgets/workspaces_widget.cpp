@@ -686,7 +686,6 @@ void WorkspacesWidget::rebuild(Renderer& renderer) {
             } else {
               const float clamped = std::clamp(p, 0.0F, 1.0F);
               const bool light = isLightPalette();
-              m_hoverOverlay->setTransformOrigin(0.5F, 0.5F);
               m_hoverOverlay->setSkipGlass(true);
               m_hoverOverlay->clearBorder();
               m_hoverOverlay->setFill(scaleAlpha(fill, (light ? 0.11F : 0.13F) * clamped));
@@ -729,7 +728,6 @@ void WorkspacesWidget::rebuild(Renderer& renderer) {
             } else {
               const float clamped = std::clamp(p, 0.0F, 1.0F);
               const bool light = isLightPalette();
-              m_hoverOverlay->setTransformOrigin(0.5F, 0.5F);
               m_hoverOverlay->setSkipGlass(true);
               m_hoverOverlay->clearBorder();
               m_hoverOverlay->setFill(scaleAlpha(fill, (light ? 0.11F : 0.13F) * clamped));

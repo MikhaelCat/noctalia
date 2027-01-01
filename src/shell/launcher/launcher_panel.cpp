@@ -27,7 +27,6 @@
 #include "ui/controls/context_menu_popup.h"
 #include "ui/controls/image.h"
 #include "ui/controls/scroll_view.h"
-#include "ui/controls/virtual_list_view.h"
 #include "ui/palette.h"
 #include "ui/signal.h"
 #include "ui/style.h"
@@ -892,200 +891,6 @@ namespace {
     bool m_reorderTarget = false;
   };
 
-  struct LauncherSectionRowData {
-    enum class Kind : std::uint8_t { Header, Applications };
-
-    Kind kind = Kind::Header;
-    std::string label;
-    std::string glyphName;
-    std::array<std::size_t, kAppGridColumns> resultIndices{};
-    std::size_t resultCount = 0;
-  };
-
-  class LauncherSectionRow final : public Node {
-  public:
-    using SelectCallback = std::function<void(std::size_t)>;
-    using ActivateCallback = std::function<void(std::size_t)>;
-    using SecondaryActivateCallback = std::function<void(std::size_t, float, float)>;
-
-    LauncherSectionRow(
-        LauncherListStyle style, SelectCallback onSelect, ActivateCallback onActivate,
-        SecondaryActivateCallback onSecondaryActivate
-    )
-        : m_style(style), m_onSelect(std::move(onSelect)), m_onActivate(std::move(onActivate)),
-          m_onSecondaryActivate(std::move(onSecondaryActivate)) {
-      auto header = ui::row({
-          .out = &m_header,
-          .align = FlexAlign::Center,
-          .gap = Style::spaceSm * m_style.scale,
-          .paddingH = Style::spaceXs * m_style.scale,
-      });
-      header->addChild(
-          ui::glyph({
-              .out = &m_headerGlyph,
-              .glyphSize = Style::fontSizeTitle * m_style.scale,
-              .color = colorSpecFromRole(ColorRole::Primary),
-          })
-      );
-      header->addChild(
-          ui::label({
-              .out = &m_headerLabel,
-              .fontSize = Style::fontSizeBody * m_style.scale,
-              .fontWeight = FontWeight::SemiBold,
-              .color = colorSpecFromRole(ColorRole::OnSurface),
-              .maxLines = 1,
-              .ellipsize = TextEllipsize::End,
-          })
-      );
-      addChild(std::move(header));
-
-      for (std::size_t slot = 0; slot < kAppGridColumns; ++slot) {
-        auto area = std::make_unique<InputArea>();
-        area->setAcceptedButtons(InputArea::buttonMask({BTN_LEFT, BTN_RIGHT}));
-        area->setCursorShape(WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER);
-        area->setOnEnter([this](const InputArea::PointerData&) { markLayoutDirty(); });
-        area->setOnLeave([this] { markLayoutDirty(); });
-        area->setOnPress([this, slot](const InputArea::PointerData& data) {
-          if (!m_boundResultIndices[slot].has_value()) {
-            return;
-          }
-          const std::size_t resultIndex = *m_boundResultIndices[slot];
-          if (data.button == BTN_LEFT) {
-            if (data.pressed) {
-              if (m_onSelect) {
-                m_onSelect(resultIndex);
-              }
-            } else if (m_onActivate) {
-              m_onActivate(resultIndex);
-            }
-          } else if (data.button == BTN_RIGHT && data.pressed) {
-            if (m_onSelect) {
-              m_onSelect(resultIndex);
-            }
-            if (m_onSecondaryActivate) {
-              m_onSecondaryActivate(resultIndex, data.sceneX, data.sceneY);
-            }
-          }
-        });
-        area->setTooltipProvider([this, slot] -> TooltipContent {
-          if (m_results == nullptr || !m_boundResultIndices[slot].has_value()) {
-            return {};
-          }
-          const std::size_t resultIndex = *m_boundResultIndices[slot];
-          if (resultIndex >= m_results->size() || (*m_results)[resultIndex].origin.empty()) {
-            return {};
-          }
-          return (*m_results)[resultIndex].origin;
-        });
-
-        auto tile = std::make_unique<LauncherAppGridTile>(m_style);
-        m_tiles[slot] = tile.get();
-        area->addChild(std::move(tile));
-        auto listRow = std::make_unique<LauncherResultRow>(m_style);
-        listRow->setVisible(false);
-        m_listRows[slot] = listRow.get();
-        area->addChild(std::move(listRow));
-        m_areas[slot] = static_cast<InputArea*>(addChild(std::move(area)));
-      }
-    }
-
-    void setListStyle(LauncherListStyle style) { m_style = style; }
-    void setGridView(bool gridView) { m_gridView = gridView; }
-
-    void bind(
-        const LauncherSectionRowData& row, const std::vector<LauncherResult>& results,
-        std::optional<std::size_t> selectedResultIndex, float width, float height
-    ) {
-      m_results = &results;
-      m_selectedResultIndex = selectedResultIndex;
-      setSize(width, height);
-
-      const bool headerVisible = row.kind == LauncherSectionRowData::Kind::Header;
-      m_header->setVisible(headerVisible);
-      m_header->setPosition(0.0F, 0.0F);
-      m_header->setFrameSize(width, height);
-      if (headerVisible) {
-        m_headerGlyph->setGlyph(row.glyphName);
-        m_headerGlyph->setVisible(!row.glyphName.empty());
-        m_headerGlyph->setParticipatesInLayout(!row.glyphName.empty());
-        m_headerLabel->setText(row.label);
-        m_headerLabel->setMaxWidth(std::max(0.0F, width - Style::controlHeight * m_style.scale));
-      }
-
-      const std::size_t columns = m_gridView ? kAppGridColumns : 1;
-      const float gap = m_gridView ? Style::spaceSm * m_style.scale : 0.0F;
-      const auto columnCount = static_cast<float>(columns);
-      const float cellWidth = std::max(0.0F, (width - static_cast<float>(columns - 1) * gap) / columnCount);
-      for (std::size_t slot = 0; slot < kAppGridColumns; ++slot) {
-        const bool active = !headerVisible && slot < row.resultCount && row.resultIndices[slot] < results.size();
-        m_boundResultIndices[slot] = active ? std::optional<std::size_t>(row.resultIndices[slot]) : std::nullopt;
-        m_areas[slot]->setVisible(active);
-        m_tiles[slot]->setVisible(active && m_gridView);
-        m_listRows[slot]->setVisible(active && !m_gridView);
-        if (!active) {
-          continue;
-        }
-        const std::size_t visualSlot = Style::rtl() ? columns - 1 - slot : slot;
-        m_areas[slot]->setPosition(static_cast<float>(visualSlot) * (cellWidth + gap), 0.0F);
-        m_areas[slot]->setFrameSize(cellWidth, height);
-        m_tiles[slot]->setPosition(0.0F, 0.0F);
-        m_tiles[slot]->setSize(cellWidth, height);
-        m_listRows[slot]->setPosition(0.0F, 0.0F);
-        m_listRows[slot]->setSize(cellWidth, height);
-      }
-    }
-
-  protected:
-    void doLayout(Renderer& renderer) override {
-      if (m_header->visible()) {
-        m_header->layout(renderer);
-        return;
-      }
-      if (m_results == nullptr) {
-        return;
-      }
-      for (std::size_t slot = 0; slot < kAppGridColumns; ++slot) {
-        if (!m_boundResultIndices[slot].has_value()) {
-          continue;
-        }
-        const std::size_t resultIndex = *m_boundResultIndices[slot];
-        if (resultIndex >= m_results->size()) {
-          continue;
-        }
-        if (m_gridView) {
-          m_tiles[slot]->setListStyle(m_style);
-          m_tiles[slot]->bind(
-              renderer, (*m_results)[resultIndex], m_areas[slot]->width(), m_areas[slot]->height(),
-              m_selectedResultIndex == resultIndex, m_areas[slot]->hovered()
-          );
-        } else {
-          m_listRows[slot]->setListStyle(m_style);
-          m_listRows[slot]->bind(
-              renderer, (*m_results)[resultIndex], m_areas[slot]->width(), m_areas[slot]->height(),
-              m_selectedResultIndex == resultIndex, m_areas[slot]->hovered()
-          );
-        }
-        m_areas[slot]->layout(renderer);
-      }
-    }
-
-  private:
-    LauncherListStyle m_style{};
-    Flex* m_header = nullptr;
-    Glyph* m_headerGlyph = nullptr;
-    Label* m_headerLabel = nullptr;
-    std::array<InputArea*, kAppGridColumns> m_areas{};
-    std::array<LauncherAppGridTile*, kAppGridColumns> m_tiles{};
-    std::array<LauncherResultRow*, kAppGridColumns> m_listRows{};
-    std::array<std::optional<std::size_t>, kAppGridColumns> m_boundResultIndices{};
-    const std::vector<LauncherResult>* m_results = nullptr;
-    std::optional<std::size_t> m_selectedResultIndex;
-    SelectCallback m_onSelect;
-    ActivateCallback m_onActivate;
-    SecondaryActivateCallback m_onSecondaryActivate;
-    bool m_gridView = false;
-  };
-
 } // namespace
 
 class LauncherResultAdapter final : public VirtualGridAdapter {
@@ -1381,220 +1186,6 @@ private:
   std::optional<std::size_t> m_dragSourceIndex;
   std::optional<std::size_t> m_dropIndex;
   bool m_dragging = false;
-};
-
-class LauncherSectionsAdapter final : public VirtualListAdapter {
-public:
-  using SelectCallback = std::function<void(std::size_t)>;
-  using ActivateCallback = std::function<void(std::size_t)>;
-  using SecondaryActivateCallback = std::function<void(std::size_t, float, float)>;
-
-  LauncherSectionsAdapter(
-      LauncherListStyle style, SelectCallback onSelect, ActivateCallback onActivate,
-      SecondaryActivateCallback onSecondaryActivate
-  )
-      : m_style(style), m_onSelect(std::move(onSelect)), m_onActivate(std::move(onActivate)),
-        m_onSecondaryActivate(std::move(onSecondaryActivate)) {}
-
-  void setListStyle(LauncherListStyle style) { m_style = style; }
-  void setResults(const std::vector<LauncherResult>* results) { m_results = results; }
-  void setSelectedResultIndex(std::optional<std::size_t> index) { m_selectedResultIndex = index; }
-  bool setGridView(bool gridView) {
-    if (m_gridView == gridView) {
-      return false;
-    }
-    m_gridView = gridView;
-    return true;
-  }
-  void setApplicationRowHeight(float height) {
-    const float next = std::max(1.0F, height);
-    if (std::abs(m_applicationRowHeight - next) < 0.5F) {
-      return;
-    }
-    m_applicationRowHeight = next;
-    ++m_revision;
-  }
-
-  void rebuild(const std::vector<LauncherCategory>& categories, std::string otherLabel) {
-    m_rows.clear();
-    m_visualResultOrder.clear();
-    m_resultPositions.assign(m_results == nullptr ? 0U : m_results->size(), std::nullopt);
-    ++m_revision;
-    if (m_results == nullptr) {
-      return;
-    }
-
-    std::vector<bool> assigned(m_results->size(), false);
-    const auto appendSection =
-        [this, &assigned](std::string label, std::string glyphName, const std::vector<std::size_t>& resultIndices) {
-          if (resultIndices.empty()) {
-            return;
-          }
-
-          LauncherSectionRowData header;
-          header.kind = LauncherSectionRowData::Kind::Header;
-          header.label = std::move(label);
-          header.glyphName = std::move(glyphName);
-          m_rows.push_back(std::move(header));
-
-          const std::size_t columns = m_gridView ? kAppGridColumns : 1;
-          for (std::size_t offset = 0; offset < resultIndices.size(); offset += columns) {
-            LauncherSectionRowData row;
-            row.kind = LauncherSectionRowData::Kind::Applications;
-            row.resultCount = std::min(columns, resultIndices.size() - offset);
-            const std::size_t rowIndex = m_rows.size();
-            for (std::size_t column = 0; column < row.resultCount; ++column) {
-              const std::size_t resultIndex = resultIndices[offset + column];
-              row.resultIndices[column] = resultIndex;
-              assigned[resultIndex] = true;
-              m_resultPositions[resultIndex] = ResultPosition{
-                  .row = rowIndex,
-                  .column = column,
-                  .visualOrder = m_visualResultOrder.size(),
-              };
-              m_visualResultOrder.push_back(resultIndex);
-            }
-            m_rows.push_back(std::move(row));
-          }
-        };
-
-    for (const LauncherCategory& category : categories) {
-      std::vector<std::size_t> categoryResults;
-      for (std::size_t i = 0; i < m_results->size(); ++i) {
-        if (!assigned[i] && (*m_results)[i].category == category.label) {
-          categoryResults.push_back(i);
-        }
-      }
-      appendSection(category.label, category.glyphName, categoryResults);
-    }
-
-    std::vector<std::size_t> otherResults;
-    for (std::size_t i = 0; i < assigned.size(); ++i) {
-      if (!assigned[i]) {
-        otherResults.push_back(i);
-      }
-    }
-    appendSection(std::move(otherLabel), "apps", otherResults);
-  }
-
-  std::optional<std::size_t> firstResultIndex() const {
-    return m_visualResultOrder.empty() ? std::nullopt : std::optional<std::size_t>(m_visualResultOrder.front());
-  }
-
-  std::optional<std::size_t> rowForResult(std::size_t resultIndex) const {
-    if (resultIndex >= m_resultPositions.size() || !m_resultPositions[resultIndex].has_value()) {
-      return std::nullopt;
-    }
-    return m_resultPositions[resultIndex]->row;
-  }
-
-  std::optional<std::size_t> moveHorizontal(std::size_t resultIndex, int direction) const {
-    if (!m_gridView) {
-      return resultIndex < m_resultPositions.size() && m_resultPositions[resultIndex].has_value()
-          ? std::optional<std::size_t>(resultIndex)
-          : firstResultIndex();
-    }
-    if (resultIndex >= m_resultPositions.size()
-        || !m_resultPositions[resultIndex].has_value()
-        || m_visualResultOrder.empty()) {
-      return firstResultIndex();
-    }
-    const std::size_t order = m_resultPositions[resultIndex]->visualOrder;
-    if (direction < 0) {
-      return order == 0 ? std::optional<std::size_t>(resultIndex)
-                        : std::optional<std::size_t>(m_visualResultOrder[order - 1]);
-    }
-    return order + 1 >= m_visualResultOrder.size() ? std::optional<std::size_t>(resultIndex)
-                                                   : std::optional<std::size_t>(m_visualResultOrder[order + 1]);
-  }
-
-  std::optional<std::size_t>
-  moveVertical(std::size_t resultIndex, int direction, std::size_t applicationRows = 1) const {
-    if (resultIndex >= m_resultPositions.size() || !m_resultPositions[resultIndex].has_value()) {
-      return firstResultIndex();
-    }
-    const ResultPosition position = *m_resultPositions[resultIndex];
-    std::size_t rowIndex = position.row;
-    std::size_t rowsRemaining = std::max<std::size_t>(1, applicationRows);
-    while (true) {
-      if (direction < 0) {
-        if (rowIndex == 0) {
-          return resultIndex;
-        }
-        --rowIndex;
-      } else {
-        if (rowIndex + 1 >= m_rows.size()) {
-          return resultIndex;
-        }
-        ++rowIndex;
-      }
-      const auto& row = m_rows[rowIndex];
-      if (row.kind != LauncherSectionRowData::Kind::Applications || row.resultCount == 0) {
-        continue;
-      }
-      --rowsRemaining;
-      if (rowsRemaining == 0) {
-        return row.resultIndices[std::min(position.column, row.resultCount - 1)];
-      }
-    }
-  }
-
-  std::size_t estimatedVisibleApplicationRows(float viewportHeight) const {
-    const float rowHeight = std::max(1.0F, m_applicationRowHeight);
-    return std::max<std::size_t>(1, static_cast<std::size_t>(std::floor(viewportHeight / rowHeight)));
-  }
-
-  std::size_t itemCount() const override { return m_rows.size(); }
-  std::uint64_t itemRevision(std::size_t /*index*/) const override { return m_revision; }
-  bool itemInteractive(std::size_t /*index*/) const override { return false; }
-
-  float measureItem(Renderer& renderer, std::size_t index, float width) override {
-    if (index >= m_rows.size()) {
-      return 1.0F;
-    }
-    if (m_rows[index].kind == LauncherSectionRowData::Kind::Header) {
-      const float textHeight =
-          stableLabelHeight(renderer.measureFont(Style::fontSizeBody * m_style.scale, {FontWeight::SemiBold}));
-      return std::ceil(std::max(Style::fontSizeTitle * m_style.scale, textHeight) + Style::spaceSm * m_style.scale);
-    }
-
-    (void)width;
-    return m_applicationRowHeight;
-  }
-
-  [[nodiscard]] std::unique_ptr<Node> createItem() override {
-    return std::make_unique<LauncherSectionRow>(m_style, m_onSelect, m_onActivate, m_onSecondaryActivate);
-  }
-
-  void bindItem(Renderer& /*renderer*/, Node& item, std::size_t index, float width, bool /*hovered*/) override {
-    if (m_results == nullptr || index >= m_rows.size()) {
-      return;
-    }
-    auto* row = static_cast<LauncherSectionRow*>(&item);
-    row->setListStyle(m_style);
-    row->setGridView(m_gridView);
-    row->bind(m_rows[index], *m_results, m_selectedResultIndex, width, item.height());
-  }
-
-private:
-  struct ResultPosition {
-    std::size_t row = 0;
-    std::size_t column = 0;
-    std::size_t visualOrder = 0;
-  };
-
-  LauncherListStyle m_style{};
-  SelectCallback m_onSelect;
-  ActivateCallback m_onActivate;
-  SecondaryActivateCallback m_onSecondaryActivate;
-  const std::vector<LauncherResult>* m_results = nullptr;
-  std::vector<LauncherSectionRowData> m_rows;
-  std::vector<std::optional<ResultPosition>> m_resultPositions;
-  std::vector<std::size_t> m_visualResultOrder;
-  std::optional<std::size_t> m_selectedResultIndex;
-  std::uint64_t m_revision = 0;
-  float m_applicationRowHeight = 1.0F;
-  bool m_gridView = false;
 };
 
 LauncherPanel::LauncherPanel(ConfigService* config, AccountsService* accounts, AsyncTextureCache* asyncTextures)
@@ -1916,10 +1507,6 @@ void LauncherPanel::create() {
   const auto onSecondaryActivate = [this](std::size_t index, float ax, float ay) {
     (void)openAppActionsMenu(index, ax, ay);
   };
-  m_launcherSectionsAdapter = std::make_unique<LauncherSectionsAdapter>(
-      initialStyle, [this](std::size_t index) { selectResult(index, false); }, onActivate, onSecondaryActivate
-  );
-  m_launcherSectionsAdapter->setResults(&m_results);
   m_listAdapter->setOnActivate(onActivate);
   m_listAdapter->setOnSecondaryActivate(onSecondaryActivate);
   m_listAdapter->setOnReorder([this](std::size_t sourceIndex, std::size_t targetIndex) {
@@ -1951,27 +1538,6 @@ void LauncherPanel::create() {
       })
   );
   styleSelectionLens();
-
-  resultsViewport->addChild(
-      ui::virtualListView({
-          .out = &m_launcherSections,
-          .contentScale = scale,
-          .itemGap = Style::spaceXs * scale,
-          .overscanItems = kRowOverscan,
-          .adapter = m_launcherSectionsAdapter.get(),
-          .flexGrow = 1.0F,
-          .visible = false,
-          .participatesInLayout = false,
-          .configure = [scale](VirtualListView& list) {
-            list.setZIndex(1);
-            list.setFillWidth(true);
-            list.scrollView().setReserveScrollbarGutter(true);
-            if (auto* content = list.scrollView().content()) {
-              content->setPadding(0.0F, 0.0F, 8.0F * scale, 0.0F);
-            }
-          },
-      })
-  );
 
   resultsViewport->addChild(
       ui::virtualGridView({
@@ -2213,13 +1779,7 @@ void LauncherPanel::refreshLauncherAppIconColorization() {
   const LauncherListStyle style = launcherListStyleFrom(m_config, contentScale(), panelCardOpacity());
   m_listAdapter->setListStyle(style);
   m_gridAdapter->setListStyle(style);
-  if (m_launcherSectionsAdapter != nullptr) {
-    m_launcherSectionsAdapter->setListStyle(style);
-  }
   m_grid->notifyDataChanged();
-  if (m_launcherSections != nullptr) {
-    m_launcherSections->notifyDataChanged();
-  }
 }
 
 bool LauncherPanel::shouldUseAppGrid() const {
@@ -2503,25 +2063,6 @@ void LauncherPanel::animateResultsTransition() {
   );
 }
 
-bool LauncherPanel::shouldUseLauncherSections() const { return false; }
-
-void LauncherPanel::rebuildLauncherSections() {
-  if (m_launcherSectionsAdapter == nullptr || m_launcherSections == nullptr) {
-    return;
-  }
-  if (shouldUseLauncherSections()) {
-    m_launcherSectionsAdapter->setGridView(
-        m_config != nullptr && m_config->config().shell.launcher.appGrid && m_launcherShowIcons
-    );
-    m_launcherSectionsAdapter->rebuild(m_currentCategories, i18n::tr("launcher.browser.sections.other-apps"));
-    m_launcherSectionsAdapter->setSelectedResultIndex(m_selectedIndex);
-  } else {
-    m_launcherSectionsAdapter->rebuild({}, "");
-    m_launcherSectionsAdapter->setSelectedResultIndex(std::nullopt);
-  }
-  m_launcherSections->notifyDataChanged();
-}
-
 void LauncherPanel::syncLauncherViewLayout(Renderer* renderer) {
   if (m_grid == nullptr || m_listAdapter == nullptr || m_gridAdapter == nullptr) {
     return;
@@ -2533,12 +2074,6 @@ void LauncherPanel::syncLauncherViewLayout(Renderer* renderer) {
   m_grid->setScale(scale);
   m_listAdapter->setListStyle(style);
   m_gridAdapter->setListStyle(style);
-  if (m_launcherSectionsAdapter != nullptr) {
-    m_launcherSectionsAdapter->setListStyle(style);
-  }
-  if (m_launcherSections != nullptr) {
-    m_launcherSections->setContentScale(scale);
-  }
   const bool reorderEnabled = m_query.empty() && m_scopedProviderId.empty() && m_activeCategoryType == Pinned;
   const bool listReorderEnabledChanged = m_listAdapter->setReorderEnabled(reorderEnabled);
   const bool gridReorderEnabledChanged = m_gridAdapter->setReorderEnabled(reorderEnabled);
@@ -2602,12 +2137,8 @@ void LauncherPanel::syncLauncherListStyle() {
   m_launcherListItemBackground = listItemBackground;
   m_launcherRowHeight = 0.0F;
   syncLauncherViewLayout(nullptr);
-  rebuildLauncherSections();
   if (m_grid != nullptr) {
     m_grid->notifyDataChanged();
-  }
-  if (m_launcherSections != nullptr) {
-    m_launcherSections->notifyDataChanged();
   }
 }
 
@@ -2621,9 +2152,7 @@ void LauncherPanel::updateLauncherGridMetrics(Renderer& renderer) {
   if (m_usingAppGrid) {
     float wrapWidth = 0.0F;
     constexpr std::size_t columns = kAppGridColumns;
-    const float viewportW = shouldUseLauncherSections() && m_launcherSections != nullptr
-        ? m_launcherSections->scrollView().contentViewportWidth()
-        : m_grid->scrollView().contentViewportWidth();
+    const float viewportW = m_grid->scrollView().contentViewportWidth();
     const float gap = Style::spaceSm * contentScale();
     const float cellW = (viewportW - static_cast<float>(columns - 1) * gap) / static_cast<float>(columns);
     const float paddingH = Style::spaceSm * contentScale() * 2.0F;
@@ -2636,12 +2165,6 @@ void LauncherPanel::updateLauncherGridMetrics(Renderer& renderer) {
 
   m_launcherRowHeight = cellHeight;
   m_grid->setCellHeight(cellHeight);
-  if (m_launcherSectionsAdapter != nullptr) {
-    m_launcherSectionsAdapter->setApplicationRowHeight(cellHeight);
-  }
-  if (m_launcherSections != nullptr) {
-    m_launcherSections->notifyDataChanged();
-  }
 }
 
 void LauncherPanel::applySearchContainerStyle() {
@@ -2680,9 +2203,6 @@ void LauncherPanel::onPanelCardOpacityChanged(float opacity) {
   }
   if (m_launcherToolbar != nullptr) {
     applyLauncherToolbarStyle(*m_launcherToolbar, contentScale(), opacity, m_config);
-  }
-  if (m_launcherSections != nullptr) {
-    m_launcherSections->notifyDataChanged();
   }
   for (Button* button : {
            m_launcherUsageButton,
@@ -2834,9 +2354,6 @@ void LauncherPanel::showSessionActions() {
     if (m_grid != nullptr) {
       m_grid->scrollView().setScrollOffset(0.0F);
     }
-    if (m_launcherSections != nullptr) {
-      m_launcherSections->scrollView().setScrollOffset(0.0F);
-    }
     onInputChanged(previous.query);
     return;
   }
@@ -2860,9 +2377,6 @@ void LauncherPanel::showSessionActions() {
   }
   if (m_grid != nullptr) {
     m_grid->scrollView().setScrollOffset(0.0F);
-  }
-  if (m_launcherSections != nullptr) {
-    m_launcherSections->scrollView().setScrollOffset(0.0F);
   }
   onInputChanged("");
 }
@@ -2904,9 +2418,6 @@ void LauncherPanel::onOpen(std::string_view context) {
   }
   if (m_grid != nullptr) {
     m_grid->scrollView().setScrollOffset(0.0F);
-  }
-  if (m_launcherSections != nullptr) {
-    m_launcherSections->scrollView().setScrollOffset(0.0F);
   }
   onInputChanged(initialValue);
 }
@@ -2955,12 +2466,8 @@ void LauncherPanel::onClose() {
   if (m_grid != nullptr) {
     m_grid->setAdapter(nullptr);
   }
-  if (m_launcherSections != nullptr) {
-    m_launcherSections->setAdapter(nullptr);
-  }
   m_listAdapter.reset();
   m_gridAdapter.reset();
-  m_launcherSectionsAdapter.reset();
 
   // The scene tree (and all nodes) is destroyed by PanelManager after onClose().
   m_container = nullptr;
@@ -2982,7 +2489,6 @@ void LauncherPanel::onClose() {
   m_launcherGridButton = nullptr;
   m_launcherPowerButton = nullptr;
   m_grid = nullptr;
-  m_launcherSections = nullptr;
   m_detailScroll = nullptr;
   m_detailSubtitle = nullptr;
   m_detailBody = nullptr;
@@ -3039,9 +2545,6 @@ void LauncherPanel::setQuery(const std::string& query) {
   if (m_grid != nullptr) {
     m_grid->scrollView().setScrollOffset(0.0F);
   }
-  if (m_launcherSections != nullptr) {
-    m_launcherSections->scrollView().setScrollOffset(0.0F);
-  }
   onInputChanged(query);
 }
 
@@ -3080,8 +2583,7 @@ bool LauncherPanel::handleGlobalKey(
   InputArea* const focused = dispatcher.focusedArea();
   if (focused != nullptr) {
     const bool onInput = (m_input != nullptr && focused == m_input->inputArea());
-    const bool inResults = (m_grid != nullptr && isDescendantOf(focused, m_grid))
-        || (m_launcherSections != nullptr && isDescendantOf(focused, m_launcherSections));
+    const bool inResults = (m_grid != nullptr && isDescendantOf(focused, m_grid));
     if (!onInput && !inResults) {
       return false;
     }
@@ -3893,14 +3395,10 @@ void LauncherPanel::refreshResults() {
   }
 
   syncLauncherViewLayout(nullptr);
-  rebuildLauncherSections();
   m_grid->notifyDataChanged();
   if (m_results.empty()) {
     m_grid->setSelectedIndex(std::nullopt);
     m_grid->scrollView().setScrollOffset(0.0F);
-    if (m_launcherSections != nullptr) {
-      m_launcherSections->scrollView().setScrollOffset(0.0F);
-    }
     resetSelectionLens();
   } else {
     resetSelectionLens();
@@ -3916,17 +3414,6 @@ void LauncherPanel::selectResult(std::size_t index, bool scrollToSelection) {
     return;
   }
   m_selectedIndex = index;
-  if (shouldUseLauncherSections() && m_launcherSectionsAdapter != nullptr && m_launcherSections != nullptr) {
-    m_grid->setSelectedIndex(std::nullopt);
-    m_launcherSectionsAdapter->setSelectedResultIndex(index);
-    m_launcherSections->notifyDataChanged();
-    if (scrollToSelection) {
-      if (const auto row = m_launcherSectionsAdapter->rowForResult(index)) {
-        m_launcherSections->scrollToIndex(*row);
-      }
-    }
-    return;
-  }
   if (m_grid != nullptr) {
     m_grid->setSelectedIndex(index, scrollToSelection);
   }
@@ -3938,20 +3425,15 @@ void LauncherPanel::applyEmptyState() {
   }
   const bool empty = m_results.empty();
   const bool detail = !empty && shouldUseDetailPresentation();
-  const bool sections = !empty && !detail && shouldUseLauncherSections();
-  m_grid->setVisible(!empty && !detail && !sections);
-  m_grid->setParticipatesInLayout(!empty && !detail && !sections);
-  if (m_launcherSections != nullptr) {
-    m_launcherSections->setVisible(sections);
-    m_launcherSections->setParticipatesInLayout(sections);
-  }
+  m_grid->setVisible(!empty && !detail);
+  m_grid->setParticipatesInLayout(!empty && !detail);
   if (m_detailScroll != nullptr) {
     m_detailScroll->setVisible(detail);
     m_detailScroll->setParticipatesInLayout(detail);
   }
   m_emptyLabel->setVisible(empty);
   m_emptyLabel->setParticipatesInLayout(empty);
-  if (empty || detail || sections) {
+  if (empty || detail) {
     resetSelectionLens();
   }
   if (empty) {
@@ -4273,9 +3755,7 @@ bool LauncherPanel::cycleCategories(int direction) {
 }
 
 bool LauncherPanel::handleKeyEvent(std::uint32_t sym, std::uint32_t modifiers) {
-  const bool sectionNav =
-      shouldUseLauncherSections() && m_launcherSectionsAdapter != nullptr && m_launcherSections != nullptr;
-  const bool gridNav = !sectionNav && m_usingAppGrid && m_grid != nullptr;
+  const bool gridNav = m_usingAppGrid && m_grid != nullptr;
   const int columns = gridNav ? static_cast<int>(std::max<std::size_t>(1, m_grid->layoutColumnCount())) : 1;
 
   const auto moveSelection = [this](int delta) {
@@ -4290,77 +3770,35 @@ bool LauncherPanel::handleKeyEvent(std::uint32_t sym, std::uint32_t modifiers) {
     selectResult(static_cast<std::size_t>(next), true);
   };
 
-  const auto moveSectionSelection = [this](bool vertical, int direction, std::size_t rows) {
-    if (m_launcherSectionsAdapter == nullptr || m_results.empty()) {
-      return;
-    }
-    const std::optional<std::size_t> next = vertical
-        ? m_launcherSectionsAdapter->moveVertical(m_selectedIndex, direction, rows)
-        : m_launcherSectionsAdapter->moveHorizontal(m_selectedIndex, direction);
-    if (next.has_value()) {
-      selectResult(*next, true);
-    }
-  };
-
   if (KeySymbol::isPageUp(sym)) {
-    if (sectionNav) {
-      const std::size_t rows = m_launcherSectionsAdapter->estimatedVisibleApplicationRows(
-          m_launcherSections->scrollView().contentViewportHeight()
-      );
-      moveSectionSelection(true, -1, rows);
-      return true;
-    }
     const int stride = m_grid != nullptr ? static_cast<int>(m_grid->pageItemStride()) : 1;
     moveSelection(-stride);
     return true;
   }
 
   if (KeySymbol::isPageDown(sym)) {
-    if (sectionNav) {
-      const std::size_t rows = m_launcherSectionsAdapter->estimatedVisibleApplicationRows(
-          m_launcherSections->scrollView().contentViewportHeight()
-      );
-      moveSectionSelection(true, 1, rows);
-      return true;
-    }
     const int stride = m_grid != nullptr ? static_cast<int>(m_grid->pageItemStride()) : 1;
     moveSelection(stride);
     return true;
   }
 
   if (KeybindMatcher::matches(KeybindAction::Up, sym, modifiers)) {
-    if (sectionNav) {
-      moveSectionSelection(true, -1, 1);
-      return true;
-    }
     moveSelection(gridNav ? -columns : -1);
     return true;
   }
 
   if (KeybindMatcher::matches(KeybindAction::Down, sym, modifiers)) {
-    if (sectionNav) {
-      moveSectionSelection(true, 1, 1);
-      return true;
-    }
     moveSelection(gridNav ? columns : 1);
     return true;
   }
 
-  if ((gridNav || sectionNav) && KeybindMatcher::matches(KeybindAction::Left, sym, modifiers)) {
-    if (sectionNav) {
-      moveSectionSelection(false, -1, 1);
-    } else {
-      moveSelection(-1);
-    }
+  if (gridNav && KeybindMatcher::matches(KeybindAction::Left, sym, modifiers)) {
+    moveSelection(-1);
     return true;
   }
 
-  if ((gridNav || sectionNav) && KeybindMatcher::matches(KeybindAction::Right, sym, modifiers)) {
-    if (sectionNav) {
-      moveSectionSelection(false, 1, 1);
-    } else {
-      moveSelection(1);
-    }
+  if (gridNav && KeybindMatcher::matches(KeybindAction::Right, sym, modifiers)) {
+    moveSelection(1);
     return true;
   }
 
@@ -4370,11 +3808,7 @@ bool LauncherPanel::handleKeyEvent(std::uint32_t sym, std::uint32_t modifiers) {
       && KeybindMatcher::matches(KeybindAction::Validate, sym, modifiers & ~KeyMod::Shift)) {
     float anchorX = 0.0F;
     float anchorY = 0.0F;
-    if (sectionNav && m_launcherSections != nullptr) {
-      Node::absolutePosition(m_launcherSections, anchorX, anchorY);
-      anchorX += m_launcherSections->width() * 0.5F;
-      anchorY += m_launcherSections->height() * 0.5F;
-    } else if (m_grid != nullptr && !m_grid->absoluteAnchorForIndex(m_selectedIndex, anchorX, anchorY)) {
+    if (m_grid != nullptr && !m_grid->absoluteAnchorForIndex(m_selectedIndex, anchorX, anchorY)) {
       Node::absolutePosition(m_grid, anchorX, anchorY);
       anchorX += m_grid->width() * 0.5F;
       anchorY += m_grid->height() * 0.5F;

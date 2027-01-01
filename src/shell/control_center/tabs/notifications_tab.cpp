@@ -1191,11 +1191,8 @@ void NotificationsTab::clearAllNotifications() {
   if (m_list != nullptr) {
     m_list->notifyDataChanged();
   }
-  auto* panel = dynamic_cast<ControlCenterPanel*>(PanelManager::instance().activePanel());
-  if (panel != nullptr && !panel->showsSidebar()) {
+  if (dynamic_cast<ControlCenterPanel*>(PanelManager::instance().activePanel()) != nullptr) {
     PanelManager::instance().close();
-  } else {
-    PanelManager::instance().refresh();
   }
 }
 
