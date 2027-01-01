@@ -1917,6 +1917,9 @@ void LauncherPanel::animateSelectionLensTo(std::size_t index) {
     } else {
       m_lensHasPosition = false;
       m_selectionLens->setVisible(false);
+      // Ensure a layout pass runs promptly so syncSelectionLens() snaps the lens
+      // on the very next frame instead of waiting for an unrelated redraw.
+      m_grid->markLayoutDirty();
     }
     return;
   }
