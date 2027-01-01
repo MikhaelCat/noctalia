@@ -1008,9 +1008,7 @@ void PerformancePanel::syncMetrics() {
   // --- Tile 2: TEMP ---
   {
     const double tempC = stats.cpuTempC.value_or(0.0);
-    if (tempC > m_cpuTempPeak) {
-      m_cpuTempPeak = tempC;
-    }
+    m_cpuTempPeak = std::max(m_cpuTempPeak, tempC);
     const double tempRatio = tempC > 0.0 ? std::clamp((tempC - 35.0) / 60.0, 0.0, 1.0) : 0.0;
     const Color tint = thermalTint(tempC);
     applyTileTint(m_tempTile, tint, sc);
@@ -1163,7 +1161,7 @@ void PerformancePanel::sampleTopProcesses() {
         if (const auto it = m_prevProcSamples.find(pid); it != m_prevProcSamples.end()
             && it->second.startTime == parsed.startTime
             && parsed.ticks >= it->second.ticks) {
-          const double deltaTicks = static_cast<double>(parsed.ticks - it->second.ticks);
+          const auto deltaTicks = static_cast<double>(parsed.ticks - it->second.ticks);
           cpuPct = std::clamp((deltaTicks / clkTck) / (elapsedSec * numCpus) * 100.0, 0.0, 100.0);
         }
       }
@@ -1222,7 +1220,7 @@ void PerformancePanel::sampleTopProcesses() {
     );
     entries.resize(kTopProcessCount);
   } else {
-    std::sort(entries.begin(), entries.end(), comparator);
+    std::ranges::sort(entries, comparator);
   }
 
   m_topProcesses = std::move(entries);

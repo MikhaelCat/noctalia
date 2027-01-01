@@ -147,7 +147,6 @@ void DesktopLoginBoxWidget::doLayout(Renderer& renderer) {
               .fill = resolveColorSpec(style.panelFill),
               .border = colorForRole(ColorRole::OutlineVariant, style.panelOpacity),
               .fillMode = FillMode::Solid,
-              .softness = 1.0F,
               .borderWidth = Style::borderWidth,
           }
       );
@@ -271,7 +270,6 @@ void DesktopLoginBoxWidget::doLayout(Renderer& renderer) {
                 .fill = resolveColorSpec(style.panelFill),
                 .border = colorForRole(ColorRole::OutlineVariant, style.panelOpacity),
                 .fillMode = FillMode::Solid,
-                .softness = 1.0F,
                 .borderWidth = Style::borderWidth,
             }
         );

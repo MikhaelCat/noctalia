@@ -403,9 +403,7 @@ namespace {
     return LayerShellAnchor::Top | LayerShellAnchor::Left | LayerShellAnchor::Right;
   }
 
-  // Hover highlight: peak fill alpha of the widget-foreground tint, and the cross-axis inset
-  // (logical px, content-scaled) of per-member pills inside capsule groups.
-  constexpr float kWidgetHoverFillAlpha = 0.15F;
+  // Cross-axis inset (logical px, content-scaled) of per-member pills inside capsule groups.
   constexpr float kGroupHoverCrossInset = 2.0F;
 
   // Sizes a run's hover overlays after the capsule geometry is final. Single runs (and plain
@@ -3975,7 +3973,7 @@ void Bar::buildScene(BarInstance& instance, std::uint32_t width, std::uint32_t h
     hoverUnderlay->setSize(static_cast<float>(w), static_cast<float>(h));
     instance.hoverUnderlay = instance.slideRoot->addChild(std::move(hoverUnderlay));
 
-    auto makeIslandBg = [&instance]() -> Box* {
+    auto makeIslandBg = [&instance] -> Box* {
       return static_cast<Box*>(instance.contentClip->addChild(
           ui::box({
               .visible = false,

@@ -2710,8 +2710,8 @@ void PanelManager::applyDetachedReveal(float progress) {
 
   float translateX = 0.0F;
   float translateY = 0.0F;
-  const float cardX = static_cast<float>(m_panelInsetX);
-  const float cardY = static_cast<float>(m_panelInsetY);
+  const auto cardX = static_cast<float>(m_panelInsetX);
+  const auto cardY = static_cast<float>(m_panelInsetY);
   const float cardW = m_panelVisualWidth > 0 ? static_cast<float>(m_panelVisualWidth) : surfaceW;
   const float cardH = m_panelVisualHeight > 0 ? static_cast<float>(m_panelVisualHeight) : surfaceH;
   float originX = cardX + cardW * 0.5F;

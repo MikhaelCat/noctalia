@@ -41,7 +41,7 @@ namespace {
   float analogClockSize(float contentScale) { return Style::fontSizeBody * 5.25F * contentScale; }
 
   bool formatIncludesDate(std::string_view fmt) noexcept {
-    if (fmt.find('\n') != std::string_view::npos) {
+    if (fmt.contains('\n')) {
       return true;
     }
     for (std::size_t i = 0; i + 1 < fmt.size(); ++i) {

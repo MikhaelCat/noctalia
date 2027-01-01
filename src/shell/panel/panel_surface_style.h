@@ -101,12 +101,6 @@ namespace shell::panel_surface {
     return Style::scaledRadiusXl(scale);
   }
 
-  // Canonical crystalline Liquid Glass opacity curve for inner cards,
-  // driven live by glassSettings().panelCardOpacity (at default 0.18 -> ~0.06).
-  inline float glassCardOpacity(float cardOpacityValue) noexcept {
-    return std::clamp(cardOpacityValue * 0.35F, 0.0F, 0.40F);
-  }
-
   // Canonical outer panel / floating surface smoked fill: rgba(10, 12, 18, alpha) in dark theme,
   // frosted light glass in light theme.
   inline ColorSpec glassOuterFillWithAlpha(float alpha) noexcept {
@@ -119,12 +113,6 @@ namespace shell::panel_surface {
 
   inline ColorSpec glassOuterFill(float tintValue = glassSettings().tint) noexcept {
     return glassOuterFillWithAlpha(glassOuterOpacity(tintValue));
-  }
-
-  // Canonical inner card crystalline fill: luminous translucent lift rgba(1, 1, 1, alpha).
-  inline ColorSpec glassCardFillWithAlpha(float alpha) noexcept {
-    const float a = std::clamp(alpha, 0.0F, 1.0F);
-    return fixedColorSpec(Color{1.0F, 1.0F, 1.0F, a});
   }
 
   // Crystalline Liquid Glass inner card fill driven live by panelCardOpacity.

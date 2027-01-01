@@ -77,7 +77,7 @@ namespace {
   }
 
   bool isLinkPreview(std::string_view text) {
-    const std::string_view trimmed = StringUtils::trim(text);
+    const std::string trimmed = StringUtils::trim(text);
     return trimmed.starts_with("http://") || trimmed.starts_with("https://");
   }
 
@@ -1626,10 +1626,8 @@ void ClipboardPanel::updateFilterPills() {
     }
   }
 
-  const float scale = contentScale();
   const float opacity = panelCardOpacity();
-  const auto updatePill = [this, scale,
-                           opacity](Button* btn, FilterCategory cat, std::string label, std::size_t count) {
+  const auto updatePill = [this, opacity](Button* btn, FilterCategory cat, std::string label, std::size_t count) {
     if (btn == nullptr) {
       return;
     }
@@ -1852,12 +1850,6 @@ void ClipboardPanel::rebuildPreview(Renderer& renderer, float width, float heigh
     m_lastPreviewWidth = width;
     m_lastPreviewHeight = height;
     return;
-  }
-
-  if (m_clipboard != nullptr
-      && m_previewPayloadIndex != static_cast<std::size_t>(-1)
-      && m_previewPayloadIndex != historyIndex) {
-    m_clipboard->evictEntryPayload(m_previewPayloadIndex);
   }
 
   if (entry.isImage()) {

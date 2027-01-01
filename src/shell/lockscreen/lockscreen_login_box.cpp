@@ -162,7 +162,6 @@ namespace lockscreen_login_box {
 
     return RegularRowHeights{
         .info = infoFloor * scale,
-        .status = 0.0F,
         .password = passwordFloor * scale,
         .session = sessionFloor * scale,
         .scale = scale,

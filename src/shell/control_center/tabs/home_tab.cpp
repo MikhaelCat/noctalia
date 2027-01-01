@@ -436,13 +436,10 @@ namespace {
     if (card == nullptr) {
       return false;
     }
-    for (const auto& child : card->children()) {
-      if (const auto* ia = dynamic_cast<const InputArea*>(child.get());
-          ia != nullptr && !ia->participatesInLayout() && (ia->hovered() || ia->focused())) {
-        return true;
-      }
-    }
-    return false;
+    return std::ranges::any_of(card->children(), [](const auto& child) {
+      const auto* ia = dynamic_cast<const InputArea*>(child.get());
+      return ia != nullptr && !ia->participatesInLayout() && (ia->hovered() || ia->focused());
+    });
   }
 
   void attachClickableOverlay(
@@ -2521,12 +2518,10 @@ void HomeTab::syncMediaPlayer(Renderer& renderer) {
   m_playerProgressRatio =
       knownLength ? std::clamp(static_cast<float>(posUs) / static_cast<float>(player.lengthUs), 0.0F, 1.0F) : 0.0F;
 
-  if (m_playerProgressRow != nullptr) {
-    if (m_playerProgressRow->visible() != knownLength) {
-      m_playerProgressRow->setVisible(knownLength);
-      m_playerProgressRow->setParticipatesInLayout(knownLength);
-      PanelManager::instance().requestLayout();
-    }
+  if (m_playerProgressRow != nullptr && m_playerProgressRow->visible() != knownLength) {
+    m_playerProgressRow->setVisible(knownLength);
+    m_playerProgressRow->setParticipatesInLayout(knownLength);
+    PanelManager::instance().requestLayout();
   }
   if (knownLength) {
     if (m_playerPosLabel != nullptr) {

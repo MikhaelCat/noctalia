@@ -157,7 +157,7 @@ private:
   Button* m_nightLightPill = nullptr;
   Slider* m_brightnessSlider = nullptr;
   bool m_updatingBrightnessSlider = false;
-  std::chrono::steady_clock::time_point m_brightnessHoldoffUntil{};
+  std::chrono::steady_clock::time_point m_brightnessHoldoffUntil;
 
   struct AudioDeviceOption {
     std::uint32_t id = 0;
@@ -179,7 +179,7 @@ private:
   Flex* m_audioSinkList = nullptr;
   bool m_outputListOpen = false;
   bool m_updatingAudioSlider = false;
-  std::chrono::steady_clock::time_point m_audioHoldoffUntil{};
+  std::chrono::steady_clock::time_point m_audioHoldoffUntil;
   std::vector<AudioDeviceOption> m_renderedSinks;
 
   Flex* m_audioDivider = nullptr;
@@ -191,7 +191,7 @@ private:
   Flex* m_micSourceList = nullptr;
   bool m_inputListOpen = false;
   bool m_updatingMicSlider = false;
-  std::chrono::steady_clock::time_point m_micHoldoffUntil{};
+  std::chrono::steady_clock::time_point m_micHoldoffUntil;
   std::vector<AudioDeviceOption> m_renderedSources;
 
   // Row 4: Quick Toggles 2x4 Grid

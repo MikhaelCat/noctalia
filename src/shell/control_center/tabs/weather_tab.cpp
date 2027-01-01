@@ -95,7 +95,7 @@ namespace {
     }
     for (std::size_t i = 0; i + 1 < kStops.size(); ++i) {
       if (tempC >= kStops[i].temp && tempC <= kStops[i + 1].temp) {
-        const float t = static_cast<float>((tempC - kStops[i].temp) / (kStops[i + 1].temp - kStops[i].temp));
+        const auto t = static_cast<float>((tempC - kStops[i].temp) / (kStops[i + 1].temp - kStops[i].temp));
         return ::lerpColor(kStops[i].color, kStops[i + 1].color, t);
       }
     }

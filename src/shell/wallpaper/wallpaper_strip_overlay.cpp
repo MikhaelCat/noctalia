@@ -166,7 +166,7 @@ WallpaperStripOverlay::~WallpaperStripOverlay() {
     m_aliveToken->store(false);
   }
   {
-    std::lock_guard<std::mutex> lock(m_thumbMutex);
+    std::scoped_lock lock(m_thumbMutex);
     m_thumbShutdown = true;
     m_thumbQueue.clear();
   }
@@ -241,7 +241,7 @@ void WallpaperStripOverlay::thumbWorkerLoop() {
         return;
       }
       {
-        std::lock_guard<std::mutex> lock(m_thumbMutex);
+        std::scoped_lock lock(m_thumbMutex);
         m_pendingThumbs.erase(videoPath);
       }
       if (ok) {
@@ -286,7 +286,7 @@ std::string WallpaperStripOverlay::resolveOrQueueThumb(const std::string& path, 
   // fast scrolling never stalls AsyncTextureCache on 15-25MB 4K PNG/JPG decodes.
   ensureThumbWorkers();
   {
-    std::lock_guard<std::mutex> lock(m_thumbMutex);
+    std::scoped_lock lock(m_thumbMutex);
     if (m_pendingThumbs.insert(path).second) {
       ThumbJob job{.videoPath = path, .thumbPath = thumb.string(), .background = !highPriority};
       if (highPriority) {
@@ -351,7 +351,7 @@ void WallpaperStripOverlay::prewarmLookahead(int centerV) {
   {
     // Drop queued (not yet running) foreground jobs from the previous position; they get re-queued
     // below if still near the new center. Background prefill jobs are kept.
-    std::lock_guard<std::mutex> lock(m_thumbMutex);
+    std::scoped_lock lock(m_thumbMutex);
     for (auto it = m_thumbQueue.begin(); it != m_thumbQueue.end();) {
       if (!it->background) {
         m_pendingThumbs.erase(it->videoPath);
@@ -737,7 +737,7 @@ void WallpaperStripOverlay::updateAccordionLayout() {
 
   const float startX = (m_winW - totalW) * 0.5F;
   const float baseY = std::round((m_winH - m_cardH) * 0.5F);
-  const float cardBlurR = static_cast<float>(surface_shadow::kBlurRadius);
+  const auto cardBlurR = static_cast<float>(surface_shadow::kBlurRadius);
   const float haloPad = std::max(2.0F, std::round(2.5F * m_uiScale));
 
   // Position the subtle Liquid Glass cradle right behind the accordion deck.
@@ -847,7 +847,7 @@ void WallpaperStripOverlay::animateToRealIndex(int newRealIdx, bool immediate) {
     m_scrollAnimId = 0;
   }
 
-  const float targetPos = static_cast<float>(m_activeVirtualIdx);
+  const auto targetPos = static_cast<float>(m_activeVirtualIdx);
   if (immediate || std::abs(targetPos - m_virtualPos) < 0.005F) {
     m_virtualPos = targetPos;
     syncVisibleCards();

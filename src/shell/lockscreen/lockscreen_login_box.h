@@ -96,21 +96,12 @@ namespace lockscreen_login_box {
   // Proportional row heights for Regular: each floor scales by the same factor.
   struct RegularRowHeights {
     float info = 0.0F;
-    float status = 0.0F;
     float password = 0.0F;
     float session = 0.0F;
     float scale = 1.0F;
   };
 
   RegularRowHeights regularRowHeights(float panelHeight, bool showSessionButtons, bool showInfoExtras = true);
-
-  struct PanelContentLayout {
-    float contentLeft = 0.0F;
-    float contentTop = 0.0F;
-    float inputWidth = 0.0F;
-    float buttonX = 0.0F;
-    float controlHeight = 0.0F;
-  };
 
   float defaultPanelWidth(float screenWidth, LayoutMode layout);
   float defaultPanelHeight(LayoutMode layout, bool showSessionButtons = true, bool showInfoExtras = true);

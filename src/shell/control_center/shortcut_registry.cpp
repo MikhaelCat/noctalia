@@ -254,9 +254,6 @@ namespace {
       }
       return true;
     }
-
-  private:
-    ConfigService* m_config = nullptr;
   };
 
   ScreenRecordState& screenRecordState() {
