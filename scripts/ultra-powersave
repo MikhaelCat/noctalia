@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+STATE_FILE="${XDG_RUNTIME_DIR:-/tmp}/ultra-powersave.state"
+
+# Auto-detect primary laptop output (eDP-*) and lowest/highest refresh rates
+detect_output_and_modes() {
+  if ! command -v niri >/dev/null 2>&1; then
+    return 1
+  fi
+  niri msg outputs 2>/dev/null | awk '
+    /^Output / {
+      if (match($0, /\(([^)]+)\)/, m)) out = m[1]
+    }
+    out ~ /^eDP/ && /@[0-9.]+/ {
+      if (match($0, /([0-9]+x[0-9]+@[0-9.]+)/, mm)) {
+        mode = mm[1]
+        split(mode, parts, "@")
+        hz = parts[2] + 0
+        if (min_hz == "" || hz < min_hz) { min_hz = hz; min_mode = mode }
+        if (max_hz == "" || hz > max_hz) { max_hz = hz; max_mode = mode }
+      }
+    }
+    END {
+      if (out != "" && min_mode != "" && max_mode != "")
+        print out, min_mode, max_mode
+    }
+  '
+}
+
+apply_on() {
+  if command -v powerprofilesctl >/dev/null 2>&1; then
+    powerprofilesctl set power-saver || true
+  fi
+
+  if read -r out min_mode _ < <(detect_output_and_modes || true); then
+    [[ -n "${out:-}" && -n "${min_mode:-}" ]] && niri msg output "$out" mode "$min_mode" >/dev/null 2>&1 || true
+  fi
+
+  if [[ -w /sys/devices/system/cpu/intel_pstate/no_turbo ]]; then
+    echo 1 > /sys/devices/system/cpu/intel_pstate/no_turbo || true
+  fi
+  if [[ -w /sys/devices/system/cpu/intel_pstate/max_perf_pct ]]; then
+    echo 50 > /sys/devices/system/cpu/intel_pstate/max_perf_pct || true
+  fi
+
+  if command -v brightnessctl >/dev/null 2>&1; then
+    brightnessctl -s set 25% >/dev/null 2>&1 || true
+    for dev in /sys/class/leds/*kbd*; do
+      [[ -e "$dev" ]] && brightnessctl -d "$(basename "$dev")" set 0 >/dev/null 2>&1 || true
+    done
+  fi
+
+  for dev in /sys/bus/pci/devices/*; do
+    if [[ -f "$dev/vendor" ]] && grep -q "0x10de" "$dev/vendor" 2>/dev/null; then
+      [[ -w "$dev/power/control" ]] && echo auto > "$dev/power/control" || true
+    fi
+  done
+
+  echo "on" > "$STATE_FILE"
+  command -v notify-send >/dev/null 2>&1 && notify-send -a Power "Ultra Power Saver" "Enabled (power-saver, lowest refresh rate)" 2>/dev/null || true
+}
+
+apply_off() {
+  if command -v powerprofilesctl >/dev/null 2>&1; then
+    powerprofilesctl set balanced || true
+  fi
+
+  if read -r out _ max_mode < <(detect_output_and_modes || true); then
+    [[ -n "${out:-}" && -n "${max_mode:-}" ]] && niri msg output "$out" mode "$max_mode" >/dev/null 2>&1 || true
+  fi
+
+  if [[ -w /sys/devices/system/cpu/intel_pstate/no_turbo ]]; then
+    echo 0 > /sys/devices/system/cpu/intel_pstate/no_turbo || true
+  fi
+  if [[ -w /sys/devices/system/cpu/intel_pstate/max_perf_pct ]]; then
+    echo 100 > /sys/devices/system/cpu/intel_pstate/max_perf_pct || true
+  fi
+
+  if command -v brightnessctl >/dev/null 2>&1; then
+    brightnessctl -r >/dev/null 2>&1 || true
+  fi
+
+  echo "off" > "$STATE_FILE"
+  command -v notify-send >/dev/null 2>&1 && notify-send -a Power "Ultra Power Saver" "Disabled (balanced, highest refresh rate)" 2>/dev/null || true
+}
+
+cmd="${1:-toggle}"
+case "$cmd" in
+  on) apply_on ;;
+  off) apply_off ;;
+  status) cat "$STATE_FILE" 2>/dev/null || echo "off" ;;
+  toggle)
+    if [[ "$(cat "$STATE_FILE" 2>/dev/null || echo off)" == "on" ]]; then
+      apply_off
+    else
+      apply_on
+    fi
+    ;;
+  *)
+    echo "Usage: $0 {on|off|toggle|status}" >&2
+    exit 1
+    ;;
+esac

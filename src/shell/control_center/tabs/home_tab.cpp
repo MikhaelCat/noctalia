@@ -1,4 +1,6 @@
 #include "shell/control_center/tabs/home_tab.h"
+#include <cstdlib>
+#include <fstream>
 
 #include "config/config_service.h"
 #include "core/deferred_call.h"
@@ -1849,6 +1851,55 @@ std::unique_ptr<Flex> HomeTab::create() {
   }
 
   powerCard->addChild(std::move(profilePill));
+
+  profilePill = nullptr;
+  auto ultraActivePtr = std::make_shared<bool>(false);
+  auto ultraStatePath = []() -> std::string {
+    const char* rt = std::getenv("XDG_RUNTIME_DIR");
+    return std::string(rt != nullptr && rt[0] != '\0' ? rt : "/tmp") + "/ultra-powersave.state";
+  };
+  auto readUltraState = [ultraStatePath]() -> bool {
+    std::ifstream in(ultraStatePath());
+    std::string line;
+    return in && std::getline(in, line) && line == "on";
+  };
+  *ultraActivePtr = readUltraState();
+  auto ultraBtnRef = std::make_shared<Button*>(nullptr);
+
+  powerCard->addChild(
+      ui::button({
+          .text = "Ultra",
+          .glyph = "leaf",
+          .fontSize = 9.5F * scale,
+          .glyphSize = 11.0F * scale,
+          .minHeight = 24.0F * scale,
+          .paddingV = 3.0F * scale,
+          .paddingH = 8.0F * scale,
+          .radius = kPillRadiusPx,
+          .onClick =
+              [this, ultraActivePtr, ultraBtnRef] {
+                const bool next = !(*ultraActivePtr);
+                *ultraActivePtr = next;
+                if (*ultraBtnRef != nullptr) {
+                  (*ultraBtnRef)->setCustomPalette(makeSegmentPillPalette(next, m_config));
+                }
+                const char* cmd = next
+                    ? "(command -v ultra-powersave >/dev/null 2>&1 && ultra-powersave on || \"$HOME/.local/bin/ultra-powersave\" on) >/dev/null 2>&1 &"
+                    : "(command -v ultra-powersave >/dev/null 2>&1 && ultra-powersave off || \"$HOME/.local/bin/ultra-powersave\" off) >/dev/null 2>&1 &";
+                (void)std::system(cmd);
+              },
+          .configure =
+              [this, ultraActivePtr, ultraBtnRef](Button& b) {
+                *ultraBtnRef = &b;
+                b.setCustomPalette(makeSegmentPillPalette(*ultraActivePtr, m_config));
+                b.setSurfaceOpacity(1.0F);
+                if (b.label() != nullptr) {
+                  b.label()->setFontWeight(FontWeight::Bold);
+                }
+              },
+      })
+  );
+
   m_cardsStack->addChild(std::move(powerCard));
 
   // =========================================================================
