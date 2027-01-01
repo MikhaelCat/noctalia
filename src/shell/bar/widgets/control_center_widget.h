@@ -21,6 +21,7 @@ public:
   };
 
   ControlCenterWidget(wl_output* output, Options options);
+  ~ControlCenterWidget() override;
 
   void create() override;
 

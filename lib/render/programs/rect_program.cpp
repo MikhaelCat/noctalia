@@ -251,20 +251,20 @@ vec4 apply_liquid_glass(vec3 rgb_pm, float out_alpha, float fill_alpha, float ou
             float dark_contour = inner_depth * 0.08 * pill_atten * u_glass.x;
             rgb_pm *= (1.0 - dark_contour);
             vec3 light_rim_tint = vec3(0.98, 0.99, 1.0);
-            rgb_pm += light_rim_tint * (glass_body_light * body_atten + rim_highlight * 0.85);
+            rgb_pm += light_rim_tint * ((glass_body_light * body_atten + rim_highlight * 0.85) * outer_coverage);
             out_alpha = clamp(
                 out_alpha + (glass_body_light * 0.24 * body_atten + rim_highlight * 0.36 + dark_contour * 0.40) * outer_coverage,
                 0.0, 1.0
             );
         } else {
-            rgb_pm += vec3(0.98, 0.99, 1.0) * (glass_body_light * body_atten + rim_highlight);
+            rgb_pm += vec3(0.98, 0.99, 1.0) * ((glass_body_light * body_atten + rim_highlight) * outer_coverage);
             out_alpha = clamp(
                 out_alpha + (glass_body_light * 0.26 * body_atten + rim_highlight * 0.42) * outer_coverage,
                 0.0, 1.0
             );
         }
     }
-    return vec4(rgb_pm * outer_coverage, out_alpha);
+    return vec4(rgb_pm, out_alpha);
 }
 
 float coverage_for(vec3 sdf) {

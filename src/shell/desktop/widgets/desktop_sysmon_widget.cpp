@@ -293,7 +293,7 @@ bool DesktopSysmonWidget::needsFrameTick() const {
     const auto latestSampleAt = m_monitor->latest().sampledAt;
     return latestSampleAt != std::chrono::steady_clock::time_point{} && latestSampleAt != m_lastSampleAt;
   }
-  return m_scrollProgress < 1.0F;
+  return !m_graphTickThrottled && m_scrollProgress < 1.0F;
 }
 
 void DesktopSysmonWidget::onFrameTick(float deltaMs, Renderer& renderer) {
@@ -316,9 +316,14 @@ void DesktopSysmonWidget::onFrameTick(float deltaMs, Renderer& renderer) {
     return;
   }
 
-  if (!m_redrawLimiter.shouldStep([this] { requestFrameTick(); })) {
+  if (!m_redrawLimiter.shouldStep([this] {
+        m_graphTickThrottled = false;
+        requestFrameTick();
+      })) {
+    m_graphTickThrottled = true;
     return;
   }
+  m_graphTickThrottled = false;
   if (m_monitor != nullptr) {
     if (m_monitor->isRunning()) {
       const auto latestSampleAt = m_monitor->latest().sampledAt;

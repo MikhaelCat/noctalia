@@ -149,6 +149,7 @@ void DesktopAudioVisualizerWidget::onFrameTick(float deltaMs, Renderer& renderer
   }
   applyVisibility();
   if (!m_visible) {
+    m_pendingSpectrumUpdate = false;
     return;
   }
   syncSpectrum(&renderer);
@@ -217,11 +218,13 @@ void DesktopAudioVisualizerWidget::subscribeSpectrum() {
 
 void DesktopAudioVisualizerWidget::pullSpectrumValues() {
   if (m_visualizer == nullptr || m_spectrum == nullptr || m_listenerId == 0) {
+    m_pendingSpectrumUpdate = false;
     return;
   }
 
   const auto& spectrumValues = m_spectrum->values(m_listenerId);
   if (spectrumValues.empty()) {
+    m_pendingSpectrumUpdate = false;
     return;
   }
 

@@ -247,6 +247,7 @@ void SettingsWindow::initialize(
       m_panelBackground->setSkipGlass(!glassSettingsWin);
     }
     requestRedraw();
+    requestSceneRebuild();
   });
   m_modalHost.initialize(
       m_inputDispatcher,
@@ -1274,7 +1275,12 @@ void SettingsWindow::onKeyboardEvent(const KeyboardEvent& event) {
   }
 }
 
-void SettingsWindow::onThemeChanged() { requestRedraw(); }
+void SettingsWindow::onThemeChanged() {
+  requestRedraw();
+  if (isOpen()) {
+    requestSceneRebuild();
+  }
+}
 
 void SettingsWindow::requestRedraw() {
   if (isOpen()) {

@@ -129,6 +129,7 @@ private:
   Ring* m_gaugeRing = nullptr;
 
   bool m_graphInitialized = false;
+  bool m_graphTickThrottled = false;
   float m_scrollProgress = 1.0F;
   FrameRateLimiter m_redrawLimiter{std::chrono::milliseconds{200}};
   std::chrono::steady_clock::time_point m_lastSampleAt;

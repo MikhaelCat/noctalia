@@ -791,6 +791,16 @@ void PanelManager::onBarVisibilityChanged() {
         m_detachedMarginCtx.outputHeight, m_detachedMarginCtx.detachedSurfaceWidth,
         m_detachedMarginCtx.detachedSurfaceHeight, m_panelInsetX, m_panelInsetY, m_panelVisualWidth, m_panelVisualHeight
     );
+    if (m_panelFillWidth) {
+      m_panelOutputInputRect->x = m_detachedMarginCtx.screenPadding;
+      m_panelOutputInputRect->width =
+          std::max(1, m_detachedMarginCtx.outputWidth - m_detachedMarginCtx.screenPadding * 2);
+    }
+    if (m_panelFillHeight) {
+      m_panelOutputInputRect->y = m_detachedMarginCtx.screenPadding;
+      m_panelOutputInputRect->height =
+          std::max(1, m_detachedMarginCtx.outputHeight - m_detachedMarginCtx.screenPadding * 2);
+    }
     m_clickShield.setPanelInputRect(m_output, *m_panelOutputInputRect);
   }
 }

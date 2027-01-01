@@ -54,14 +54,14 @@ namespace {
     float value = 0.0F;
   };
 
-  TableColumnWidths fitTableColumns(float naturalKeyW, float naturalValueW) {
-    const float availableW = std::max(0.0F, kMaxContentWidth - kTableColumnGap);
+  TableColumnWidths fitTableColumns(float naturalKeyW, float naturalValueW, float scale) {
+    const float availableW = std::max(0.0F, (kMaxContentWidth - kTableColumnGap) * scale);
     if (availableW <= 0.0F) {
       return {};
     }
 
     const float halfW = availableW * 0.5F;
-    const float peerReserveW = std::min(kTableMinPeerColumnWidth, halfW);
+    const float peerReserveW = std::min(kTableMinPeerColumnWidth * scale, halfW);
     const float columnMaxW = std::max(0.0F, availableW - peerReserveW);
 
     TableColumnWidths widths{
@@ -95,6 +95,17 @@ namespace {
     }
 
     return widths;
+  }
+
+  float effectiveBorderWidth(const ConfigService* config) {
+    if (shell::panel_surface::isGlassMode(config)) {
+      const float bw = shell::panel_surface::borderWidth(config);
+      if (bw > 0.0F && glassSettings().panelBorderOpacity > 0.0F) {
+        return bw;
+      }
+      return 0.0F;
+    }
+    return kBorder;
   }
 
   PopupSurfaceConfig buildTooltipAnchorConfig(const InputArea* area) {
@@ -646,12 +657,13 @@ TooltipManager::Size TooltipManager::measureContent(Renderer& renderer, const To
   const float padH = kPadH * scale;
   const float padV = kPadV * scale;
   const float tableColumnGap = kTableColumnGap * scale;
+  const float border = effectiveBorderWidth(m_config);
 
   if (const auto* text = std::get_if<std::string>(&content)) {
     auto label = makeTooltipTextLabel(*text, fontSize, maxContentWidth);
     label->measure(renderer);
-    auto w = static_cast<std::uint32_t>(std::ceil(label->width() + padH * 2.0F + kBorder * 2.0F));
-    auto h = static_cast<std::uint32_t>(std::ceil(label->height() + padV * 2.0F + kBorder * 2.0F));
+    auto w = static_cast<std::uint32_t>(std::ceil(label->width() + padH * 2.0F + border * 2.0F));
+    auto h = static_cast<std::uint32_t>(std::ceil(label->height() + padV * 2.0F + border * 2.0F));
     return {std::max(w, 1U), std::max(h, 1U)};
   }
 
@@ -667,13 +679,26 @@ TooltipManager::Size TooltipManager::measureContent(Renderer& renderer, const To
       const auto vm = renderer.measureText(row.value, fontSize, {FontWeight::Normal, std::string(kValueFontFamily)});
       maxKeyW = std::max(maxKeyW, km.width);
       maxValW = std::max(maxValW, vm.width);
-      rowH = std::max({rowH, km.bottom - km.top, vm.bottom - vm.top});
+      auto keyLabel = ui::label({
+          .text = row.key,
+          .fontSize = fontSize,
+          .maxLines = 1,
+      });
+      keyLabel->measure(renderer);
+      auto valLabel = ui::label({
+          .text = row.value,
+          .fontSize = fontSize,
+          .fontFamily = std::string(kValueFontFamily),
+          .maxLines = 1,
+      });
+      valLabel->measure(renderer);
+      rowH = std::max({rowH, keyLabel->height(), valLabel->height()});
     }
-    const TableColumnWidths columns = fitTableColumns(maxKeyW, maxValW);
+    const TableColumnWidths columns = fitTableColumns(maxKeyW, maxValW, scale);
     float contentW = columns.key + tableColumnGap + columns.value;
     float contentH = static_cast<float>(rows->size()) * rowH;
-    auto w = static_cast<std::uint32_t>(std::ceil(contentW + padH * 2.0F + kBorder * 2.0F));
-    auto h = static_cast<std::uint32_t>(std::ceil(contentH + padV * 2.0F + kBorder * 2.0F));
+    auto w = static_cast<std::uint32_t>(std::ceil(contentW + padH * 2.0F + border * 2.0F));
+    auto h = static_cast<std::uint32_t>(std::ceil(contentH + padV * 2.0F + border * 2.0F));
     return {std::max(w, 1U), std::max(h, 1U)};
   }
 
@@ -709,15 +734,15 @@ void TooltipManager::buildScene(const TooltipContent& content, float w, float h,
           .width = w,
           .height = h,
           .configure = [this, glassTooltip, glassAlpha](Box& box) {
+            const float border = effectiveBorderWidth(m_config);
             if (glassTooltip) {
-              const float bw = shell::panel_surface::borderWidth(m_config);
-              if (bw > 0.0F && glassSettings().panelBorderOpacity > 0.0F) {
-                box.setBorder(shell::panel_surface::borderColor(m_config, glassAlpha), bw);
+              if (border > 0.0F) {
+                box.setBorder(shell::panel_surface::borderColor(m_config, glassAlpha), border);
               } else {
                 box.clearBorder();
               }
             } else {
-              box.setBorder(colorSpecFromRole(ColorRole::OutlineVariant), kBorder);
+              box.setBorder(colorSpecFromRole(ColorRole::OutlineVariant), border);
             }
           },
       })
@@ -729,17 +754,18 @@ void TooltipManager::buildScene(const TooltipContent& content, float w, float h,
   const float padH = kPadH * scale;
   const float padV = kPadV * scale;
   const float tableColumnGap = kTableColumnGap * scale;
+  const float border = effectiveBorderWidth(m_config);
 
   if (const auto* text = std::get_if<std::string>(&content)) {
     auto label = makeTooltipTextLabel(*text, fontSize, maxContentWidth);
     label->measure(renderer);
-    label->setPosition(padH + kBorder, padV + kBorder);
+    label->setPosition(padH + border, padV + border);
     m_sceneRoot->addChild(std::move(label));
     return;
   }
 
   if (const auto* rows = std::get_if<std::vector<TooltipRow>>(&content)) {
-    const float containerW = w - (padH + kBorder) * 2.0F;
+    const float containerW = w - (padH + border) * 2.0F;
 
     float maxKeyW = 0.0F;
     float maxValW = 0.0F;
@@ -749,12 +775,12 @@ void TooltipManager::buildScene(const TooltipContent& content, float w, float h,
       maxKeyW = std::max(maxKeyW, km.width);
       maxValW = std::max(maxValW, vm.width);
     }
-    const TableColumnWidths columns = fitTableColumns(maxKeyW, maxValW);
+    const TableColumnWidths columns = fitTableColumns(maxKeyW, maxValW, scale);
 
     auto container = ui::column({
         .width = containerW,
-        .height = h - (padV + kBorder) * 2.0F,
-        .configure = [padH, padV](Flex& flex) { flex.setPosition(padH + kBorder, padV + kBorder); },
+        .height = h - (padV + border) * 2.0F,
+        .configure = [padH, padV, border](Flex& flex) { flex.setPosition(padH + border, padV + border); },
     });
 
     for (const auto& row : *rows) {

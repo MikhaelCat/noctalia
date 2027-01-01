@@ -3087,10 +3087,12 @@ void NotificationToast::submitInlineReply(
 }
 
 void NotificationToast::enterInlineReplyMode(uint32_t notificationId) {
+  bool heightChanged = false;
   for (auto& inst : m_instances) {
     if (inst->sceneRoot == nullptr) {
       continue;
     }
+    bool instGeometryChanged = false;
     for (std::size_t ci = 0; ci < inst->cards.size() && ci < m_entries.size(); ++ci) {
       if (m_entries[ci].notificationId != notificationId) {
         continue;
@@ -3105,11 +3107,57 @@ void NotificationToast::enterInlineReplyMode(uint32_t notificationId) {
         cs.inlineReplyRowNode->setVisible(true);
         cs.inlineReplyRowNode->setParticipatesInLayout(true);
       }
+      if (cs.cardForeground != nullptr
+          && cs.cardContent != nullptr
+          && cs.cardNode != nullptr
+          && inst->surface != nullptr
+          && m_renderContext != nullptr
+          && m_renderContext->makeCurrent(inst->surface->renderTarget())) {
+        Renderer& renderer = inst->surface->renderTarget().renderer();
+        cs.cardForeground->layout(renderer);
+
+        const float scale = notificationUiScale(m_config);
+        const float width = notificationWidth(m_config);
+        const float cardW = cardWidth(scale, width);
+        const float newHeight = std::min(maxToastCardHeight(scale), cs.cardForeground->height());
+
+        if (!cs.cardContent->children().empty() && cs.cardContent->children().front() != nullptr) {
+          cs.cardContent->children().front()->setSize(cardW, newHeight);
+        }
+        cs.cardContent->setSize(cardW, newHeight);
+        cs.cardContent->layout(renderer);
+        cs.cardNode->setSize(cardW, newHeight);
+
+        if (std::abs(newHeight - cs.clipHeight) > 0.5F) {
+          const float preservedReveal = cardReveal(cs, cs.clipHeight);
+          const float oldEntryHeight = m_entries[ci].height;
+          cs.clipHeight = newHeight;
+          if (std::abs(newHeight - oldEntryHeight) > 0.5F) {
+            if (isBottomStacking() && hasPlacement(m_entries[ci])) {
+              m_entries[ci].y -= (newHeight - oldEntryHeight);
+            }
+            m_entries[ci].height = newHeight;
+            heightChanged = true;
+          }
+          const float revealY = hasPlacement(m_entries[ci]) ? cardSurfaceY(*inst, ci) : 0.0F;
+          applyCardReveal(cs, preservedReveal, revealY, cs.clipHeight);
+          instGeometryChanged = true;
+        }
+      }
+      if (cs.inlineReplyInput != nullptr && cs.inlineReplyInput->inputArea() != nullptr) {
+        inst->inputDispatcher.setFocus(cs.inlineReplyInput->inputArea());
+      }
       if (inst->surface != nullptr) {
         inst->surface->requestLayout();
       }
     }
+    if (instGeometryChanged) {
+      updateInputRegion(*inst);
+    }
     syncKeyboardInteractivity(*inst);
+  }
+  if (heightChanged) {
+    collapseStack();
   }
 }
 

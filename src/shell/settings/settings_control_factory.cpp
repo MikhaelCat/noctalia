@@ -1190,6 +1190,7 @@ namespace settings {
         .surfaceOpacity = glassMode ? std::optional<float>{kGlassInputOpacity} : std::nullopt,
         .width = 190.0F * scale,
         .height = Style::controlHeight * scale,
+        .submitOnFocusLoss = true,
         .configure = [scale](Input& field) { field.setFrameRadius(10.0F * scale); },
     });
     input->setOnChange([inputPtr](const std::string& /*text*/) { inputPtr->setInvalid(false); });

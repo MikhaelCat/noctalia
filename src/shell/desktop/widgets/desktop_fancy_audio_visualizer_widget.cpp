@@ -180,7 +180,6 @@ bool DesktopFancyAudioVisualizerWidget::needsFrameTick() const {
   return m_visualizer != nullptr
       && (m_pendingSpectrumUpdate
           || !m_spectrumTextureInitialized
-          || m_visualizer->textureId() == 0
           || shouldAnimateTime()
           || shouldBeVisible() != m_visible
           || m_fadingOut
@@ -194,12 +193,14 @@ void DesktopFancyAudioVisualizerWidget::onFrameTick(float deltaMs, Renderer& ren
 
   applyVisibility();
   ensureSpectrumTexture(renderer);
-  if (m_visible) {
-    syncSpectrum(renderer);
-    if (shouldAnimateTime()) {
-      m_shaderTime = std::fmod(m_shaderTime + std::max(0.0F, deltaMs) * 0.001F, 3600.0F);
-      m_visualizer->setTime(m_shaderTime);
-    }
+  if (!m_visible) {
+    m_pendingSpectrumUpdate = false;
+    return;
+  }
+  syncSpectrum(renderer);
+  if (shouldAnimateTime()) {
+    m_shaderTime = std::fmod(m_shaderTime + std::max(0.0F, deltaMs) * 0.001F, 3600.0F);
+    m_visualizer->setTime(m_shaderTime);
   }
 }
 
@@ -240,9 +241,8 @@ void DesktopFancyAudioVisualizerWidget::ensureSpectrumTexture(Renderer& renderer
     return;
   }
   const std::array<float, kBandCount> empty{};
-  if (m_visualizer->setValues(renderer.textureManager(), std::span<const float>(empty.data(), empty.size()))) {
-    m_spectrumTextureInitialized = true;
-  }
+  m_visualizer->setValues(renderer.textureManager(), std::span<const float>(empty.data(), empty.size()));
+  m_spectrumTextureInitialized = true;
 }
 
 void DesktopFancyAudioVisualizerWidget::pullSpectrumValues(Renderer& renderer) {

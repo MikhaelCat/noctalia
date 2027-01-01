@@ -23,6 +23,12 @@ ControlCenterWidget::ControlCenterWidget(wl_output* /*output*/, Options options)
     : m_barGlyphId(std::move(options.glyph)),
       m_customImage(widget_custom_image::fromConfig(options.customImage, options.customImageColorize)) {}
 
+ControlCenterWidget::~ControlCenterWidget() {
+  if (m_animations != nullptr) {
+    m_animations->cancelForOwner(&m_hoverProgress);
+  }
+}
+
 void ControlCenterWidget::syncTriggerStyle(float hoverProgress) {
   if (m_triggerRing == nullptr || m_triggerDot == nullptr) {
     return;
