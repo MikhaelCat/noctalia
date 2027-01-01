@@ -149,8 +149,8 @@ void PersistentPanelHost::open(const std::string& id, wl_output* output, std::st
   const auto bleed = shell::panel_surface::bleed(panel->hasDecoration(), shadowConfig);
 
   const auto* wlOutput = m_platform->findOutputByWl(output);
-  const auto outputWidth = wlOutput != nullptr ? static_cast<std::int32_t>(wlOutput->logicalWidth) : 0;
-  const auto outputHeight = wlOutput != nullptr ? static_cast<std::int32_t>(wlOutput->logicalHeight) : 0;
+  const auto outputWidth = wlOutput != nullptr ? wlOutput->effectiveLogicalWidth() : 0;
+  const auto outputHeight = wlOutput != nullptr ? wlOutput->effectiveLogicalHeight() : 0;
 
   const bool fillWidth = panel->fillsWidth();
   const bool fillHeight = panel->fillsHeight();

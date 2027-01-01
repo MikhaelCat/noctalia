@@ -1815,6 +1815,7 @@ void Input::applyVisualState() {
             .fillMode = FillMode::Solid,
             .radius = Style::scaledRadius(m_frameRadius, chromeScale),
             .softness = 1.0F,
+            .skipGlass = true,
             .borderWidth = resolvedBorderWidth,
         }
     );

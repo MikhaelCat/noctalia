@@ -1708,7 +1708,10 @@ bool WallpaperPanel::handleKeyEvent(std::uint32_t sym, std::uint32_t modifiers) 
     }
   }
 
-  if (KeybindMatcher::matches(KeybindAction::Left, sym, modifiers)) {
+  const bool filterInputFocused = m_filterInput != nullptr
+      && PanelManager::instance().inputDispatcher().focusedArea() == m_filterInput->inputArea();
+
+  if (!filterInputFocused && KeybindMatcher::matches(KeybindAction::Left, sym, modifiers)) {
     if (!hasVisibleSelection()) {
       return true;
     }
@@ -1718,7 +1721,7 @@ bool WallpaperPanel::handleKeyEvent(std::uint32_t sym, std::uint32_t modifiers) 
     return true;
   }
 
-  if (KeybindMatcher::matches(KeybindAction::Right, sym, modifiers)) {
+  if (!filterInputFocused && KeybindMatcher::matches(KeybindAction::Right, sym, modifiers)) {
     if (!hasVisibleSelection()) {
       selectVisibleIndex(0);
     } else if (m_selectedVisibleIndex + 1 < m_visibleEntries.size()) {

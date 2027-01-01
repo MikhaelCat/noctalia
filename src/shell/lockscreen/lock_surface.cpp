@@ -14,6 +14,7 @@
 #include "shell/lockscreen/lockscreen_session_actions.h"
 #include "shell/lockscreen/lockscreen_transition_cover.h"
 #include "shell/lockscreen/lockscreen_widgets_host.h"
+#include "shell/panel/panel_surface_style.h"
 #include "shell/render/blur_cache.h"
 #include "shell/render/wallpaper_node.h"
 #include "shell/session/session_action_meta.h"
@@ -128,6 +129,36 @@ namespace {
       return buttonVariantFor(variant);
     }
     return ButtonVariant::Outline;
+  }
+
+  void applyLockscreenGlassChipPalette(Button& button, const ConfigService* config, float scale) {
+    const auto& gs = glassSettings();
+    const float cardOpacity = gs.panelCardOpacity;
+    const ColorSpec border = shell::panel_surface::specularRimColor(gs.panelBorderOpacity);
+    const ColorSpec hoverBorder = shell::panel_surface::hoverBorderColor(config);
+    button.setCustomPalette(
+        Button::ButtonPalette{
+            .borderWidth = shell::panel_surface::cardBorderWidth(config, scale),
+            .normal =
+                {.bg = shell::panel_surface::glassSubtleFill(cardOpacity),
+                 .border = border,
+                 .label = colorSpecFromRole(ColorRole::OnSurface)},
+            .hover =
+                {.bg = shell::panel_surface::glassHoverFill(cardOpacity),
+                 .border = hoverBorder,
+                 .label = colorSpecFromRole(ColorRole::OnSurface)},
+            .pressed =
+                {.bg = colorSpecFromRole(ColorRole::Primary, 0.28F),
+                 .border = hoverBorder,
+                 .label = colorSpecFromRole(ColorRole::OnSurface)},
+            .disabled =
+                {.bg = shell::panel_surface::glassSubtleFill(cardOpacity),
+                 .border = clearColorSpec(),
+                 .label = scaleAlpha(colorSpecFromRole(ColorRole::OnSurfaceVariant), 0.45F)},
+            .selected = std::nullopt,
+        }
+    );
+    button.setSurfaceOpacity(1.0F);
   }
 
   std::string weekdayAbbrev(const std::string& isoDate) {
@@ -1091,6 +1122,11 @@ void LockSurface::onThemeChanged() {
   requestLayout();
 }
 
+bool LockSurface::hasNonPasswordFocus() const noexcept {
+  const InputArea* focused = m_inputDispatcher.focusedArea();
+  return focused != nullptr && (m_passwordField == nullptr || focused != m_passwordField->inputArea());
+}
+
 void LockSurface::onKeyboardEvent(const KeyboardEvent& event) {
   if (m_blackout) {
     return;
@@ -1134,7 +1170,7 @@ void LockSurface::onKeyboardEvent(const KeyboardEvent& event) {
   if (m_locked
       && event.pressed
       && m_passwordField != nullptr
-      && m_inputDispatcher.focusedArea() != m_passwordField->inputArea()) {
+      && m_inputDispatcher.focusedArea() == nullptr) {
     focusPasswordField();
   }
   m_inputDispatcher.keyEvent(event.sym, event.utf32, event.modifiers, event.pressed, event.preedit);
@@ -1433,10 +1469,15 @@ void LockSurface::layoutScene(std::uint32_t width, std::uint32_t height) {
     }
   }
 
-  m_loginPanel->setFill(loginStyle.panelFill);
-  m_loginPanel->setBorder(colorForRole(ColorRole::OutlineVariant, loginStyle.panelOpacity), Style::borderWidth);
-  m_loginPanel->setStyleRadius(loginStyle.panelRadius);
-  m_loginPanel->setSoftness(1.0F);
+  const bool glassMode = shell::panel_surface::isGlassMode(m_config);
+  if (glassMode) {
+    shell::panel_surface::applyGlassSurfaceChrome(*m_loginPanel, m_config, 1.0F);
+  } else {
+    m_loginPanel->setFill(loginStyle.panelFill);
+    m_loginPanel->setBorder(colorForRole(ColorRole::OutlineVariant, loginStyle.panelOpacity), Style::borderWidth);
+    m_loginPanel->setStyleRadius(loginStyle.panelRadius);
+    m_loginPanel->setSoftness(1.0F);
+  }
   m_loginPanel->setClipChildren(true);
 
   const float contentWidth = std::max(0.0F, panelWidth - 2.0F * Style::spaceLg);
@@ -1607,6 +1648,8 @@ void LockSurface::layoutScene(std::uint32_t width, std::uint32_t height) {
   m_loginContentRow->setMaxWidth(contentWidth);
   m_loginContentRow->setFlexGrow(0.0F);
 
+  const float itemRadius = glassMode ? shell::panel_surface::itemCornerRadius(m_config, 1.0F) : loginStyle.inputRadius;
+
   if (m_sessionRow != nullptr) {
     m_sessionRow->setVisible(showSession);
     m_sessionRow->setMaxWidth(contentWidth);
@@ -1628,22 +1671,28 @@ void LockSurface::layoutScene(std::uint32_t width, std::uint32_t height) {
         button->setFillHeight(true);
         button->setGlyphSize(sessionGlyphSize);
         button->setFontSize(captionSize);
-        button->setStyleRadius(loginStyle.inputRadius);
+        button->setStyleRadius(itemRadius);
+        if (glassMode) {
+          applyLockscreenGlassChipPalette(*button, m_config, 1.0F);
+        }
       }
     }
   }
 
   if (showLayoutChip) {
-    m_layoutChip->setStyleRadius(loginStyle.inputRadius);
+    m_layoutChip->setStyleRadius(itemRadius);
     m_layoutChip->setMaxWidth(kLayoutChipMaxWidth);
     m_layoutChip->setFontSize(captionSize);
     m_layoutChip->setGlyphSize(captionSize);
     m_layoutChip->setMinHeight(controlHeight);
     m_layoutChip->setMaxHeight(controlHeight);
+    if (glassMode) {
+      applyLockscreenGlassChipPalette(*m_layoutChip, m_config, 1.0F);
+    }
   }
 
   m_passwordField->setSurfaceOpacity(loginStyle.inputOpacity);
-  m_passwordField->setFrameRadius(loginStyle.inputRadius);
+  m_passwordField->setFrameRadius(itemRadius);
   m_passwordField->setTextAlign(loginStyle.centerPasswordText ? TextAlign::Center : TextAlign::Start);
   m_passwordField->setControlHeight(controlHeight);
   m_passwordField->setFontSize(bodySize);
@@ -1651,13 +1700,13 @@ void LockSurface::layoutScene(std::uint32_t width, std::uint32_t height) {
   const bool showLoginButton = loginVisible && loginStyle.showLoginButton;
   m_loginButton->setVisible(showLoginButton);
   if (showLoginButton) {
-    m_loginButton->setStyleRadius(loginStyle.inputRadius);
+    m_loginButton->setStyleRadius(itemRadius);
     m_loginButton->setSize(controlHeight, controlHeight);
     m_loginButton->setGlyphSize(sessionGlyphSize);
   }
 
   if (m_passwordRevealButton != nullptr) {
-    m_passwordRevealButton->setStyleRadius(loginStyle.inputRadius);
+    m_passwordRevealButton->setStyleRadius(itemRadius);
     m_passwordRevealButton->setSize(controlHeight, controlHeight);
     m_passwordRevealButton->setGlyphSize(sessionGlyphSize);
   }
@@ -1674,7 +1723,7 @@ void LockSurface::layoutScene(std::uint32_t width, std::uint32_t height) {
     if (showAuth) {
       m_authLabel->setText(authText);
       m_authLabel->setColor(colorSpecFromRole(statusError ? ColorRole::Error : ColorRole::OnSurfaceVariant));
-      const float authFontSize = captionSize + (regular ? contentScale : 1.0F);
+      const float authFontSize = captionSize;
       m_authLabel->setFontSize(authFontSize);
       m_authLabel->setEllipsize(TextEllipsize::End);
 
@@ -1685,10 +1734,14 @@ void LockSurface::layoutScene(std::uint32_t width, std::uint32_t height) {
       const float labelMaxW = std::max(0.0F, authW - authPadH * 2.0F);
 
       m_authPanel->setPadding(authPadV, authPadH);
-      m_authPanel->setFill(loginStyle.panelFill);
-      m_authPanel->setBorder(colorForRole(ColorRole::OutlineVariant, loginStyle.panelOpacity), Style::borderWidth);
-      m_authPanel->setStyleRadius(loginStyle.panelRadius);
-      m_authPanel->setSoftness(1.0F);
+      if (glassMode) {
+        shell::panel_surface::applyGlassSurfaceChrome(*m_authPanel, m_config, 1.0F);
+      } else {
+        m_authPanel->setFill(loginStyle.panelFill);
+        m_authPanel->setBorder(colorForRole(ColorRole::OutlineVariant, loginStyle.panelOpacity), Style::borderWidth);
+        m_authPanel->setStyleRadius(loginStyle.panelRadius);
+        m_authPanel->setSoftness(1.0F);
+      }
       m_authPanel->setMinWidth(authW);
       m_authPanel->setMaxWidth(authW);
       m_authPanel->setMinHeight(authH);

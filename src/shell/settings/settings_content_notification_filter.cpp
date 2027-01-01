@@ -9,12 +9,14 @@
 #include "ui/controls/flex.h"
 #include "ui/controls/input.h"
 #include "ui/controls/stepper.h"
+#include "ui/controls/toggle.h"
 #include "ui/palette.h"
 #include "ui/style.h"
 #include "util/string_utils.h"
 
 #include <algorithm>
 #include <functional>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -23,7 +25,7 @@ namespace settings {
 
   namespace {
 
-    void addToggleRow(
+    Toggle* addToggleRow(
         Flex& parent, float scale, const std::string& label, bool checked, const std::function<void(bool)>& onChange
     ) {
       auto row = ui::row({
@@ -35,14 +37,17 @@ namespace settings {
       row->addChild(makeLabel(
           std::move(label), Style::fontSizeBody * scale, colorSpecFromRole(ColorRole::OnSurface), FontWeight::Normal
       ));
+      Toggle* toggle = nullptr;
       row->addChild(
           ui::toggle({
+              .out = &toggle,
               .checked = checked,
               .scale = scale,
               .onChange = onChange,
           })
       );
       parent.addChild(std::move(row));
+      return toggle;
     }
 
   } // namespace
@@ -146,7 +151,7 @@ namespace settings {
     const auto urgencyEnabled = [&row](std::string_view level) {
       return row.allowedUrgencies.empty() || std::ranges::contains(row.allowedUrgencies, level);
     };
-    const auto setUrgency = [&row, persistDraft](std::string_view level, bool enabled) {
+    const auto setUrgency = [&row, persistDraft](std::string_view level, bool enabled) -> bool {
       std::vector<std::string> selected;
       if (row.allowedUrgencies.empty()) {
         selected = {"low", "normal", "critical"};
@@ -158,12 +163,13 @@ namespace settings {
           selected.emplace_back(level);
         }
       } else if (selected.size() <= 1) {
-        return;
+        return false;
       } else {
         std::erase(selected, std::string(level));
       }
       row.allowedUrgencies = normalizeFilterAllowedUrgencyStrings(selected);
       persistDraft();
+      return true;
     };
     auto urgenciesBlock = ui::column(
         {.align = FlexAlign::Stretch, .gap = Style::spaceSm * scale},
@@ -172,18 +178,20 @@ namespace settings {
             colorSpecFromRole(ColorRole::OnSurfaceVariant), FontWeight::Normal
         )
     );
-    addToggleRow(
-        *urgenciesBlock, scale, i18n::tr("settings.options.notification-urgency.low"), urgencyEnabled("low"),
-        [setUrgency](bool value) { setUrgency("low", value); }
-    );
-    addToggleRow(
-        *urgenciesBlock, scale, i18n::tr("settings.options.notification-urgency.normal"), urgencyEnabled("normal"),
-        [setUrgency](bool value) { setUrgency("normal", value); }
-    );
-    addToggleRow(
-        *urgenciesBlock, scale, i18n::tr("settings.options.notification-urgency.critical"), urgencyEnabled("critical"),
-        [setUrgency](bool value) { setUrgency("critical", value); }
-    );
+    const auto addUrgencyToggle = [&](std::string_view level, const std::string& label) {
+      auto toggle = std::make_shared<Toggle*>(nullptr);
+      *toggle = addToggleRow(
+          *urgenciesBlock, scale, label, urgencyEnabled(level),
+          [setUrgency, level, toggle](bool value) {
+            if (!setUrgency(level, value) && *toggle != nullptr) {
+              (*toggle)->setChecked(true);
+            }
+          }
+      );
+    };
+    addUrgencyToggle("low", i18n::tr("settings.options.notification-urgency.low"));
+    addUrgencyToggle("normal", i18n::tr("settings.options.notification-urgency.normal"));
+    addUrgencyToggle("critical", i18n::tr("settings.options.notification-urgency.critical"));
     body->addChild(std::move(urgenciesBlock));
     addToggleRow(
         *flagsBlock, scale, i18n::tr("settings.notifications.filter.show-toast"), row.showToast,

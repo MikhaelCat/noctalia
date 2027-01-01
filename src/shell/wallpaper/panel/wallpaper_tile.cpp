@@ -331,6 +331,7 @@ void WallpaperTile::setEntry(const WallpaperEntry& entry, Renderer& renderer) {
   m_entry = entry;
   m_hasEntry = true;
   m_missingFile = false;
+  m_colorFill.reset();
   setVisible(true);
 
   m_label->setText(entry.name);
@@ -373,6 +374,7 @@ void WallpaperTile::setEntry(const WallpaperEntry& entry, Renderer& renderer) {
     m_thumb->clear(renderer);
     m_thumb->setVisible(false);
     m_loadingThumbnail = false;
+    m_colorFill = colorFill;
     if (m_thumbHost != nullptr) {
       m_thumbHost->setFill(fixedColorSpec(colorFill));
     }
@@ -610,11 +612,12 @@ void WallpaperTile::applyVisualState() {
                                      : colorSpecFromRole(ColorRole::OutlineVariant);
   ColorSpec labelColor =
       m_current ? colorSpecFromRole(ColorRole::Secondary) : colorSpecFromRole(ColorRole::OnSurfaceVariant);
-  ColorSpec frameBg = colorSpecFromRole(ColorRole::SurfaceContainer);
+  ColorSpec frameBg =
+      m_colorFill.has_value() ? fixedColorSpec(*m_colorFill) : colorSpecFromRole(ColorRole::SurfaceContainer);
   m_label->setColor(labelColor);
 
   m_thumbHost->setFill(frameBg);
-  if (m_entry.isDir) {
+  if (m_entry.isDir || m_colorFill.has_value()) {
     m_thumbHost->setBorder(borderColor, outlineWidth);
     m_thumb->setBorder(colorSpecFromRole(ColorRole::OutlineVariant), outlineWidth);
   } else {

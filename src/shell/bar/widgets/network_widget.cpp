@@ -11,6 +11,7 @@
 #include "ui/builders.h"
 #include "ui/palette.h"
 #include "ui/style.h"
+#include "util/string_utils.h"
 
 #include <algorithm>
 #include <array>
@@ -321,8 +322,8 @@ void NetworkWidget::syncState(Renderer& renderer) {
           text = std::move(vpnName);
         }
       }
-      if (m_isVertical && text.size() > 3) {
-        text = text.substr(0, 3);
+      if (m_isVertical) {
+        text = StringUtils::truncateUtf8CodePoints(text, 3);
       }
       m_label->setFontSize((m_isVertical ? Style::fontSizeCaption : Style::fontSizeBody) * fontScale());
       m_label->setText(text);
@@ -337,8 +338,8 @@ void NetworkWidget::syncState(Renderer& renderer) {
     m_vpnLabel->setVisible(showVpnLabel);
     if (showVpnLabel) {
       std::string vpnText = firstActiveVpnName(m_network->vpnConnections());
-      if (m_isVertical && vpnText.size() > 3) {
-        vpnText = vpnText.substr(0, 3);
+      if (m_isVertical) {
+        vpnText = StringUtils::truncateUtf8CodePoints(vpnText, 3);
       }
       m_vpnLabel->setFontSize((m_isVertical ? Style::fontSizeCaption : Style::fontSizeBody) * fontScale());
       m_vpnLabel->setText(vpnText);

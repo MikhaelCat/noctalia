@@ -1,5 +1,6 @@
 #pragma once
 
+#include "render/core/color.h"
 #include "render/scene/input_area.h"
 #include "shell/wallpaper/panel/wallpaper_scanner.h"
 
@@ -104,6 +105,7 @@ private:
   std::optional<ThemeMode> m_themeModeBadge;
   bool m_missingFile = false;
   bool m_loadingThumbnail = false;
+  std::optional<Color> m_colorFill;
   std::string m_thumbPath;
   int m_thumbTargetPx = 0;
   float m_thumbScale = 1.0F;

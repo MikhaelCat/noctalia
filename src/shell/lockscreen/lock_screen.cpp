@@ -554,7 +554,10 @@ void LockScreen::onKeyboardEvent(const KeyboardEvent& event) {
 
   // The password field always owns plain printable keys; Space is a Validate
   // chord but must type a space, not submit (passwords may contain spaces).
+  // When another control (e.g. reveal or session button) is Tab-focused, let
+  // Validate activate that control instead of submitting the password.
   if (!isPlainPrintableKey(event.utf32, event.modifiers, event.preedit)
+      && !targetSurface->hasNonPasswordFocus()
       && KeybindMatcher::matches(KeybindAction::Validate, event.sym, event.modifiers)) {
     tryAuthenticate();
     return;

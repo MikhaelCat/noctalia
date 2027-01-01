@@ -88,6 +88,7 @@ public:
   void forceRepaintAfterResume();
   void onPointerEvent(const PointerEvent& event);
   void onKeyboardEvent(const KeyboardEvent& event);
+  bool hasNonPasswordFocus() const noexcept;
   wl_output* output() const noexcept { return m_output; }
   void syncOutputScale(std::int32_t bufferScale, std::uint32_t configuredScaleNumerator);
   bool usesDesktopCaptureBackground() const noexcept;

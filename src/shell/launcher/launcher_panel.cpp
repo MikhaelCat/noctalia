@@ -1717,12 +1717,9 @@ void LauncherPanel::create() {
               m_sessionReturnView.reset();
             }
             m_launcherProviderViewId.clear();
-            onInputChanged(text);
-            if (m_input == nullptr) {
-              return;
-            }
             const std::string preview = singleLinePreview(text);
-            if (preview != text) {
+            onInputChanged(preview);
+            if (m_input != nullptr && preview != text) {
               m_input->setValue(preview);
             }
           },
@@ -3931,7 +3928,7 @@ void LauncherPanel::selectResult(std::size_t index, bool scrollToSelection) {
     return;
   }
   if (m_grid != nullptr) {
-    m_grid->setSelectedIndex(index);
+    m_grid->setSelectedIndex(index, scrollToSelection);
   }
 }
 
