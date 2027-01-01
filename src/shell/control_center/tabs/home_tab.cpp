@@ -2748,7 +2748,7 @@ void HomeTab::syncAudio() {
     if (m_micSlider != nullptr) {
       m_micSlider->setEnabled(sourceAvailable);
       m_updatingMicSlider = true;
-      m_micSlider->setValue(static_cast<double>(std::clamp(micPct, 0, 100)));
+      m_micSlider->setValue(micMuted ? 0.0 : static_cast<double>(std::clamp(micPct, 0, 100)));
       m_updatingMicSlider = false;
     }
   }
