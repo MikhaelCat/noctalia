@@ -1425,11 +1425,19 @@ namespace settings {
     std::unordered_set<std::string>* expandedGroups = nullptr;
     if (collapsibleGroups) {
       auto [pageIt, fresh] = ctx.expandedGroupsByPage.try_emplace(pageKey);
+      auto& seenGroups = ctx.expandedGroupsByPage[std::string("\0seen:", 6) + pageKey];
       if (fresh) {
+        seenGroups.insert(pageGroupKeys.begin(), pageGroupKeys.end());
         if (ctx.config.shell.settingsExpandAllGroups) {
           pageIt->second.insert(pageGroupKeys.begin(), pageGroupKeys.end());
         } else {
           pageIt->second.insert(pageGroupKeys.front());
+        }
+      } else {
+        for (const auto& group : pageGroupKeys) {
+          if (seenGroups.insert(group).second && ctx.config.shell.settingsExpandAllGroups) {
+            pageIt->second.insert(group);
+          }
         }
       }
       expandedGroups = &pageIt->second;

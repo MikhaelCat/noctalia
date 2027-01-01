@@ -276,12 +276,19 @@ namespace settings::registry {
           tr("settings.schema.bar.widget-capsules.description"), path("capsule"),
           ToggleSetting{bar.widgetCapsuleDefault}, "pill"
       ));
-      entries.push_back(makeEntry(
-          section, "capsules", tr("settings.schema.bar.capsule-thickness.label"),
-          tr("settings.schema.bar.capsule-thickness.description"), path("capsule_thickness"),
-          SliderSetting{bar.capsuleThickness, 0.1F, 1.0F, 0.01F, false}, "pill thickness size", true
-      ));
-      const SettingVisibility capsuleOn = [on = bar.widgetCapsuleDefault](const Config&) { return on; };
+      const SettingVisibility capsuleOn = [barName = bar.name](const Config& c) {
+        const BarConfig* b = findBar(c, barName);
+        return b != nullptr && b->widgetCapsuleDefault;
+      };
+      {
+        auto e = makeEntry(
+            section, "capsules", tr("settings.schema.bar.capsule-thickness.label"),
+            tr("settings.schema.bar.capsule-thickness.description"), path("capsule_thickness"),
+            SliderSetting{bar.capsuleThickness, 0.1F, 1.0F, 0.01F, false}, "pill thickness size", true
+        );
+        e.visibleWhen = capsuleOn;
+        entries.push_back(std::move(e));
+      }
       {
         auto e = makeEntry(
             section, "capsules", tr("settings.schema.bar.capsule-radius.label"),
@@ -297,6 +304,7 @@ namespace settings::registry {
             },
             "pill rounded radius", true
         );
+        e.visibleWhen = capsuleOn;
         entries.push_back(std::move(e));
       }
       {

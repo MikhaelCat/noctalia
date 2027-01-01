@@ -1601,7 +1601,7 @@ std::unique_ptr<Flex> SettingsWindow::buildFilterRow(
               if (hadPendingReset) {
                 requestRebuild();
               } else {
-                requestContentRebuild();
+                requestContentRebuild(/*refreshRegistry=*/false, /*refreshFilterRow=*/true);
               }
             },
         })
@@ -1625,7 +1625,7 @@ std::unique_ptr<Flex> SettingsWindow::buildFilterRow(
               if (hadPendingReset) {
                 requestRebuild();
               } else {
-                requestContentRebuild();
+                requestContentRebuild(/*refreshRegistry=*/false, /*refreshFilterRow=*/true);
               }
             },
         })
@@ -2314,6 +2314,9 @@ std::vector<std::vector<std::string>> SettingsWindow::currentPageResetPaths() co
     return resetPagePaths;
   }
   for (const auto& entry : m_settingsRegistry) {
+    if (!m_showAdvanced && entry.advanced) {
+      continue;
+    }
     if (!settingEntryBelongsToPage(entry, m_selectedSection, m_selectedBarName, m_selectedMonitorOverride)) {
       continue;
     }

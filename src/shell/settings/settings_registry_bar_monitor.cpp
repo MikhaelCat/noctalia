@@ -288,14 +288,24 @@ namespace settings::registry {
             tr("settings.schema.bar.widget-capsules.description"), monitorPath("capsule"),
             ToggleSetting{ovr.widgetCapsuleDefault.value_or(bar.widgetCapsuleDefault)}, "pill"
         ));
-        entries.push_back(makeEntry(
-            section, "capsules", tr("settings.schema.bar.capsule-thickness.label"),
-            tr("settings.schema.bar.capsule-thickness.description"), monitorPath("capsule_thickness"),
-            SliderSetting{ovr.capsuleThickness.value_or(bar.capsuleThickness), 0.1F, 1.0F, 0.01F, false},
-            "pill thickness size", true
-        ));
-        const SettingVisibility monitorCapsuleOn =
-            [on = ovr.widgetCapsuleDefault.value_or(bar.widgetCapsuleDefault)](const Config&) { return on; };
+        const SettingVisibility monitorCapsuleOn = [barName = bar.name, match = ovr.match](const Config& c) {
+          const BarConfig* b = findBar(c, barName);
+          if (b == nullptr) {
+            return false;
+          }
+          const BarMonitorOverride* o = findMonitorOverride(*b, match);
+          return o != nullptr ? o->widgetCapsuleDefault.value_or(b->widgetCapsuleDefault) : b->widgetCapsuleDefault;
+        };
+        {
+          auto e = makeEntry(
+              section, "capsules", tr("settings.schema.bar.capsule-thickness.label"),
+              tr("settings.schema.bar.capsule-thickness.description"), monitorPath("capsule_thickness"),
+              SliderSetting{ovr.capsuleThickness.value_or(bar.capsuleThickness), 0.1F, 1.0F, 0.01F, false},
+              "pill thickness size", true
+          );
+          e.visibleWhen = monitorCapsuleOn;
+          entries.push_back(std::move(e));
+        }
         {
           auto e = makeEntry(
               section, "capsules", tr("settings.schema.bar.capsule-radius.label"),
@@ -311,6 +321,7 @@ namespace settings::registry {
               },
               "pill rounded radius", true
           );
+          e.visibleWhen = monitorCapsuleOn;
           entries.push_back(std::move(e));
         }
         {

@@ -247,6 +247,10 @@ namespace settings::registry {
           asSegmented(enumSelect(kPanelTransparencyModes, cfg.shell.panel.transparencyMode)),
           "liquid glass alpha transparency translucent opacity cards blur mode"
       ));
+      const SettingVisibility glassOn = [](const Config& c) {
+        return c.shell.panel.transparencyMode == PanelTransparencyMode::Glass;
+      };
+      const std::size_t glassStart = entries.size();
       entries.push_back(makeEntry(
           SettingsSection::Appearance, "glass", tr("settings.schema.shell.glass-tint.label"),
           tr("settings.schema.shell.glass-tint.description"), {"shell", "glass", "tint"},
@@ -385,6 +389,9 @@ namespace settings::registry {
           tr("settings.schema.shell.glass-osd.description"), {"shell", "glass", "osd"},
           ToggleSetting{cfg.shell.glass.osd}, "liquid glass osd volume brightness transparency translucent"
       ));
+      for (std::size_t i = glassStart; i < entries.size(); ++i) {
+        entries[i].visibleWhen = glassOn;
+      }
     }
     entries.push_back(makeEntry(
         SettingsSection::Appearance, "accessibility", tr("settings.schema.appearance.ui-scale.label"),
@@ -532,6 +539,7 @@ namespace settings::registry {
             ),
             "monitor background solid color", true
         );
+        e.visibleWhen = perMonOn;
         entries.push_back(std::move(e));
       }
       {
