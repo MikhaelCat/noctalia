@@ -143,7 +143,7 @@ void WallpaperRenderer::renderToFramebuffer(const RenderFramebuffer& target) {
   makeCurrent();
   const auto drawStart = std::chrono::steady_clock::now();
   m_backend->bindFramebuffer(target);
-  m_backend->setViewport(m_bufferWidth, m_bufferHeight);
+  m_backend->setViewport(target.width(), target.height());
   m_backend->clear(rgba(0.0F, 0.0F, 0.0F, 1.0F));
   m_backend->setBlendMode(RenderBlendMode::StraightAlpha);
 
@@ -188,11 +188,16 @@ void WallpaperRenderer::renderBackdropContent(RenderFramebuffer& target, const B
   renderToFramebuffer(target);
 
   if (options.blurRadius >= 0.5F && options.blurRounds > 0) {
-    const auto scratch = createFramebuffer(target.width(), target.height());
-    if (scratch == nullptr || !scratch->valid()) {
+    if (m_scratchFramebuffer == nullptr
+        || !m_scratchFramebuffer->valid()
+        || m_scratchFramebuffer->width() != target.width()
+        || m_scratchFramebuffer->height() != target.height()) {
+      m_scratchFramebuffer = createFramebuffer(target.width(), target.height());
+    }
+    if (m_scratchFramebuffer == nullptr || !m_scratchFramebuffer->valid()) {
       return;
     }
-    blur(target, *scratch, options.blurRadius, options.blurRounds);
+    blur(target, *m_scratchFramebuffer, options.blurRadius, options.blurRounds);
   }
 
   if (options.tintIntensity > kMinimumPostProcessAlpha) {
@@ -214,12 +219,17 @@ void WallpaperRenderer::presentTexture(TextureId texture) {
 }
 
 void WallpaperRenderer::invalidateGpuResources() {
+  m_scratchFramebuffer.reset();
   if (m_backend != nullptr) {
     m_backend->invalidateGpuResources();
   }
 }
 
 void WallpaperRenderer::prepareForGraphicsReset() noexcept {
+  if (m_scratchFramebuffer != nullptr) {
+    m_scratchFramebuffer->abandon();
+    m_scratchFramebuffer.reset();
+  }
   if (m_backend == nullptr) {
     return;
   }
@@ -336,6 +346,8 @@ void WallpaperRenderer::cleanup() {
   if (m_backend != nullptr) {
     m_backend->makeCurrentNoSurface();
   }
+
+  m_scratchFramebuffer.reset();
 
   if (m_target != nullptr) {
     m_target->destroy();

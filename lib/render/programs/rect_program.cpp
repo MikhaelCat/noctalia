@@ -330,7 +330,10 @@ void main() {
     vec3 second_sdf = vec3(0.0);
     vec3 exclusion_sdf = vec3(0.0);
     float eff_border_width = border_width;
-    for (int i = 0; i < shape_count; ++i) {
+    for (int i = 0; i < 3; ++i) {
+        if (i >= shape_count) {
+            break;
+        }
         vec2 point = local_point;
         vec2 size = rect_size;
         vec4 radii = rect_radii;

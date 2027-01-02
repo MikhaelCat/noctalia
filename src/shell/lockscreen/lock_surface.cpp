@@ -2211,9 +2211,13 @@ void LockSurface::applyWallpaperTexture() {
         auto* renderer = renderContext();
         renderer->makeCurrent(renderTarget());
         static constexpr int kBlurRounds = 3;
-        const float blurRadius = m_blurIntensity * 40.0F;
-        const std::uint32_t blurWidth = renderTarget().bufferWidth();
-        const std::uint32_t blurHeight = renderTarget().bufferHeight();
+        const std::uint32_t fullWidth = renderTarget().bufferWidth();
+        const std::uint32_t fullHeight = renderTarget().bufferHeight();
+        const std::uint32_t blurWidth = std::max<std::uint32_t>(1U, (fullWidth + 3U) / 4U);
+        const std::uint32_t blurHeight = std::max<std::uint32_t>(1U, (fullHeight + 3U) / 4U);
+        const float radiusScale =
+            fullWidth > 0U ? static_cast<float>(blurWidth) / static_cast<float>(fullWidth) : 0.25F;
+        const float blurRadius = m_blurIntensity * 40.0F * radiusScale;
         m_blurredWallpaperTexture = m_wallpaperBlurCache.get(
             renderer->backend(), wallpaperTexture, blurWidth, blurHeight, blurRadius, kBlurRounds
         );

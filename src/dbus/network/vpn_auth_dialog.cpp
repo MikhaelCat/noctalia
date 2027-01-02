@@ -52,12 +52,32 @@ namespace vpn_auth {
   std::vector<std::filesystem::path> defaultPluginDirs() {
     // /etc first: NetworkManager lets it override the packaged plugins, and it is
     // where NixOS installs them.
-    return {
+    std::vector<std::filesystem::path> dirs = {
         "/etc/NetworkManager/VPN",
         "/usr/lib/NetworkManager/VPN",
         "/usr/lib64/NetworkManager/VPN",
         "/usr/local/lib/NetworkManager/VPN",
     };
+
+    // Debian/Ubuntu multiarch plugin directories (e.g. /usr/lib/x86_64-linux-gnu/NetworkManager/VPN).
+    std::error_code ec;
+    std::vector<std::filesystem::path> multiarchDirs;
+    for (const auto& entry : std::filesystem::directory_iterator("/usr/lib", ec)) {
+      if (!entry.is_directory(ec)) {
+        continue;
+      }
+      const std::string name = entry.path().filename().string();
+      if (!name.contains("-linux-")) {
+        continue;
+      }
+      const std::filesystem::path candidate = entry.path() / "NetworkManager" / "VPN";
+      if (std::filesystem::is_directory(candidate, ec)) {
+        multiarchDirs.push_back(candidate);
+      }
+    }
+    std::ranges::sort(multiarchDirs);
+    dirs.insert(dirs.end(), multiarchDirs.begin(), multiarchDirs.end());
+    return dirs;
   }
 
   std::optional<PluginInfo> findPlugin(std::string_view serviceType, const std::vector<std::filesystem::path>& dirs) {

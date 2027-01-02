@@ -36,7 +36,7 @@ public:
       std::uint32_t bufferWidth, std::uint32_t bufferHeight, std::uint32_t logicalWidth, std::uint32_t logicalHeight
   );
   void render();
-  // Renders into target; the blur scratch framebuffer lives only for this call.
+  // Renders into target; caches and reuses the blur scratch framebuffer across rebuilds.
   void renderBackdropContent(RenderFramebuffer& target, const BackdropPostProcessOptions& options);
   void presentTexture(TextureId texture);
   void invalidateGpuResources();
@@ -66,6 +66,7 @@ private:
   GlSharedContext* m_shared = nullptr;
   std::unique_ptr<RenderBackend> m_backend;
   std::unique_ptr<RenderTarget> m_target;
+  std::unique_ptr<RenderFramebuffer> m_scratchFramebuffer;
 
   std::uint32_t m_bufferWidth = 0;
   std::uint32_t m_bufferHeight = 0;

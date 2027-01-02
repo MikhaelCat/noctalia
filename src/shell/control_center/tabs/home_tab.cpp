@@ -29,6 +29,7 @@
 #include "system/directory_scanner.h"
 #include "system/distro_info.h"
 #include "system/gamma_service.h"
+#include "system/process.h"
 #include "theme/theme_service.h"
 #include "ui/builders.h"
 #include "ui/controls/button.h"
@@ -1880,10 +1881,17 @@ std::unique_ptr<Flex> HomeTab::create() {
                 if (*ultraBtnRef != nullptr) {
                   (*ultraBtnRef)->setCustomPalette(makeSegmentPillPalette(next, m_config));
                 }
-                const char* cmd = next
-                    ? "(command -v ultra-powersave >/dev/null 2>&1 && ultra-powersave on || \"$HOME/.local/bin/ultra-powersave\" on) >/dev/null 2>&1 &"
-                    : "(command -v ultra-powersave >/dev/null 2>&1 && ultra-powersave off || \"$HOME/.local/bin/ultra-powersave\" off) >/dev/null 2>&1 &";
-                (void)std::system(cmd);
+                const std::string arg = next ? "on" : "off";
+                if (process::commandExists("ultra-powersave")) {
+                  (void)process::runAsync({"ultra-powersave", arg});
+                } else if (const char* home = std::getenv("HOME"); home != nullptr && home[0] != '\0') {
+                  const std::filesystem::path localScript =
+                      std::filesystem::path(home) / ".local" / "bin" / "ultra-powersave";
+                  std::error_code ec;
+                  if (std::filesystem::exists(localScript, ec)) {
+                    (void)process::runAsync({localScript.string(), arg});
+                  }
+                }
               },
           .configure =
               [this, ultraActivePtr, ultraBtnRef](Button& b) {

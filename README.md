@@ -52,29 +52,30 @@ A standalone-grade **Wayland Desktop Shell** built directly on Wayland and OpenG
 
 ## Build, Install & Run
 
-### 1. Dependencies (Arch / CachyOS example)
-```bash
-sudo pacman -S --needed git meson ninja pkgconf gcc wayland wayland-protocols \
-  cairo pango glib2 librsvg gdk-pixbuf2 pipewire wireplumber libsecret polkit \
-  wl-mirror mpvpaper ffmpegthumbnailer socat jq libnotify
-```
-*(See [BUILDING.md](BUILDING.md) for dependencies on other Linux distributions.)*
+### 1. Dependencies
+Install the required build dependencies for your distribution (Arch, Fedora, openSUSE, Debian/Ubuntu, Void Linux, aerynOS) as listed in [BUILDING.md](BUILDING.md#dependencies).
 
-### 2. Build from Source
-```bash
-meson setup build --buildtype=release
-ninja -C build
-```
-Or use the helper installer (builds Release binary to `~/.local/bin/noctalia`, installs `display-mode-toggle.sh` and `live-wallpaper-changer.sh`, and writes a starter config):
+Optional runtime helpers for the Liquid Glass extras (HDMI mirror, live wallpapers, notifications):
+- `wl-mirror`, `mpvpaper`, `ffmpegthumbnailer`, `socat`, `jq`, `libnotify`
+
+### 2. Build & Install
+Use the helper installer (supports `--binary` with SHA256 verification, `--from-source`, `--prefix DIR`, and `--uninstall`; installs `noctalia`, helper scripts into `$PREFIX/bin`, and a starter config without overwriting existing settings):
 ```bash
 ./contrib/install.sh
 ```
-
-### 3. Run via `systemd-run` (Recommended for Live Session)
+Or build from source directly with Meson (Release + LTO):
 ```bash
-systemd-run --user --unit=noctalia-live --collect /home/mihail/noctalia/build/noctalia
+meson setup build-release --buildtype=release -Dcpp_std=c++23 -Db_lto=true -Dtests=disabled --prefix="$HOME/.local"
+meson compile -C build-release
+meson install -C build-release
 ```
-Or run directly after installing to `~/.local/bin/noctalia`:
+
+### 3. Run
+Via `systemd-run` (recommended for live sessions):
+```bash
+systemd-run --user --unit=noctalia-live --collect "$HOME/.local/bin/noctalia"
+```
+Or run directly if `~/.local/bin` is on your `PATH`:
 ```bash
 noctalia
 ```

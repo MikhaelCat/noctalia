@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-STATE_FILE="${XDG_RUNTIME_DIR:-/tmp}/ultra-powersave.state"
+RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+if [[ ! -d "$RUNTIME_DIR" ]]; then
+  RUNTIME_DIR="/tmp/noctalia-$(id -u)"
+  mkdir -m 0700 -p "$RUNTIME_DIR"
+fi
+STATE_FILE="$RUNTIME_DIR/ultra-powersave.state"
 
 # Auto-detect primary laptop output (eDP-*) and lowest/highest refresh rates
 detect_output_and_modes() {
@@ -37,10 +42,10 @@ apply_on() {
     [[ -n "${out:-}" && -n "${min_mode:-}" ]] && niri msg output "$out" mode "$min_mode" >/dev/null 2>&1 || true
   fi
 
-  if [[ -w /sys/devices/system/cpu/intel_pstate/no_turbo ]]; then
+  if [[ -e /sys/devices/system/cpu/intel_pstate/no_turbo && -w /sys/devices/system/cpu/intel_pstate/no_turbo ]]; then
     echo 1 > /sys/devices/system/cpu/intel_pstate/no_turbo || true
   fi
-  if [[ -w /sys/devices/system/cpu/intel_pstate/max_perf_pct ]]; then
+  if [[ -e /sys/devices/system/cpu/intel_pstate/max_perf_pct && -w /sys/devices/system/cpu/intel_pstate/max_perf_pct ]]; then
     echo 50 > /sys/devices/system/cpu/intel_pstate/max_perf_pct || true
   fi
 
@@ -70,10 +75,10 @@ apply_off() {
     [[ -n "${out:-}" && -n "${max_mode:-}" ]] && niri msg output "$out" mode "$max_mode" >/dev/null 2>&1 || true
   fi
 
-  if [[ -w /sys/devices/system/cpu/intel_pstate/no_turbo ]]; then
+  if [[ -e /sys/devices/system/cpu/intel_pstate/no_turbo && -w /sys/devices/system/cpu/intel_pstate/no_turbo ]]; then
     echo 0 > /sys/devices/system/cpu/intel_pstate/no_turbo || true
   fi
-  if [[ -w /sys/devices/system/cpu/intel_pstate/max_perf_pct ]]; then
+  if [[ -e /sys/devices/system/cpu/intel_pstate/max_perf_pct && -w /sys/devices/system/cpu/intel_pstate/max_perf_pct ]]; then
     echo 100 > /sys/devices/system/cpu/intel_pstate/max_perf_pct || true
   fi
 

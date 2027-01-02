@@ -4,8 +4,16 @@
 #include "render/render_target.h"
 #include "wayland/wayland_connection.h"
 
+#include <algorithm>
 #include <stdexcept>
 #include <wayland-client-protocol.h>
+
+BackdropSurface::~BackdropSurface() {
+  if (m_targetFramebuffer != nullptr) {
+    m_wallpaperRenderer.makeCurrent();
+    m_targetFramebuffer.reset();
+  }
+}
 
 bool BackdropSurface::createWlSurface() {
   m_surface = wl_compositor_create_surface(m_connection.compositor());
@@ -55,24 +63,32 @@ void BackdropSurface::render() {
   }
 
   m_wallpaperRenderer.makeCurrent();
+  const bool blurActive = m_blurIntensity > 0.0F;
+  const std::uint32_t targetW = blurActive ? std::max<std::uint32_t>(1U, (m_bufW + 3U) / 4U) : m_bufW;
+  const std::uint32_t targetH = blurActive ? std::max<std::uint32_t>(1U, (m_bufH + 3U) / 4U) : m_bufH;
+  const float radiusScale = blurActive ? static_cast<float>(targetW) / static_cast<float>(m_bufW) : 1.0F;
   static constexpr int kBlurRounds = 3;
   const auto options = BackdropPostProcessOptions{
-      .blurRadius = m_blurIntensity * 40.0F,
-      .blurRounds = kBlurRounds,
+      .blurRadius = m_blurIntensity * 40.0F * radiusScale,
+      .blurRounds = blurActive ? kBlurRounds : 0,
       .tintColor = rgba(m_tintR, m_tintG, m_tintB, 1.0F),
       .tintIntensity = m_tintIntensity,
   };
 
-  // The swapchain keeps the result, so no full-resolution framebuffer outlives the rebuild.
-  const auto target = m_wallpaperRenderer.createFramebuffer(m_bufW, m_bufH);
-  if (target == nullptr || !target->valid()) {
+  if (m_targetFramebuffer == nullptr
+      || !m_targetFramebuffer->valid()
+      || m_targetFramebuffer->width() != targetW
+      || m_targetFramebuffer->height() != targetH) {
+    m_targetFramebuffer = m_wallpaperRenderer.createFramebuffer(targetW, targetH);
+  }
+  if (m_targetFramebuffer == nullptr || !m_targetFramebuffer->valid()) {
     return;
   }
-  m_wallpaperRenderer.renderBackdropContent(*target, options);
+  m_wallpaperRenderer.renderBackdropContent(*m_targetFramebuffer, options);
   m_contentDirty = false;
 
   requestFrame();
-  m_wallpaperRenderer.presentTexture(target->colorTexture());
+  m_wallpaperRenderer.presentTexture(m_targetFramebuffer->colorTexture());
 }
 
 void BackdropSurface::setBlurIntensity(float v) noexcept {
@@ -109,12 +125,19 @@ void BackdropSurface::setWallpaperState(TextureId tex, float imgW, float imgH, W
 }
 
 void BackdropSurface::onGpuResourcesInvalidated() {
+  m_targetFramebuffer.reset();
   m_wallpaperRenderer.invalidateGpuResources();
   m_contentDirty = true;
   requestRedraw();
 }
 
-void BackdropSurface::prepareForGraphicsReset() noexcept { m_wallpaperRenderer.prepareForGraphicsReset(); }
+void BackdropSurface::prepareForGraphicsReset() noexcept {
+  if (m_targetFramebuffer != nullptr) {
+    m_targetFramebuffer->abandon();
+    m_targetFramebuffer.reset();
+  }
+  m_wallpaperRenderer.prepareForGraphicsReset();
+}
 
 void BackdropSurface::restoreAfterGraphicsReset() {
   if (m_shared == nullptr) {

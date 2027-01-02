@@ -18,8 +18,9 @@ void main() {
 }
 )";
 
-  // Separable Gaussian blur with a fixed 81-tap loop (-40..40).
-  // u_radius controls how many taps are active; taps beyond u_radius are skipped.
+  // Separable Gaussian blur using bilinear-paired taps (half the texture fetches
+  // for mathematically identical results with GL_LINEAR filtering).
+  // Constant loop bounds keep this compliant with strict GLSL ES 1.00 compilers.
   constexpr char kFragmentShader[] = R"(
 precision highp float;
 uniform sampler2D u_texture;
@@ -29,16 +30,29 @@ uniform float u_radius;
 varying vec2 v_texcoord;
 
 void main() {
-    vec4 color = vec4(0.0);
-    float total = 0.0;
-    float sigma = max(u_radius / 2.0, 0.0001);
-    for (int i = -40; i <= 40; i++) {
-        if (abs(float(i)) > u_radius) continue;
-        float fi = float(i);
-        float w = exp(-fi * fi / (2.0 * sigma * sigma));
-        vec2 offset = u_direction * u_texelSize * fi;
-        color += texture2D(u_texture, v_texcoord + offset) * w;
-        total += w;
+    float sigma = max(u_radius * 0.5, 0.0001);
+    float invTwoSigmaSq = 1.0 / (2.0 * sigma * sigma);
+    vec2 stepVec = u_direction * u_texelSize;
+
+    vec4 color = texture2D(u_texture, v_texcoord);
+    float total = 1.0;
+
+    for (int k = 1; k <= 39; k += 2) {
+        float fk = float(k);
+        if (fk > u_radius) {
+            break;
+        }
+        float fk1 = fk + 1.0;
+        float w1 = exp(-fk * fk * invTwoSigmaSq);
+        float w2 = (fk1 <= u_radius) ? exp(-fk1 * fk1 * invTwoSigmaSq) : 0.0;
+        float pairW = w1 + w2;
+        if (pairW <= 0.0) {
+            continue;
+        }
+        float offset = (fk * w1 + fk1 * w2) / pairW;
+        vec2 delta = stepVec * offset;
+        color += (texture2D(u_texture, v_texcoord + delta) + texture2D(u_texture, v_texcoord - delta)) * pairW;
+        total += 2.0 * pairW;
     }
     gl_FragColor = color / total;
 }

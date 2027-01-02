@@ -5,7 +5,9 @@
 
 set -euo pipefail
 
-STATE_FILE="/tmp/niri-display-mode.state"
+RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/noctalia-$(id -u)}"
+mkdir -m 0700 -p "$RUNTIME_DIR"
+STATE_FILE="$RUNTIME_DIR/niri-display-mode.state"
 MIRROR_TITLE="niri-hdmi-mirror"
 
 stop_mirror() {

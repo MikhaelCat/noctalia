@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - 'v*'
+      - 'lg-v*'
 
 permissions:
   contents: read
@@ -122,3 +123,84 @@ jobs:
             exit 0
           fi
           gh release create "$RELEASE_TAG" --verify-tag --notes-file release_notes.md "${assets[@]}"
+
+  fork-release:
+    name: Build & publish fork release tarball (x86_64-linux)
+    if: ${{ github.repository != 'noctalia-dev/noctalia' && (startsWith(github.ref_name, 'lg-v') || endsWith(github.ref_name, '-lg')) }}
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Install build dependencies
+        run: |
+          pacman -Syu --noconfirm --needed \
+            base-devel git meson ninja pkgconf tar gzip coreutils github-cli \
+            wayland wayland-protocols \
+            libglvnd freetype2 fontconfig \
+            cairo pango harfbuzz \
+            libxkbcommon glib2 \
+            libsecret libsodium \
+            sdbus-cpp libpipewire wireplumber polkit \
+            pam curl libwebp libjxl libsndfile librsvg \
+            libqalculate libxml2 \
+            md4c tomlplusplus libical \
+            nlohmann-json stb \
+            jemalloc
+
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Configure and build portable release
+        run: |
+          set -euo pipefail
+          meson setup build-release \
+            --buildtype=release \
+            --prefix=/usr/local \
+            -Dcpp_std=c++23 \
+            -Db_lto=true \
+            -Dnative_optimizations=false \
+            -Dtests=disabled \
+            -Djemalloc=auto
+          meson compile -C build-release noctalia noctalia-pam-helper
+
+      - name: Stage portable tarball and SHA256SUMS
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          stage="$PWD/dist/noctalia-${RELEASE_TAG}-x86_64-linux"
+          rm -rf "$PWD/dist"
+          mkdir -p "$stage"
+          DESTDIR="$stage" meson install --no-rebuild -C build-release
+          # Flatten /usr/local prefix into portable archive layout.
+          mv "$stage/usr/local/"* "$stage/"
+          rm -rf "$stage/usr"
+          if [[ -d contrib/scripts ]]; then
+            install -Dm755 contrib/scripts/display-mode-toggle.sh "$stage/bin/display-mode-toggle.sh"
+            install -Dm755 contrib/scripts/live-wallpaper-changer.sh "$stage/bin/live-wallpaper-changer.sh"
+          fi
+          if [[ -f contrib/noctalia/settings.example.toml ]]; then
+            install -Dm644 contrib/noctalia/settings.example.toml "$stage/share/noctalia/settings.example.toml"
+          fi
+          tarball="noctalia-${RELEASE_TAG}-x86_64-linux.tar.gz"
+          tar -C "$PWD/dist" -czf "$tarball" "noctalia-${RELEASE_TAG}-x86_64-linux"
+          sha256sum "$tarball" > SHA256SUMS
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          tarball="noctalia-${RELEASE_TAG}-x86_64-linux.tar.gz"
+          assets=("$tarball" SHA256SUMS)
+          if gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber
+          else
+            gh release create "$RELEASE_TAG" --generate-notes "${assets[@]}"
+          fi

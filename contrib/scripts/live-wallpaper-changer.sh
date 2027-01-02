@@ -5,12 +5,29 @@ WALLPAPER_DIR="${WALLPAPER_DIR:-$HOME/Pictures/wallpapers}"
 MONITOR="ALL"
 INTERVAL=0
 AUTO_ROTATE=false
-SOCKET="/tmp/mpv-wallpaper-socket"
-PIDFILE="/tmp/live-wallpaper-changer.pid"
-FIFO="/tmp/live-wallpaper-changer.fifo"
+RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/noctalia-$(id -u)}"
+mkdir -m 0700 -p "$RUNTIME_DIR"
+SOCKET="$RUNTIME_DIR/mpv-wallpaper-socket"
+PIDFILE="$RUNTIME_DIR/live-wallpaper-changer.pid"
+FIFO="$RUNTIME_DIR/live-wallpaper-changer.fifo"
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/live-wallpaper-changer"
 STATE_FILE="$STATE_DIR/current"
 PLAYLIST_FILE="$STATE_DIR/playlist"
+
+resolve_wayland_display() {
+    if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+        printf '%s\n' "$WAYLAND_DISPLAY"
+        return 0
+    fi
+    local sock
+    for sock in "$RUNTIME_DIR"/wayland-*; do
+        if [ -S "$sock" ]; then
+            basename "$sock"
+            return 0
+        fi
+    done
+    printf 'wayland-0\n'
+}
 
 resolve_noctalia_bin() {
     if command -v noctalia >/dev/null 2>&1; then
@@ -23,6 +40,7 @@ resolve_noctalia_bin() {
 }
 
 NOCTALIA_BIN="$(resolve_noctalia_bin)"
+ACTIVE_WAYLAND_DISPLAY="$(resolve_wayland_display)"
 
 # Управление уже запущенным демоном: live-wallpaper-changer.sh next | prev | set <path>
 case "${1:-}" in
@@ -34,7 +52,7 @@ case "${1:-}" in
             [ "$1" = "next" ] && kill -USR1 "$(cat "$PIDFILE")" || kill -USR2 "$(cat "$PIDFILE")"
             exit 0
         fi
-        WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-1}" "$NOCTALIA_BIN" msg wallpaper-strip "$1" >/dev/null 2>&1 &
+        WAYLAND_DISPLAY="$ACTIVE_WAYLAND_DISPLAY" "$NOCTALIA_BIN" msg wallpaper-strip "$1" >/dev/null 2>&1 &
         exit 0
         ;;
     set)
@@ -86,13 +104,13 @@ save_playlist() {
 notify_wallpaper_strip() {
     local video="$1"
     [ -n "$video" ] || return 0
-    local sock="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/noctalia-${WAYLAND_DISPLAY:-wayland-1}.sock"
+    local sock="$RUNTIME_DIR/noctalia-${ACTIVE_WAYLAND_DISPLAY}.sock"
     if [ -S "$sock" ]; then
         printf 'wallpaper-strip %s\n' "$video" | socat -t 0.01 - "UNIX-CONNECT:$sock" >/dev/null 2>&1 &
         return 0
     fi
-    XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" \
-    WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-1}" \
+    XDG_RUNTIME_DIR="$RUNTIME_DIR" \
+    WAYLAND_DISPLAY="$ACTIVE_WAYLAND_DISPLAY" \
     "$NOCTALIA_BIN" msg wallpaper-strip "$video" >/dev/null 2>&1 &
 }
 

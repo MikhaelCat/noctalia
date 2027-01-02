@@ -122,7 +122,18 @@ namespace {
       const std::string& vendorId, const std::string& deviceId, const std::string& subVendorId = {},
       const std::string& subDeviceId = {}
   ) {
-    std::ifstream file{"/usr/share/hwdata/pci.ids"};
+    std::ifstream file;
+    for (const char* candidate : {
+             "/usr/share/hwdata/pci.ids",
+             "/usr/share/misc/pci.ids",
+             "/usr/share/pci.ids",
+         }) {
+      file.open(candidate);
+      if (file.is_open()) {
+        break;
+      }
+      file.clear();
+    }
     if (!file.is_open()) {
       return {};
     }

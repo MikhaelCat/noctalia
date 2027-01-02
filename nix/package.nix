@@ -133,8 +133,8 @@ lib.warnIf cudaSupport
   ninjaFlags = [ "-v" ];
 
   meta = with lib; {
-    description = "A sleek, customizable desktop shell crafted for Wayland.";
-    homepage = "https://github.com/noctalia-dev/noctalia";
+    description = "A sleek, customizable desktop shell crafted for Wayland (Liquid Glass edition).";
+    homepage = "https://github.com/MikhaelCat/noctalia";
     license = licenses.mit;
     platforms = platforms.linux;
     mainProgram = "noctalia";

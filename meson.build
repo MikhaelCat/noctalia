@@ -63,9 +63,9 @@ if get_option('native_optimizations')
 endif
 
 # ── Dependencies ──────────────────────────────────────────────────────────────
-sdbus_cpp_dep       = dependency('sdbus-c++')
+sdbus_cpp_dep       = dependency('sdbus-c++', version: '>=2.0')
 wayland_client_dep  = dependency('wayland-client')
-wayland_protos_dep  = dependency('wayland-protocols')
+wayland_protos_dep  = dependency('wayland-protocols', version: '>=1.41')
 cairo_dep           = dependency('cairo')
 pango_dep           = dependency('pango', version: '>=1.50')
 pangocairo_dep      = dependency('pangocairo')

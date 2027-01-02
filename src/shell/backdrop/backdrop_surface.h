@@ -4,12 +4,15 @@
 #include "shell/wayland/layer_surface.h"
 
 #include <cstdint>
+#include <memory>
 
 class GlSharedContext;
+class RenderFramebuffer;
 
 class BackdropSurface : public LayerSurface {
 public:
   using LayerSurface::LayerSurface;
+  ~BackdropSurface() override;
 
   void setSharedGl(GlSharedContext* shared) noexcept { m_shared = shared; }
   void setBlurIntensity(float v) noexcept;
@@ -31,6 +34,7 @@ protected:
 
 private:
   WallpaperRenderer m_wallpaperRenderer;
+  std::unique_ptr<RenderFramebuffer> m_targetFramebuffer;
   bool m_contentDirty = true;
 
   std::uint32_t m_bufW = 0;

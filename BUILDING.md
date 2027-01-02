@@ -113,6 +113,8 @@ sudo moss pkg add meson gcc clang just \
 
 Vendored dependencies, with no system package needed: `Wuffs`, `Luau`, `fzy`, and Material Color Utilities. Packagers who ship these separately can link them with `-Dsystem_libraries=true`; see [PACKAGING.md](PACKAGING.md).
 
+`stb` must provide **v2** (`stb/stb_image_resize2.h` and `stb/stb_image_write.h`). Older distro packages that only ship `stb_image_resize.h` (v1) will fail the Meson configure check.
+
 System packages required beyond the Wayland/GL stack: `libwebp` handles WebP decoding and encoding (thumbnails, screenshots), `libjxl` handles JPEG XL decoding and screenshot encoding, `libsndfile` decodes shell sound effects (WAV, FLAC, Ogg/Vorbis, Opus, MP3, and AIFF), and Wuffs handles the other supported raster image formats. `libqalculate` powers the launcher calculator (arithmetic, unit and currency conversion).
 
 HEIC, HEIF, and AVIF decoding is optional and needs no build-time package: Noctalia loads `libheif.so.1` with `dlopen` the first time it meets such an image. Install `libheif` with its AV1 (dav1d or aom) and HEVC (libde265) decoder plugins to use those formats; on Fedora the HEVC plugin comes from RPM Fusion's `libheif-freeworld`.

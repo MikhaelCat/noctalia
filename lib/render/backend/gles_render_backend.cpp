@@ -129,7 +129,13 @@ void main() {
     }
     g_capabilitiesVerified = true;
     if (glesMajorVersion() >= 3) {
-      return; // ES 3.0 makes all of the below core.
+      if (!hasGlExtension("GL_OES_standard_derivatives")) {
+        kLog.warn(
+            "GPU driver reports OpenGL ES >= 3 without GL_OES_standard_derivatives; "
+            "GLSL ES 1.00 shaders using dFdx/dFdy (screen corners) may fail to compile"
+        );
+      }
+      return; // ES 3.0 makes the remaining features core.
     }
 
     std::string missing;
@@ -240,10 +246,13 @@ void main() {
       }
 
       m_wlSurface = nullptr;
+      m_swapIntervalApplied = false;
     }
 
     bool isReady() const noexcept override { return m_surface != EGL_NO_SURFACE; }
     EGLSurface eglSurface() const noexcept { return m_surface; }
+    bool swapIntervalApplied() const noexcept { return m_swapIntervalApplied; }
+    void markSwapIntervalApplied() noexcept { m_swapIntervalApplied = true; }
 
     // Call with this surface current, before drawing. NVIDIA's egl-wayland 1.x applies a resize at once only to
     // the current surface; any other surface keeps its old buffer for the next frame. Repeating the resize here
@@ -266,6 +275,7 @@ void main() {
     int m_windowHeight = 0;
     bool m_resizePending = false;
     bool m_createFailureLogged = false;
+    bool m_swapIntervalApplied = false;
   };
 
   GlesSurfaceTarget& glesSurfaceTarget(RenderTarget& target) {
@@ -362,11 +372,15 @@ bool GlesRenderBackend::makeCurrent(RenderTarget& target) {
 
   // Non-blocking swap: pacing is driven by wl_surface.frame callbacks, not by
   // eglSwapBuffers. Default interval=1 can block indefinitely when the
-  // compositor holds our buffer.
-  const auto intervalStart = std::chrono::steady_clock::now();
-  eglSwapInterval(m_display, 0);
-  ms = elapsedSince(intervalStart);
-  logSlowOperation(kLog, ms, "eglSwapInterval(0) took {:.1F}ms", ms);
+  // compositor holds our buffer. Only apply once per surface target.
+  if (!surface.swapIntervalApplied()) {
+    const auto intervalStart = std::chrono::steady_clock::now();
+    if (eglSwapInterval(m_display, 0) == EGL_TRUE) {
+      surface.markSwapIntervalApplied();
+    }
+    ms = elapsedSince(intervalStart);
+    logSlowOperation(kLog, ms, "eglSwapInterval(0) took {:.1F}ms", ms);
+  }
   surface.reapplyResize();
   return true;
 }
