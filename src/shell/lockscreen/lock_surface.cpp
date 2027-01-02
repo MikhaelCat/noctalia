@@ -1167,10 +1167,7 @@ void LockSurface::onKeyboardEvent(const KeyboardEvent& event) {
     }
   }
 
-  if (m_locked
-      && event.pressed
-      && m_passwordField != nullptr
-      && m_inputDispatcher.focusedArea() == nullptr) {
+  if (m_locked && event.pressed && m_passwordField != nullptr && m_inputDispatcher.focusedArea() == nullptr) {
     focusPasswordField();
   }
   m_inputDispatcher.keyEvent(event.sym, event.utf32, event.modifiers, event.pressed, event.preedit);

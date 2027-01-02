@@ -180,14 +180,12 @@ namespace settings {
     );
     const auto addUrgencyToggle = [&](std::string_view level, const std::string& label) {
       auto toggle = std::make_shared<Toggle*>(nullptr);
-      *toggle = addToggleRow(
-          *urgenciesBlock, scale, label, urgencyEnabled(level),
-          [setUrgency, level, toggle](bool value) {
+      *toggle =
+          addToggleRow(*urgenciesBlock, scale, label, urgencyEnabled(level), [setUrgency, level, toggle](bool value) {
             if (!setUrgency(level, value) && *toggle != nullptr) {
               (*toggle)->setChecked(true);
             }
-          }
-      );
+          });
     };
     addUrgencyToggle("low", i18n::tr("settings.options.notification-urgency.low"));
     addUrgencyToggle("normal", i18n::tr("settings.options.notification-urgency.normal"));
